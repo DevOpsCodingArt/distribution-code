@@ -1,0 +1,373 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1180" width="100%" height="100%" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#eef2ff"/>
+    </linearGradient>
+    <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="50%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="shadow" x="-3%" y="-3%" width="106%" height="108%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#4f46e5"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#e11d48"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1800" height="1180" fill="url(#bgGrad)"/>
+
+  <!-- Top Header Banner -->
+  <rect x="20" y="16" width="1760" height="76" rx="12" fill="url(#headerGrad)" filter="url(#shadow)"/>
+  <text x="900" y="48" text-anchor="middle" fill="#ffffff" font-size="24" font-weight="700" letter-spacing="0.5">
+    END-TO-END WORKING FLOW ARCHITECTURE — ENTERPRISE DISTRIBUTION &amp; HYBRID POS (B2B + B2C) SaaS
+  </text>
+  <text x="900" y="74" text-anchor="middle" fill="#93c5fd" font-size="13.5" font-weight="500">
+    Connected B2B Tenant Network  •  Company Depot Hub (3PL &amp; Consignment)  •  Multi-Tier Pricing (Rs. 100 / 85 / 78 + Floor)  •  Omnichannel POS &amp; Field SFA  •  Bidirectional Claims  •  Roznamcha &amp; Auto Double-Entry GL
+  </text>
+
+  <!-- ==================== COLUMN 1: UPSTREAM SUPPLIERS & COMPANY DEPOT (x: 20..360) ==================== -->
+  <rect x="20" y="108" width="340" height="770" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="20" y="108" width="340" height="42" rx="12" fill="#1d4ed8"/>
+  <text x="190" y="135" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">1. UPSTREAM SUPPLIERS &amp; INBOUND</text>
+
+  <!-- Box 1.1: Supplier / Principal -->
+  <rect x="38" y="166" width="304" height="115" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="190" y="190" text-anchor="middle" fill="#1e3a8a" font-size="14" font-weight="700">Suppliers / Brand Principals</text>
+  <text x="50" y="212" fill="#334155" font-size="12">• Auto Reorder Formula &amp; Purchase Order (PO)</text>
+  <text x="50" y="231" fill="#334155" font-size="12">• Connected Network: PO syncs as Sales Order</text>
+  <text x="50" y="250" fill="#334155" font-size="12">• Advance Shipping Notice (ASN) &amp; In-Transit</text>
+  <text x="50" y="269" fill="#1d4ed8" font-size="11.5" font-weight="600">• Captures Free Scheme Qty &amp; Trade Discounts</text>
+
+  <!-- Arrow 1.1 -> 1.2 -->
+  <line x1="190" y1="281" x2="190" y2="309" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrowBlue)"/>
+
+  <!-- Box 1.2: Blind GRN & Landed Cost -->
+  <rect x="38" y="312" width="304" height="135" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="190" y="336" text-anchor="middle" fill="#1e3a8a" font-size="14" font-weight="700">Blind Receiving (GRN) &amp; 3-Way Match</text>
+  <text x="50" y="358" fill="#334155" font-size="12">• Mobile Barcode Scan &amp; Physical Blind Count</text>
+  <text x="50" y="377" fill="#334155" font-size="12">• Batch #, Mfg/Expiry Date &amp; Min Shelf-Life Rule</text>
+  <text x="50" y="396" fill="#334155" font-size="12">• Landed Cost Engine (+Freight, Labor, Duty)</text>
+  <text x="50" y="415" fill="#e11d48" font-size="11.5" font-weight="600">• Shortages/Transit Damage → Auto Supplier Claim</text>
+  <text x="50" y="434" fill="#059669" font-size="11.5" font-weight="600">• Good Stock → Moves to Warehouse WMS</text>
+
+  <!-- Box 1.3: Company Depot Hub ("Store for Company") -->
+  <rect x="38" y="470" width="304" height="225" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="2"/>
+  <rect x="38" y="470" width="304" height="30" rx="6" fill="#2563eb"/>
+  <text x="190" y="490" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">COMPANY DEPOT HUB ("Store for Company")</text>
+  <text x="50" y="518" fill="#1e3a8a" font-size="12" font-weight="700">Principal Stores Stock in Distributor Godown:</text>
+  <text x="50" y="540" fill="#1e293b" font-size="11.5">• Strict Ownership Separation inside same roof</text>
+  <text x="50" y="562" fill="#0f766e" font-size="12" font-weight="700">Mode A: 3PL / C&amp;F Regional Dispatch</text>
+  <text x="58" y="580" fill="#334155" font-size="11.5">- Company issues Release Order to nearby buyers</text>
+  <text x="58" y="597" fill="#334155" font-size="11.5">- Auto-bills Storage, Handling &amp; C&amp;F Commission</text>
+  <text x="50" y="620" fill="#4338ca" font-size="12" font-weight="700">Mode B: Consignment-to-Purchase</text>
+  <text x="58" y="638" fill="#334155" font-size="11.5">- Instant 1-Click transfer to Distributor Own Stock</text>
+  <text x="58" y="655" fill="#334155" font-size="11.5">- Auto-posts Supplier Purchase Invoice (AP)</text>
+  <text x="50" y="678" fill="#b91c1c" font-size="11.5" font-weight="600">• Depot Expiry/Damage 100% charged to Company</text>
+
+  <!-- Box 1.4: Supplier Portal -->
+  <rect x="38" y="715" width="304" height="145" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5"/>
+  <text x="190" y="739" text-anchor="middle" fill="#1e3a8a" font-size="14" font-weight="700">Principal / Supplier Collaboration Portal</text>
+  <text x="50" y="761" fill="#334155" font-size="12">• Live visibility of Company Depot Stock &amp; Batches</text>
+  <text x="50" y="780" fill="#334155" font-size="12">• Issue C&amp;F Dispatch Release Instructions</text>
+  <text x="50" y="799" fill="#334155" font-size="12">• Review &amp; Approve Distributor Claim Dossiers</text>
+  <text x="50" y="818" fill="#334155" font-size="12">• Sign Digital Stock Destruction Certificates</text>
+  <text x="50" y="837" fill="#1d4ed8" font-size="11.5" font-weight="600">• Settle via Credit Note / AP Adjustment</text>
+
+
+  <!-- ==================== COLUMN 2: MULTI-WAREHOUSE WMS & SMART INVENTORY (x: 385..725) ==================== -->
+  <rect x="385" y="108" width="340" height="770" rx="12" fill="#f0fdfa" stroke="#5eead4" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="385" y="108" width="340" height="42" rx="12" fill="#0f766e"/>
+  <text x="555" y="135" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">2. MULTI-WAREHOUSE WMS &amp; FEFO</text>
+
+  <!-- Box 2.1: Multi-UOM & Batch Engine -->
+  <rect x="403" y="166" width="304" height="135" rx="8" fill="#ffffff" stroke="#2dd4bf" stroke-width="1.5"/>
+  <text x="555" y="190" text-anchor="middle" fill="#115e59" font-size="14" font-weight="700">Multi-UOM &amp; Strict FEFO Batch Engine</text>
+  <text x="415" y="212" fill="#334155" font-size="12">• Compound UOM: Pallet → Carton → Box → Piece</text>
+  <text x="415" y="231" fill="#334155" font-size="12">• Auto Carton-Breaking when selling loose pieces</text>
+  <text x="415" y="250" fill="#334155" font-size="12">• Unique EAN/UPC Barcode per Packaging Level</text>
+  <text x="415" y="269" fill="#0f766e" font-size="12" font-weight="600">• Strict FEFO (First-Expired, First-Out) Sorting</text>
+  <text x="415" y="288" fill="#b45309" font-size="11.5" font-weight="600">• Expiry Radar Alerts (180 / 90 / 60 / 30 Days)</text>
+
+  <!-- Box 2.2: Segregated Stock Buckets -->
+  <rect x="403" y="320" width="304" height="235" rx="8" fill="#ffffff" stroke="#2dd4bf" stroke-width="1.5"/>
+  <text x="555" y="344" text-anchor="middle" fill="#115e59" font-size="14" font-weight="700">Segregated Logical Stock Buckets</text>
+  <rect x="417" y="356" width="276" height="28" rx="5" fill="#dcfce7" stroke="#22c55e"/>
+  <text x="427" y="375" fill="#166534" font-size="12" font-weight="700">1. SALEABLE STOCK (Distributor Own)</text>
+  <rect x="417" y="390" width="276" height="28" rx="5" fill="#dbeafe" stroke="#3b82f6"/>
+  <text x="427" y="409" fill="#1e40af" font-size="12" font-weight="700">2. COMPANY DEPOT STOCK (Principal Own)</text>
+  <rect x="417" y="424" width="276" height="28" rx="5" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="427" y="443" fill="#92400e" font-size="12" font-weight="700">3. SOFT-LOCKED / RESERVED (Active Orders)</text>
+  <rect x="417" y="458" width="276" height="28" rx="5" fill="#f3e8ff" stroke="#a855f7"/>
+  <text x="427" y="477" fill="#6b21a8" font-size="12" font-weight="700">4. VAN VIRTUAL WAREHOUSE (Ex-Stock)</text>
+  <rect x="417" y="492" width="276" height="28" rx="5" fill="#ffedd5" stroke="#f97316"/>
+  <text x="427" y="511" fill="#9a3412" font-size="12" font-weight="700">5. QUARANTINE BIN (Pending Inspection)</text>
+  <rect x="417" y="526" width="276" height="22" rx="5" fill="#ffe4e6" stroke="#f43f5e"/>
+  <text x="427" y="541" fill="#9f1239" font-size="11.5" font-weight="700">6. DAMAGED / EXPIRED (Supplier Claim Pool)</text>
+
+  <!-- Box 2.3: Smart Soft-Lock & POS Priority Override -->
+  <rect x="403" y="575" width="304" height="150" rx="8" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+  <rect x="403" y="575" width="304" height="28" rx="6" fill="#0d9488"/>
+  <text x="555" y="594" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">SMART SOFT-LOCK &amp; POS OVERRIDE</text>
+  <text x="415" y="620" fill="#134e4a" font-size="12">• Field &amp; Online Orders immediately Soft-Lock</text>
+  <text x="415" y="638" fill="#134e4a" font-size="12">  stock with configurable Auto-Expiry Timer</text>
+  <text x="415" y="660" fill="#be123c" font-size="12" font-weight="700">• Walk-In Cash POS Priority Override:</text>
+  <text x="415" y="678" fill="#334155" font-size="11.5">  Manager/POS can override unbilled soft-lock</text>
+  <text x="415" y="695" fill="#334155" font-size="11.5">  for urgent counter sale → auto-backorders</text>
+  <text x="415" y="712" fill="#334155" font-size="11.5">  or partially splits the field order!</text>
+
+  <!-- Box 2.4: Industry Presets & Cycle Audits -->
+  <rect x="403" y="742" width="304" height="118" rx="8" fill="#ffffff" stroke="#2dd4bf" stroke-width="1.5"/>
+  <text x="555" y="766" text-anchor="middle" fill="#115e59" font-size="14" font-weight="700">Multi-Industry Presets &amp; Audits</text>
+  <text x="415" y="788" fill="#334155" font-size="12">• FMCG/Pharma: Batch, Expiry, FEFO, Schemes</text>
+  <text x="415" y="806" fill="#334155" font-size="12">• Electronics: IMEI / Serial # &amp; Warranty Track</text>
+  <text x="415" y="824" fill="#334155" font-size="12">• Apparel: Size × Color Matrix | Hardware: Decimals</text>
+  <text x="415" y="842" fill="#0f766e" font-size="11.5" font-weight="600">• Mobile Blind Cycle Counting &amp; GIT Transfers</text>
+
+
+  <!-- ==================== COLUMN 3: OMNICHANNEL POS, ORDERING & PRICING (x: 750..1110) ==================== -->
+  <rect x="750" y="108" width="360" height="770" rx="12" fill="#eef2ff" stroke="#818cf8" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="750" y="108" width="360" height="42" rx="12" fill="#4338ca"/>
+  <text x="930" y="135" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">3. OMNICHANNEL ORDERS &amp; TIER PRICING</text>
+
+  <!-- Box 3.1: 4 Unified Selling Channels -->
+  <rect x="768" y="166" width="324" height="218" rx="8" fill="#ffffff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="930" y="190" text-anchor="middle" fill="#312e81" font-size="14" font-weight="700">4 Unified Omnichannel Order Sources</text>
+
+  <rect x="780" y="200" width="300" height="40" rx="6" fill="#e0e7ff"/>
+  <text x="790" y="217" fill="#1e1b4b" font-size="12" font-weight="700">Ch 1: Physical Walk-In Counter POS (Desktop/Web)</text>
+  <text x="790" y="233" fill="#4338ca" font-size="11">F1-F10 Keyboard Speed • Hold Bill • Split Tender • Offline SQLite</text>
+
+  <rect x="780" y="246" width="300" height="40" rx="6" fill="#dbeafe"/>
+  <text x="790" y="263" fill="#1e3a8a" font-size="12" font-weight="700">Ch 2: Field Order Taker App (Offline Beat SFA)</text>
+  <text x="790" y="279" fill="#1d4ed8" font-size="11">Daily Beat PJP • GPS Geofence Check-In • Upsell Prompts</text>
+
+  <rect x="780" y="292" width="300" height="40" rx="6" fill="#f3e8ff"/>
+  <text x="790" y="309" fill="#581c87" font-size="12" font-weight="700">Ch 3: Van Sales App (Ex-Stock Mobile Billing)</text>
+  <text x="790" y="325" fill="#7e22ce" font-size="11">Spot Billing from Van Stock • 80mm Bluetooth Thermal Print</text>
+
+  <rect x="780" y="338" width="300" height="40" rx="6" fill="#dcfce7"/>
+  <text x="790" y="355" fill="#14532d" font-size="12" font-weight="700">Ch 4: B2B Retailer &amp; B2C End-User Self-Service</text>
+  <text x="790" y="371" fill="#15803d" font-size="11">Branded QR Multi-Store Switcher • 1-Tap Reorder • Web Matrix</text>
+
+  <!-- Box 3.2: Multi-Tier Pricing & Floor Guard -->
+  <rect x="768" y="400" width="324" height="190" rx="8" fill="#e0e7ff" stroke="#4f46e5" stroke-width="2"/>
+  <rect x="768" y="400" width="324" height="28" rx="6" fill="#4f46e5"/>
+  <text x="930" y="419" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700">MULTI-TIER PRICING &amp; FLOOR BARGAIN GUARD</text>
+  <text x="780" y="444" fill="#1e1b4b" font-size="12" font-weight="700">Same SKU — Automatic Price by Buyer Persona:</text>
+  <text x="786" y="464" fill="#334155" font-size="12">• Walk-In / Online End User (B2C MRP): <tspan font-weight="700" fill="#be123c">Rs. 100</tspan></text>
+  <text x="786" y="483" fill="#334155" font-size="12">• Registered VIP Member Consumer: <tspan font-weight="700" fill="#b45309">Rs. 95</tspan></text>
+  <text x="786" y="502" fill="#334155" font-size="12">• Verified Business Retailer (Shopkeeper): <tspan font-weight="700" fill="#1d4ed8">Rs. 85</tspan></text>
+  <text x="786" y="521" fill="#334155" font-size="12">• Bulk Wholesaler / Sub-Distributor: <tspan font-weight="700" fill="#047857">Rs. 78</tspan></text>
+  <text x="780" y="544" fill="#312e81" font-size="11.5" font-weight="700">• Floor-Protected Bargaining (MSP Guard):</text>
+  <text x="786" y="561" fill="#334155" font-size="11.5">  Cashier/Order Taker can bargain down to Floor (e.g. Rs. 82);</text>
+  <text x="786" y="577" fill="#be123c" font-size="11.5" font-weight="600">  Below Floor requires Manager PIN / Remote Approval!</text>
+
+  <!-- Box 3.3: Automated Trade Schemes Engine -->
+  <rect x="768" y="606" width="324" height="125" rx="8" fill="#ffffff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="930" y="630" text-anchor="middle" fill="#312e81" font-size="14" font-weight="700">Automated Trade Schemes Engine</text>
+  <text x="780" y="651" fill="#334155" font-size="12">• Free Issue Slabs (Buy 12 Get 1 Free / Cross-SKU Free)</text>
+  <text x="780" y="670" fill="#334155" font-size="12">• Quantity Packaging Auto-Slabs (1-5 pc / 6-11 / Carton)</text>
+  <text x="780" y="689" fill="#334155" font-size="12">• Mix &amp; Match Combos &amp; Scheme Quota Caps</text>
+  <text x="780" y="708" fill="#4338ca" font-size="11.5" font-weight="600">• Tags Supplier-Funded % for Auto Upstream Claim</text>
+
+  <!-- Box 3.4: 4-Factor Credit Control Gate -->
+  <rect x="768" y="746" width="324" height="114" rx="8" fill="#fef2f2" stroke="#f87171" stroke-width="1.5"/>
+  <text x="930" y="769" text-anchor="middle" fill="#991b1b" font-size="14" font-weight="700">4-Factor Credit Control Gate</text>
+  <text x="780" y="790" fill="#334155" font-size="12">1. Credit Limit ($)   2. Max Invoice Aging Days</text>
+  <text x="780" y="809" fill="#334155" font-size="12">3. Max Open Bills     4. Bounced Cheque Blacklist</text>
+  <text x="780" y="830" fill="#b91c1c" font-size="11.5" font-weight="600">• Fails → Credit Hold Queue (1-Tap Manager Override</text>
+  <text x="780" y="846" fill="#b91c1c" font-size="11.5" font-weight="600">  with Mandatory Promise-to-Pay Date)</text>
+
+
+  <!-- ==================== COLUMN 4: DISPATCH, e-POD & BIDIRECTIONAL CLAIMS (x: 1135..1465) ==================== -->
+  <rect x="1135" y="108" width="330" height="770" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="1135" y="108" width="330" height="42" rx="12" fill="#d97706"/>
+  <text x="1300" y="135" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">4. DISPATCH, e-POD &amp; STOCK CLAIMS</text>
+
+  <!-- Box 4.1: Route Consolidation & Load Sheet -->
+  <rect x="1153" y="166" width="294" height="125" rx="8" fill="#ffffff" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="1300" y="190" text-anchor="middle" fill="#92400e" font-size="14" font-weight="700">Route Load Planning &amp; Dispatch</text>
+  <text x="1165" y="212" fill="#334155" font-size="12">• Consolidate Approved Orders by Beat/Route</text>
+  <text x="1165" y="231" fill="#334155" font-size="12">• Vehicle Weight &amp; Volume (CBM) Check</text>
+  <text x="1165" y="250" fill="#334155" font-size="12">• Print Master Bin/FEFO Pick List &amp; Load Sheet</text>
+  <text x="1165" y="269" fill="#b45309" font-size="11.5" font-weight="600">• Bulk Invoice Print + Vehicle Gate Pass</text>
+
+  <!-- Box 4.2: Driver Delivery App & e-POD -->
+  <rect x="1153" y="308" width="294" height="145" rx="8" fill="#ffffff" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="1300" y="332" text-anchor="middle" fill="#92400e" font-size="14" font-weight="700">Driver Delivery App &amp; e-POD</text>
+  <text x="1165" y="354" fill="#334155" font-size="12">• Turn-by-Turn Route Delivery Sequence</text>
+  <text x="1165" y="373" fill="#334155" font-size="12">• Electronic Proof of Delivery (Customer OTP,</text>
+  <text x="1165" y="390" fill="#334155" font-size="12">  On-Screen Signature, or Stamped Bill Photo)</text>
+  <text x="1165" y="409" fill="#334155" font-size="12">• Spot Partial Delivery / Doorstep Rejection</text>
+  <text x="1165" y="428" fill="#0f766e" font-size="11.5" font-weight="600">• Returnable Empty Crates/Bottles Ledger Track</text>
+
+  <!-- Box 4.3: Downstream Customer Claims (Dual-Mode) -->
+  <rect x="1153" y="470" width="294" height="215" rx="8" fill="#fff1f2" stroke="#f43f5e" stroke-width="2"/>
+  <rect x="1153" y="470" width="294" height="28" rx="6" fill="#e11d48"/>
+  <text x="1300" y="489" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">DOWNSTREAM CLAIMS (Customer → Dist.)</text>
+  <text x="1165" y="514" fill="#881337" font-size="11.5" font-weight="700">Anti-Fraud Checks: Batch Ownership + Scheme Clawback</text>
+  <text x="1165" y="535" fill="#047857" font-size="12" font-weight="700">Mode 1: Instant Spot Settlement</text>
+  <text x="1172" y="552" fill="#334155" font-size="11.5">- At POS Counter &amp; Van Sales (≤ Threshold)</text>
+  <text x="1172" y="568" fill="#334155" font-size="11.5">- Barcode scan + live photo → Instant Exchange/Deduct</text>
+  <text x="1165" y="590" fill="#b45309" font-size="12" font-weight="700">Mode 2: Warehouse Quarantine Inspection</text>
+  <text x="1172" y="607" fill="#334155" font-size="11.5">- Order Taker Beat / High-Value B2B Claims</text>
+  <text x="1172" y="623" fill="#334155" font-size="11.5">- Driver RMA Pickup → Quarantine Grading:</text>
+  <text x="1178" y="640" fill="#15803d" font-size="11" font-weight="600">1) Good → Restock  2) Damaged → Supplier Pool</text>
+  <text x="1165" y="662" fill="#be123c" font-size="11.5" font-weight="700">• Settles via Auto Credit Note or Free Replacement</text>
+
+  <!-- Box 4.4: Upstream Supplier Claim Recovery -->
+  <rect x="1153" y="702" width="294" height="158" rx="8" fill="#ffffff" stroke="#f43f5e" stroke-width="1.5"/>
+  <text x="1300" y="725" text-anchor="middle" fill="#9f1239" font-size="13.5" font-weight="700">UPSTREAM CLAIMS (Dist. → Supplier)</text>
+  <text x="1165" y="746" fill="#334155" font-size="11.5">Auto-Pools 5 Recovery Streams:</text>
+  <text x="1165" y="764" fill="#334155" font-size="11.5">1. Market Return Damages &amp; Expiries</text>
+  <text x="1165" y="781" fill="#334155" font-size="11.5">2. Inbound GRN Shortages &amp; Transit Breakage</text>
+  <text x="1165" y="798" fill="#334155" font-size="11.5">3. Supplier-Funded Free Goods &amp; Scheme Slabs</text>
+  <text x="1165" y="815" fill="#334155" font-size="11.5">4. Price-Drop Protection &amp; 5. Target Rebates</text>
+  <text x="1165" y="837" fill="#e11d48" font-size="11.5" font-weight="700">→ 1-Click Claim Dossier + Debit Note to Supplier</text>
+
+
+  <!-- ==================== COLUMN 5: ROZNAMCHA, KHATA & DOUBLE-ENTRY GL (x: 1490..1780) ==================== -->
+  <rect x="1490" y="108" width="290" height="770" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="2" filter="url(#shadow)"/>
+  <rect x="1490" y="108" width="290" height="42" rx="12" fill="#047857"/>
+  <text x="1635" y="135" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="700">5. ROZNAMCHA, KHATA &amp; GL</text>
+
+  <!-- Box 5.1: Multi-Mode Collections & EOD Handover -->
+  <rect x="1506" y="166" width="258" height="155" rx="8" fill="#ffffff" stroke="#34d399" stroke-width="1.5"/>
+  <text x="1635" y="190" text-anchor="middle" fill="#065f46" font-size="13.5" font-weight="700">Collections &amp; Cashier EOD</text>
+  <text x="1516" y="212" fill="#334155" font-size="11.5">• Field Collection → Instant WhatsApp</text>
+  <text x="1516" y="229" fill="#334155" font-size="11.5">  Provisional Receipt to Shopkeeper</text>
+  <text x="1516" y="248" fill="#334155" font-size="11.5">• FIFO Bill-by-Bill Receipt Allocation</text>
+  <text x="1516" y="267" fill="#334155" font-size="11.5">• Cashier Currency Denomination Count</text>
+  <text x="1516" y="286" fill="#be123c" font-size="11.5" font-weight="600">• Cash Shortage → Staff Advance Ledger</text>
+  <text x="1516" y="305" fill="#047857" font-size="11.5" font-weight="600">• POS Shift Open Float &amp; Blind Z-Report</text>
+
+  <!-- Box 5.2: PDC Cheque Vault -->
+  <rect x="1506" y="338" width="258" height="125" rx="8" fill="#ffffff" stroke="#34d399" stroke-width="1.5"/>
+  <text x="1635" y="362" text-anchor="middle" fill="#065f46" font-size="13.5" font-weight="700">Post-Dated Cheque (PDC) Vault</text>
+  <text x="1516" y="384" fill="#334155" font-size="11.5">• Tracks: Field → Safe → Bank → Cleared</text>
+  <text x="1516" y="403" fill="#334155" font-size="11.5">• Due-for-Deposit Alerts on Maturity</text>
+  <text x="1516" y="422" fill="#be123c" font-size="11.5" font-weight="600">• 1-Click Bounce Reversal: Re-opens Bill</text>
+  <text x="1516" y="439" fill="#be123c" font-size="11.5" font-weight="600">  Aging + Penalty + Locks Credit Gate</text>
+
+  <!-- Box 5.3: Simple Roznamcha & Khata UI -->
+  <rect x="1506" y="480" width="258" height="165" rx="8" fill="#d1fae5" stroke="#059669" stroke-width="2"/>
+  <rect x="1506" y="480" width="258" height="28" rx="6" fill="#059669"/>
+  <text x="1635" y="499" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="700">SIMPLE ROZNAMCHA &amp; KHATA UI</text>
+  <text x="1516" y="525" fill="#064e3b" font-size="12" font-weight="700">Front-End (Zero Accounting Jargon):</text>
+  <text x="1516" y="544" fill="#334155" font-size="11.5">• Daily Roznamcha (Cash-In / Cash-Out)</text>
+  <text x="1516" y="562" fill="#334155" font-size="11.5">• Customer Khata (AR Running Ledger)</text>
+  <text x="1516" y="580" fill="#334155" font-size="11.5">• Supplier Khata (AP Running Ledger)</text>
+  <text x="1516" y="598" fill="#334155" font-size="11.5">• Route Fuel/Hamali Expense Vouchers</text>
+  <text x="1516" y="618" fill="#047857" font-size="11.5" font-weight="700">↓ Auto-Posts in Background ↓</text>
+
+  <!-- Box 5.4: Automated Double-Entry GL & BI -->
+  <rect x="1506" y="662" width="258" height="198" rx="8" fill="#ffffff" stroke="#34d399" stroke-width="1.5"/>
+  <text x="1635" y="686" text-anchor="middle" fill="#065f46" font-size="13.5" font-weight="700">Automated Double-Entry GL &amp; BI</text>
+  <text x="1516" y="707" fill="#334155" font-size="11.5">• Balanced Debit/Credit Journal Engine</text>
+  <text x="1516" y="725" fill="#334155" font-size="11.5">• Live Trial Balance, P&amp;L &amp; Balance Sheet</text>
+  <text x="1516" y="743" fill="#334155" font-size="11.5">• Batch-Wise Real Profit Margin</text>
+  <text x="1516" y="761" fill="#334155" font-size="11.5">• Order Taker Target &amp; Commission Engine</text>
+  <text x="1516" y="779" fill="#334155" font-size="11.5">• Fill Rate, FSN Dead Stock &amp; Expiry Exposure</text>
+  <text x="1516" y="797" fill="#334155" font-size="11.5">• Dormant Customer Churn Radar</text>
+  <text x="1516" y="815" fill="#047857" font-size="11.5" font-weight="600">• Claim Recovery Aging Scorecard</text>
+
+  <!-- ==================== INTER-COLUMN CONNECTING ARROWS ==================== -->
+  <!-- Col 1 -> Col 2 -->
+  <line x1="342" y1="380" x2="401" y2="380" stroke="#0d9488" stroke-width="3" marker-end="url(#arrowTeal)"/>
+  <line x1="342" y1="530" x2="401" y2="405" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#arrowBlue)"/>
+
+  <!-- Col 2 <-> Col 3 -->
+  <line x1="707" y1="240" x2="766" y2="240" stroke="#4f46e5" stroke-width="3" marker-end="url(#arrowPurple)"/>
+  <line x1="766" y1="640" x2="707" y2="640" stroke="#0d9488" stroke-width="3" marker-end="url(#arrowTeal)"/>
+
+  <!-- Col 3 -> Col 4 -->
+  <line x1="1092" y1="230" x2="1151" y2="230" stroke="#d97706" stroke-width="3" marker-end="url(#arrowAmber)"/>
+  <line x1="1092" y1="790" x2="1151" y2="260" stroke="#059669" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#arrowGreen)"/>
+
+  <!-- Col 4 -> Col 2 (Quarantine & Restock) -->
+  <path d="M 1153 630 L 1120 630 L 1120 505 L 707 505" fill="none" stroke="#e11d48" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#arrowRed)"/>
+
+  <!-- Col 4 -> Col 1 (Upstream Supplier Claim Dossier) -->
+  <path d="M 1300 860 L 1300 895 L 190 895 L 190 862" fill="none" stroke="#e11d48" stroke-width="3" marker-end="url(#arrowRed)"/>
+  <rect x="610" y="882" width="380" height="24" rx="12" fill="#ffe4e6" stroke="#e11d48" stroke-width="1.5"/>
+  <text x="800" y="898" text-anchor="middle" fill="#9f1239" font-size="11.5" font-weight="700">
+    UPSTREAM RECOVERY LOOP: Damaged/Expired Returns + Free Schemes → Supplier Claim Dossier
+  </text>
+
+  <!-- Col 4 -> Col 5 -->
+  <line x1="1447" y1="365" x2="1504" y2="245" stroke="#059669" stroke-width="3" marker-end="url(#arrowGreen)"/>
+  <line x1="1447" y1="655" x2="1504" y2="565" stroke="#059669" stroke-width="3" marker-end="url(#arrowGreen)"/>
+
+  <!-- ==================== BOTTOM RIBBON: CONNECTED B2B TENANT NETWORK & MULTI-PLATFORM ACCESS (y: 920..1160) ==================== -->
+  <rect x="20" y="922" width="1760" height="240" rx="12" fill="#0f172a" filter="url(#shadow)"/>
+  <text x="900" y="952" text-anchor="middle" fill="#38bdf8" font-size="16" font-weight="700" letter-spacing="0.5">
+    CONNECTED B2B TENANT NETWORK &amp; CROSS-PLATFORM SYNCHRONIZATION (DESKTOP + MOBILE + WEB)
+  </text>
+
+  <!-- Network Box A: Principal Company Tenant -->
+  <rect x="45" y="972" width="365" height="168" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="227" y="998" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700">TENANT A: Principal Company / Manufacturer</text>
+  <text x="60" y="1022" fill="#e2e8f0" font-size="12">• Uses SaaS Standalone OR Links with Distributors</text>
+  <text x="60" y="1044" fill="#e2e8f0" font-size="12">• Receives Distributor POs automatically as Sales Orders</text>
+  <text x="60" y="1066" fill="#e2e8f0" font-size="12">• Monitors Company Depot Stock stored at Distributor</text>
+  <text x="60" y="1088" fill="#e2e8f0" font-size="12">• Approves Distributor Stock Claims &amp; Scheme Audits</text>
+  <text x="60" y="1114" fill="#38bdf8" font-size="11.5" font-weight="600">Platform: Web ERP &amp; Principal Collaboration Portal</text>
+
+  <!-- Sync Arrow A <-> B -->
+  <line x1="412" y1="1040" x2="488" y2="1040" stroke="#38bdf8" stroke-width="3" marker-end="url(#arrowBlue)" marker-start="url(#arrowBlue)"/>
+  <text x="450" y="1025" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700">Auto PO ↔ SO</text>
+  <text x="450" y="1062" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700">1-Click GRN</text>
+  <text x="450" y="1077" text-anchor="middle" fill="#93c5fd" font-size="10.5" font-weight="700">&amp; Depot Sync</text>
+
+  <!-- Network Box B: Enterprise Distributor / Super-Wholesaler Tenant -->
+  <rect x="490" y="972" width="440" height="168" rx="10" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+  <text x="710" y="998" text-anchor="middle" fill="#a5b4fc" font-size="14" font-weight="700">TENANT B: Enterprise Distributor / Wholesale Mart</text>
+  <text x="506" y="1022" fill="#e2e8f0" font-size="12">• White-Labeled with Own Company Name, Logo &amp; Custom Domain</text>
+  <text x="506" y="1044" fill="#e2e8f0" font-size="12">• Sells at Multi-Tier Rates (Wholesaler Rs. 78 / Retailer Rs. 85 / End-User Rs. 100)</text>
+  <text x="506" y="1066" fill="#e2e8f0" font-size="12">• Runs Counter POS, Field Order Takers, Van Sales &amp; Online Storefront</text>
+  <text x="506" y="1088" fill="#e2e8f0" font-size="12">• Manages FEFO Inventory, Company Depot Stock, Claims &amp; Roznamcha/GL</text>
+  <text x="506" y="1114" fill="#a5b4fc" font-size="11.5" font-weight="600">Platforms: Desktop POS (Offline SQLite) + Web ERP + Mobile Field Apps</text>
+
+  <!-- Sync Arrow B <-> C -->
+  <line x1="932" y1="1040" x2="1008" y2="1040" stroke="#34d399" stroke-width="3" marker-end="url(#arrowGreen)" marker-start="url(#arrowGreen)"/>
+  <text x="970" y="1025" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">QR Deep-Link</text>
+  <text x="970" y="1062" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">Multi-Store</text>
+  <text x="970" y="1077" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">Order &amp; GRN</text>
+
+  <!-- Network Box C: Downstream Retailers, Wholesalers & End Users -->
+  <rect x="1010" y="972" width="380" height="168" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+  <text x="1200" y="998" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="700">TENANT C / BUYERS: Retailers &amp; End Users</text>
+  <text x="1026" y="1022" fill="#e2e8f0" font-size="12">• Scan Distributor's Branded QR to load Store &amp; Tier Prices</text>
+  <text x="1026" y="1044" fill="#e2e8f0" font-size="12">• Multi-Store Switcher: Buy from Multiple Distributors in 1 App</text>
+  <text x="1026" y="1066" fill="#e2e8f0" font-size="12">• If Retailer also uses POS SaaS: Distributor Invoice → 1-Click GRN!</text>
+  <text x="1026" y="1088" fill="#e2e8f0" font-size="12">• Track Live Delivery OTP, View Khata Ledger &amp; Raise Claims</text>
+  <text x="1026" y="1114" fill="#6ee7b7" font-size="11.5" font-weight="600">Platforms: Mobile App (Android/iOS) + Web B2B/B2C Portal</text>
+
+  <!-- Box D: Shared Tech Stack Pill -->
+  <rect x="1410" y="972" width="345" height="168" rx="10" fill="#1e1b4b" stroke="#c084fc" stroke-width="1.5"/>
+  <text x="1582" y="998" text-anchor="middle" fill="#e9d5ff" font-size="14" font-weight="700">UNIFIED TECH ENGINE</text>
+  <text x="1425" y="1022" fill="#f3e8ff" font-size="12">• Monorepo: TypeScript Turborepo</text>
+  <text x="1425" y="1044" fill="#f3e8ff" font-size="12">• Shared Logic: @dms/core-engine</text>
+  <text x="1425" y="1066" fill="#f3e8ff" font-size="12">• Desktop: Tauri v2 + Local SQLite</text>
+  <text x="1425" y="1088" fill="#f3e8ff" font-size="12">• Mobile: React Native Expo + SQLite</text>
+  <text x="1425" y="1110" fill="#f3e8ff" font-size="12">• Cloud: Next.js + Postgres RLS + R2</text>
+</svg>

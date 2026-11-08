@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+/* ============================================================================
+ * ENTERPRISE DISTRIBUTION & HYBRID POS SAAS — MASTER DESIGN TOKENS
+ * All colors are controlled exclusively via CSS variables here.
+ * Dynamic Tenant White-Labeling overrides --primary and --secondary at runtime.
+ * ============================================================================ */
+
+:root {
+  /* Canvas & Surfaces (Light Mode - Anti-Glare High Contrast) */
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --card-subtle: #f1f5f9;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569;
+
+  /* Brand & Dynamic Tenant White-Labeling (Overridable per Tenant) */
+  --primary: #0284c7;
+  --primary-foreground: #ffffff;
+  --secondary: #0f172a;
+  --secondary-foreground: #f8fafc;
+
+  /* Navigation & Sidebar */
+  --sidebar: #0f172a;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-muted: #94a3b8;
+  --sidebar-border: #1e293b;
+  --sidebar-accent: #1e293b;
+
+  /* Operational, Inventory & Financial Status Tokens */
+  --success: #16a34a;
+  --success-foreground: #ffffff;
+  --warning: #d97706;
+  --warning-foreground: #ffffff;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --info: #2563eb;
+  --info-foreground: #ffffff;
+
+  /* Crisp 1px Bento Borders & Focus Rings */
+  --border: #e2e8f0;
+  --border-subtle: #f1f5f9;
+  --input: #cbd5e1;
+  --ring: #0284c7;
+}
+
+.dark {
+  /* Canvas & Surfaces (Dark Mode - Command Center High Contrast) */
+  --background: #090d16;
+  --foreground: #f8fafc;
+  --card: #111827;
+  --card-foreground: #f8fafc;
+  --card-subtle: #1e293b;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+
+  /* Brand & Dynamic Tenant White-Labeling */
+  --primary: #38bdf8;
+  --primary-foreground: #090d16;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+
+  /* Navigation & Sidebar */
+  --sidebar: #060911;
+  --sidebar-foreground: #f8fafc;
+  --sidebar-muted: #64748b;
+  --sidebar-border: #1e293b;
+  --sidebar-accent: #111827;
+
+  /* Operational, Inventory & Financial Status Tokens */
+  --success: #22c55e;
+  --success-foreground: #052e16;
+  --warning: #f59e0b;
+  --warning-foreground: #451a03;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --info: #3b82f6;
+  --info-foreground: #ffffff;
+
+  /* Crisp 1px Bento Borders & Focus Rings */
+  --border: #1e293b;
+  --border-subtle: #111827;
+  --input: #334155;
+  --ring: #38bdf8;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-card-subtle: var(--card-subtle);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+}
