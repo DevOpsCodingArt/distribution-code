@@ -1,103 +1,302 @@
 @import "tailwindcss";
 
+/* Force class-based dark mode (.dark on <html>) so Light Mode is always the default */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================================
- * ENTERPRISE DISTRIBUTION & HYBRID POS SAAS — MASTER DESIGN TOKENS
- * All colors are controlled exclusively via CSS variables here.
- * Dynamic Tenant White-Labeling overrides --primary and --secondary at runtime.
+ * ENTERPRISE DISTRIBUTION & HYBRID POS (B2B + B2C) SAAS — MASTER DESIGN TOKENS
+ * Light Mode: Soft Slate-Mist Software Shade (Zero Stark White)
+ * Dark Mode:  True Software Navy Blue (#0F1B33 / #162647 — Zero Flat Black)
+ * Typography: Inter (Optical Display & UI Scale) + JetBrains Mono (Tabular)
+ *
+ * STRICT RULE (AGENTS.md Section 4):
+ * - 100% of component colors and typography tokens come from this file.
+ * - Never use hardcoded hex values or raw Tailwind color palettes in components.
  * ============================================================================ */
 
 :root {
-  /* Canvas & Surfaces (Light Mode - Anti-Glare High Contrast) */
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --card-subtle: #f1f5f9;
-  --muted: #f1f5f9;
+  color-scheme: light;
+
+  /* --------------------------------------------------------------------------
+   * 1. Canvas & Elevation Surfaces (Light Mode — Clean Bright Pearl Shade)
+   * -------------------------------------------------------------------------- */
+  --background: #F1F5F9;
+  --foreground: #0F172A;
+
+  --card: #FAFBFD;
+  --card-foreground: #0F172A;
+  --card-subtle: #E2E8F0;
+  --card-hover: #CBD5E1;
+
+  --popover: #FAFBFD;
+  --popover-foreground: #0F172A;
+
+  --muted: #E2E8F0;
   --muted-foreground: #475569;
 
-  /* Brand & Dynamic Tenant White-Labeling (Overridable per Tenant) */
-  --primary: #0284c7;
-  --primary-foreground: #ffffff;
-  --secondary: #0f172a;
-  --secondary-foreground: #f8fafc;
+  --accent: #DBEAFE;
+  --accent-foreground: #1D4ED8;
 
-  /* Navigation & Sidebar */
-  --sidebar: #0f172a;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-muted: #94a3b8;
-  --sidebar-border: #1e293b;
-  --sidebar-accent: #1e293b;
+  /* 80mm Thermal Receipt Preview Surface (P-01) */
+  --receipt-paper: #FAFBFD;
+  --receipt-ink: #0F172A;
+  --receipt-border: #CBD5E1;
 
-  /* Operational, Inventory & Financial Status Tokens */
-  --success: #16a34a;
-  --success-foreground: #ffffff;
-  --warning: #d97706;
-  --warning-foreground: #ffffff;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --info: #2563eb;
-  --info-foreground: #ffffff;
+  /* --------------------------------------------------------------------------
+   * 2. Brand & Dynamic Tenant White-Labeling (Overridable per Tenant)
+   * -------------------------------------------------------------------------- */
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --primary-subtle: #DBEAFE;
+  --primary-foreground: #FFFFFF;
 
-  /* Crisp 1px Bento Borders & Focus Rings */
-  --border: #e2e8f0;
-  --border-subtle: #f1f5f9;
-  --input: #cbd5e1;
-  --ring: #0284c7;
+  --secondary: #1E293B;
+  --secondary-hover: #0F172A;
+  --secondary-subtle: #E2E8F0;
+  --secondary-foreground: #F8FAFC;
+
+  /* --------------------------------------------------------------------------
+   * 3. Navigation, F1-F10 Hardware Key Ribbon & Sidebar
+   * -------------------------------------------------------------------------- */
+  --sidebar: #0F1B33;
+  --sidebar-foreground: #F0F6FF;
+  --sidebar-muted: #9CB3D9;
+  --sidebar-border: #243B6B;
+  --sidebar-accent: #162647;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-ring: #3B82F6;
+
+  --kbd-bg: #E2E8F0;
+  --kbd-foreground: #334155;
+  --kbd-border: #CBD5E1;
+
+  /* --------------------------------------------------------------------------
+   * 4. Semantic Financial, Inventory & Operational Status Tokens
+   * -------------------------------------------------------------------------- */
+  --success: #15803D;
+  --success-foreground: #FFFFFF;
+  --success-subtle: #DCFCE7;
+  --success-border: #86EFAC;
+
+  --warning: #B45309;
+  --warning-foreground: #FFFFFF;
+  --warning-subtle: #FEF3C7;
+  --warning-border: #FCD34D;
+
+  --destructive: #BE123C;
+  --destructive-foreground: #FFFFFF;
+  --destructive-subtle: #FFE4E6;
+  --destructive-border: #FDA4AF;
+
+  --info: #0369A1;
+  --info-foreground: #FFFFFF;
+  --info-subtle: #E0F2FE;
+  --info-border: #7DD3FC;
+
+  /* --------------------------------------------------------------------------
+   * 5. Domain-Specific Buyer Tier, Stock & Ledger Tokens
+   * -------------------------------------------------------------------------- */
+  --tier-end-user: #475569;
+  --tier-retailer: #2563EB;
+  --tier-wholesaler: #0369A1;
+  --tier-custom: #6D28D9;
+
+  --ownership-own: #2563EB;
+  --ownership-depot: #0369A1;
+
+  --ledger-debit: #BE123C;
+  --ledger-credit: #15803D;
+
+  /* --------------------------------------------------------------------------
+   * 6. Crisp Borders, Inputs & Focus Rings (Light Mode)
+   * -------------------------------------------------------------------------- */
+  --border: #CBD5E1;
+  --border-subtle: #E2E8F0;
+  --border-strong: #94A3B8;
+  --ledger-rule: #94A3B8;
+
+  --input: #CBD5E1;
+  --input-background: #FFFFFF;
+  --ring: #2563EB;
+
+  /* SaaS Geometry */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* --------------------------------------------------------------------------
+   * 7. Enterprise SaaS Typography System (Fonts, Optical Scale & Tracking)
+   * -------------------------------------------------------------------------- */
+  --font-display: var(--font-saas-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-saas-sans), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-saas-mono), ui-monospace, monospace;
+
+  /* Modular Typographic Scale */
+  --text-display-size: clamp(2.15rem, 3.8vw, 3.15rem);
+  --text-display-lh: 1.1;
+  --text-display-track: -0.032em;
+
+  --text-h1-size: clamp(1.6rem, 2.5vw, 2.1rem);
+  --text-h1-lh: 1.18;
+  --text-h1-track: -0.025em;
+
+  --text-h2-size: 1.2rem;
+  --text-h2-lh: 1.3;
+  --text-h2-track: -0.018em;
+
+  --text-body-lg-size: 1.03rem;
+  --text-body-lg-lh: 1.6;
+  --text-body-lg-track: -0.01em;
+
+  --text-body-size: 0.9375rem;
+  --text-body-lh: 1.55;
+  --text-body-track: -0.008em;
+
+  --text-caption-size: 0.75rem;
+  --text-caption-lh: 1.4;
+  --text-caption-track: 0.015em;
 }
 
 .dark {
-  /* Canvas & Surfaces (Dark Mode - Command Center High Contrast) */
-  --background: #090d16;
-  --foreground: #f8fafc;
-  --card: #111827;
-  --card-foreground: #f8fafc;
-  --card-subtle: #1e293b;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
+  color-scheme: dark;
 
-  /* Brand & Dynamic Tenant White-Labeling */
-  --primary: #38bdf8;
-  --primary-foreground: #090d16;
-  --secondary: #1e293b;
-  --secondary-foreground: #f8fafc;
+  /* --------------------------------------------------------------------------
+   * 1. Canvas & Elevation Surfaces (True Software Navy Blue Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --background: #0F1B33;
+  --foreground: #F0F6FF;
 
-  /* Navigation & Sidebar */
-  --sidebar: #060911;
-  --sidebar-foreground: #f8fafc;
-  --sidebar-muted: #64748b;
-  --sidebar-border: #1e293b;
-  --sidebar-accent: #111827;
+  --card: #162647;
+  --card-foreground: #F0F6FF;
+  --card-subtle: #1D315B;
+  --card-hover: #253D6E;
 
-  /* Operational, Inventory & Financial Status Tokens */
-  --success: #22c55e;
-  --success-foreground: #052e16;
-  --warning: #f59e0b;
-  --warning-foreground: #451a03;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
-  --info: #3b82f6;
-  --info-foreground: #ffffff;
+  --popover: #162647;
+  --popover-foreground: #F0F6FF;
 
-  /* Crisp 1px Bento Borders & Focus Rings */
-  --border: #1e293b;
-  --border-subtle: #111827;
-  --input: #334155;
-  --ring: #38bdf8;
+  --muted: #1D315B;
+  --muted-foreground: #9CB3D9;
+
+  --accent: #1E3A6E;
+  --accent-foreground: #93C5FD;
+
+  /* 80mm Thermal Receipt Preview Surface (P-01) */
+  --receipt-paper: #162647;
+  --receipt-ink: #F0F6FF;
+  --receipt-border: #294378;
+
+  /* --------------------------------------------------------------------------
+   * 2. Brand & Dynamic Tenant White-Labeling (Software Navy Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --primary: #3B82F6;
+  --primary-hover: #60A5FA;
+  --primary-subtle: #1E3A6E;
+  --primary-foreground: #FFFFFF;
+
+  --secondary: #253D6E;
+  --secondary-hover: #314E8A;
+  --secondary-subtle: #1D315B;
+  --secondary-foreground: #F0F6FF;
+
+  /* --------------------------------------------------------------------------
+   * 3. Navigation, F1-F10 Hardware Key Ribbon & Sidebar (Software Navy Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --sidebar: #0B1528;
+  --sidebar-foreground: #F0F6FF;
+  --sidebar-muted: #9CB3D9;
+  --sidebar-border: #243B6B;
+  --sidebar-accent: #162647;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-ring: #60A5FA;
+
+  --kbd-bg: #1D315B;
+  --kbd-foreground: #D8E6FF;
+  --kbd-border: #345391;
+
+  /* --------------------------------------------------------------------------
+   * 4. Semantic Financial, Inventory & Operational Status Tokens (Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --success: #22C55E;
+  --success-foreground: #052E16;
+  --success-subtle: #0D3B26;
+  --success-border: #15803D;
+
+  --warning: #F59E0B;
+  --warning-foreground: #451A03;
+  --warning-subtle: #4A2508;
+  --warning-border: #B45309;
+
+  --destructive: #F43F5E;
+  --destructive-foreground: #FFFFFF;
+  --destructive-subtle: #541125;
+  --destructive-border: #BE123C;
+
+  --info: #38BDF8;
+  --info-foreground: #082F49;
+  --info-subtle: #12385B;
+  --info-border: #0284C7;
+
+  /* --------------------------------------------------------------------------
+   * 5. Domain-Specific Buyer Tier, Stock & Ledger Tokens (Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --tier-end-user: #9CB3D9;
+  --tier-retailer: #60A5FA;
+  --tier-wholesaler: #38BDF8;
+  --tier-custom: #A78BFA;
+
+  --ownership-own: #60A5FA;
+  --ownership-depot: #38BDF8;
+
+  --ledger-debit: #FB7185;
+  --ledger-credit: #4ADE80;
+
+  /* --------------------------------------------------------------------------
+   * 6. Crisp Borders, Inputs & Focus Rings (Software Navy Dark Mode)
+   * -------------------------------------------------------------------------- */
+  --border: #294378;
+  --border-subtle: #1F3461;
+  --border-strong: #385999;
+  --ledger-rule: #385999;
+
+  --input: #345391;
+  --input-background: #12203D;
+  --ring: #60A5FA;
 }
 
+/* ============================================================================
+ * TAILWIND V4 @theme inline MAPPING
+ * ============================================================================ */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-card-subtle: var(--card-subtle);
+  --color-card-hover: var(--card-hover);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
 
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-receipt-paper: var(--receipt-paper);
+  --color-receipt-ink: var(--receipt-ink);
+  --color-receipt-border: var(--receipt-border);
+
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-subtle: var(--primary-subtle);
   --color-primary-foreground: var(--primary-foreground);
+
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-subtle: var(--secondary-subtle);
   --color-secondary-foreground: var(--secondary-foreground);
 
   --color-sidebar: var(--sidebar);
@@ -105,27 +304,127 @@
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-kbd-bg: var(--kbd-bg);
+  --color-kbd-foreground: var(--kbd-foreground);
+  --color-kbd-border: var(--kbd-border);
 
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
+  --color-success-subtle: var(--success-subtle);
+  --color-success-border: var(--success-border);
+
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-warning-border: var(--warning-border);
+
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-destructive-border: var(--destructive-border);
+
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-info-subtle: var(--info-subtle);
+  --color-info-border: var(--info-border);
+
+  --color-tier-end-user: var(--tier-end-user);
+  --color-tier-retailer: var(--tier-retailer);
+  --color-tier-wholesaler: var(--tier-wholesaler);
+  --color-tier-custom: var(--tier-custom);
+
+  --color-ownership-own: var(--ownership-own);
+  --color-ownership-depot: var(--ownership-depot);
+
+  --color-ledger-debit: var(--ledger-debit);
+  --color-ledger-credit: var(--ledger-credit);
 
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-ledger-rule: var(--ledger-rule);
+
   --color-input: var(--input);
+  --color-input-background: var(--input-background);
   --color-ring: var(--ring);
 
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --radius-xs: var(--radius-xs);
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
 }
 
+/* ============================================================================
+ * ENTERPRISE SAAS TYPOGRAPHY CLASSES & OPTICAL DEFAULTS
+ * ============================================================================ */
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-lh);
+  letter-spacing: var(--text-body-track);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.typo-display {
+  font-family: var(--font-display);
+  font-size: var(--text-display-size);
+  line-height: var(--text-display-lh);
+  letter-spacing: var(--text-display-track);
+  font-weight: 700;
+}
+
+.typo-h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-h1-size);
+  line-height: var(--text-h1-lh);
+  letter-spacing: var(--text-h1-track);
+  font-weight: 600;
+}
+
+.typo-h2 {
+  font-family: var(--font-display);
+  font-size: var(--text-h2-size);
+  line-height: var(--text-h2-lh);
+  letter-spacing: var(--text-h2-track);
+  font-weight: 600;
+}
+
+.typo-body-lg {
+  font-family: var(--font-sans);
+  font-size: var(--text-body-lg-size);
+  line-height: var(--text-body-lg-lh);
+  letter-spacing: var(--text-body-lg-track);
+  font-weight: 400;
+}
+
+.typo-caption {
+  font-family: var(--font-sans);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-lh);
+  letter-spacing: var(--text-caption-track);
+  font-weight: 600;
+}
+
+.typo-mono-badge {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  font-weight: 600;
+}
+
+table,
+input[type="number"],
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
