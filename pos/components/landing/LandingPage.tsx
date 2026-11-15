@@ -1,28 +1,47 @@
 "use client";
 
-import { useEffect, useState, type ReactElement } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+} from "react";
 import { AuthModal, type AuthMode } from "./AuthModal";
 import { InteractiveOperator3D } from "./InteractiveOperator3D";
 
+function subscribeToDarkClass(onStoreChange: () => void): () => void {
+  const observer = new MutationObserver(onStoreChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class"],
+  });
+  return () => observer.disconnect();
+}
+
+function getDarkSnapshot(): boolean {
+  return document.documentElement.classList.contains("dark");
+}
+
+function getServerDarkSnapshot(): boolean {
+  return false;
+}
+
 export function LandingPage(): ReactElement {
-  const [isDark, setIsDark] = useState<boolean>(false);
+  const isDark = useSyncExternalStore(
+    subscribeToDarkClass,
+    getDarkSnapshot,
+    getServerDarkSnapshot
+  );
   const [isAuthOpen, setIsAuthOpen] = useState<boolean>(false);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
 
   useEffect(() => {
     document.documentElement.removeAttribute("style");
-    setIsDark(document.documentElement.classList.contains("dark"));
   }, []);
 
   function handleToggleTheme(): void {
     document.documentElement.removeAttribute("style");
-    const nextDark = !isDark;
-    setIsDark(nextDark);
-    if (nextDark) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
+    document.documentElement.classList.toggle("dark");
   }
 
   function openAuth(mode: AuthMode): void {
