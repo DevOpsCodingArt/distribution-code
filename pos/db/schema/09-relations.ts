@@ -107,6 +107,10 @@ export const tenantMembershipsRelations = relations(
       fields: [tenantMemberships.branchId],
       references: [tenantBranches.id],
     }),
+    permissionGroup: one(permissionGroups, {
+      fields: [tenantMemberships.permissionGroupId],
+      references: [permissionGroups.id],
+    }),
   })
 );
 
@@ -114,6 +118,7 @@ export const permissionGroupsRelations = relations(
   permissionGroups,
   ({ many }) => ({
     items: many(permissionGroupItems),
+    memberships: many(tenantMemberships),
   })
 );
 

@@ -8,6 +8,10 @@ CREATE OR REPLACE FUNCTION current_tenant_uuid() RETURNS uuid AS $$
   SELECT NULLIF(current_setting('app.current_tenant_id', true), '')::uuid;
 $$ LANGUAGE sql STABLE;
 
+CREATE OR REPLACE FUNCTION current_user_uuid() RETURNS uuid AS $$
+  SELECT NULLIF(current_setting('app.current_user_id', true), '')::uuid;
+$$ LANGUAGE sql STABLE;
+
 -- Enable RLS across all tenant-scoped tables
 DO $$
 DECLARE
@@ -94,3 +98,9 @@ CREATE POLICY principal_depot_stock_visibility_policy ON stock_balances
         AND cda.is_active = true
     )
   );
+
+-- Allow verified global users to read their own memberships across tenants (Login & Multi-Store Switcher)
+DROP POLICY IF EXISTS user_own_memberships_select_policy ON tenant_memberships;
+CREATE POLICY user_own_memberships_select_policy ON tenant_memberships
+  FOR SELECT
+  USING (global_user_id = current_user_uuid());

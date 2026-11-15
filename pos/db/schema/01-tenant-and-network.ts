@@ -296,6 +296,7 @@ export const tenantMemberships = pgTable(
       { onDelete: "set null" }
     ),
     roleType: personaRoleTypeEnum("role_type").notNull(),
+    permissionGroupId: uuid("permission_group_id"),
     employeeCode: varchar("employee_code", { length: 50 }),
     managerOverridePinHash: text("manager_override_pin_hash"),
     linkedCustomerId: uuid("linked_customer_id"),
@@ -309,6 +310,7 @@ export const tenantMemberships = pgTable(
     index("idx_memberships_tenant").on(table.tenantId),
     index("idx_memberships_user").on(table.globalUserId),
     index("idx_memberships_tenant_role").on(table.tenantId, table.roleType),
+    index("idx_memberships_perm_group").on(table.permissionGroupId),
     uniqueIndex("uq_membership_tenant_user_role").on(
       table.tenantId,
       table.globalUserId,
