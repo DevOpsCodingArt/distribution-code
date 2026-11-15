@@ -1,0 +1,110 @@
+================================================================================
+NEXAPOS CLOUD — DEV / SEED LOGIN CREDENTIALS (TENANT: al-meezan)
+================================================================================
+Seed Script   : pos/scripts/reusable/seed/seed-initial-tenant.ts
+Default URL   : http://localhost:3000
+Shared Pass   : DemoPass#2026   (or SEED_DEMO_PASSWORD if overridden in env)
+Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
+--------------------------------------------------------------------------------
+
+1. SAAS_SUPER_ADMIN — Tariq Mahmood (Super Admin)
+   Email       : superadmin@nexapos.test
+   Phone       : +923000000001
+   Staff ID    : EMP-SA-01
+   Password    : DemoPass#2026
+   Home Route  : /admin
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+2. OWNER_CEO — Haji Abdul Rauf (Owner CEO)
+   Email       : owner@almeezan.test
+   Phone       : +923000000002
+   Staff ID    : EMP-CEO-01
+   Password    : DemoPass#2026
+   Home Route  : /dashboard
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+3. OPERATIONS_MANAGER — Bilal Ahmed (Operations Manager)
+   Email       : ops@almeezan.test
+   Phone       : +923000000003
+   Staff ID    : EMP-OPS-01
+   Password    : DemoPass#2026
+   Home Route  : /pos/orders
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+4. BILLING_OPERATOR_POS — Usman Raza (POS Cashier)
+   Email       : pos@almeezan.test
+   Phone       : +923000000004
+   Staff ID    : EMP-POS-01
+   Password    : DemoPass#2026
+   Home Route  : /pos/counter
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+5. ORDER_TAKER_SFA — Hamza Siddiqui (Order Taker SFA)
+   Email       : sfa@almeezan.test
+   Phone       : +923000000005
+   Staff ID    : EMP-SFA-01
+   Password    : DemoPass#2026
+   Home Route  : /pos/orders
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+6. WAREHOUSE_MANAGER — Zain Ul Abideen (Warehouse Manager)
+   Email       : warehouse@almeezan.test
+   Phone       : +923000000006
+   Staff ID    : EMP-WH-01
+   Password    : DemoPass#2026
+   Home Route  : /warehouse/blind-grn
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+7. DELIVERY_DRIVER — Imran Khan (Delivery Driver)
+   Email       : driver@almeezan.test
+   Phone       : +923000000007
+   Staff ID    : EMP-DRV-01
+   Password    : DemoPass#2026
+   Home Route  : /dispatch
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+8. FINANCE_CASHIER — Salman Qureshi (Finance Cashier)
+   Email       : cashier@almeezan.test
+   Phone       : +923000000008
+   Staff ID    : EMP-FIN-01
+   Password    : DemoPass#2026
+   Home Route  : /finance/roznamcha
+   Order Scope : ANY_CUSTOMER
+   Locale      : ur (RTL)
+
+9. SUPPLIER_PRINCIPAL_REP — Farhan Malik (Principal Depot Rep)
+   Email       : principal@almeezan.test
+   Phone       : +923000000009
+   Staff ID    : EMP-SUP-01
+   Password    : DemoPass#2026
+   Home Route  : /depot/consignment
+   Order Scope : ANY_CUSTOMER
+   Locale      : en (LTR)
+
+10. B2B_RETAILER_BUYER — Nadeem Kirana Store (B2B Buyer)
+    Email       : retailer@almeezan.test
+    Phone       : +923000000010
+    Staff ID    : EMP-B2B-01
+    Password    : DemoPass#2026
+    Home Route  : /portal/b2b
+    Order Scope : SELF_ONLY (linked customer: CUST-B2B-001)
+    Locale      : en (LTR)
+
+11. B2C_END_USER_BUYER — Ayesha Noor (End-User Shopper)
+    Email       : shopper@almeezan.test
+    Phone       : +923000000011
+    Staff ID    : None (consumer account)
+    Password    : DemoPass#2026
+    Home Route  : /portal/shop
+    Order Scope : SELF_ONLY (linked customer: CUST-B2C-001, END_USER_MRP only)
+    Locale      : en (LTR)
+================================================================================
+NOTE: Local/development credentials only. Do not deploy these accounts to prod.
+================================================================================

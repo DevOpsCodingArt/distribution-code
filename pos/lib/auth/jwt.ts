@@ -1,0 +1,160 @@
+import type { PersonaRoleType } from "./permissions-catalog";
+
+export const ACCESS_TOKEN_COOKIE = "dms_access_token";
+export const REFRESH_TOKEN_COOKIE = "dms_refresh_token";
+export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 8; // 8 hours (1 POS shift)
+
+export interface AccessTokenClaims {
+  sub: string;
+  activeTenantId: string;
+  tenantSlug: string;
+  membershipId: string;
+  branchId: string | null;
+  roleType: PersonaRoleType;
+  linkedCustomerId: string | null;
+  homeRoute: string;
+  permissions: string[];
+  iat: number;
+  exp: number;
+}
+
+const DEFAULT_DEV_SECRET = "nexapos-dev-only-jwt-secret-change-in-production";
+
+function getJwtSecretString(): string {
+  return process.env.AUTH_JWT_SECRET || DEFAULT_DEV_SECRET;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
+  const normalized = str.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+async function importHmacKey(usage: "sign" | "verify"): Promise<CryptoKey> {
+  const keyBytes = new TextEncoder().encode(getJwtSecretString());
+  return crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [usage]
+  );
+}
+
+/**
+ * Signs an Edge- and Node-compatible HS256 JWT access token via Web Crypto API.
+ */
+export async function signAccessToken(
+  claims: Omit<AccessTokenClaims, "iat" | "exp">
+): Promise<string> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const fullClaims: AccessTokenClaims = {
+    ...claims,
+    iat: nowSec,
+    exp: nowSec + ACCESS_TOKEN_TTL_SECONDS,
+  };
+
+  const encoder = new TextEncoder();
+  const headerSegment = toBase64Url(
+    encoder.encode(JSON.stringify({ alg: "HS256", typ: "JWT" }))
+  );
+  const payloadSegment = toBase64Url(
+    encoder.encode(JSON.stringify(fullClaims))
+  );
+  const signingInput = `${headerSegment}.${payloadSegment}`;
+
+  const key = await importHmacKey("sign");
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(signingInput)
+  );
+  const signatureSegment = toBase64Url(new Uint8Array(signature));
+
+  return `${signingInput}.${signatureSegment}`;
+}
+
+/**
+ * Verifies an HS256 JWT access token using Web Crypto API (safe in proxy.ts & Node).
+ */
+export async function verifyAccessToken(
+  token: string
+): Promise<AccessTokenClaims | null> {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+
+    const [headerSegment, payloadSegment, signatureSegment] = parts;
+    if (!headerSegment || !payloadSegment || !signatureSegment) return null;
+
+    const key = await importHmacKey("verify");
+    const signingInput = new TextEncoder().encode(
+      `${headerSegment}.${payloadSegment}`
+    );
+    const signatureBytes = fromBase64Url(signatureSegment);
+
+    const isValid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      signatureBytes,
+      signingInput
+    );
+    if (!isValid) return null;
+
+    const payloadJson = new TextDecoder().decode(
+      fromBase64Url(payloadSegment)
+    );
+    const payload = JSON.parse(payloadJson) as Partial<AccessTokenClaims>;
+
+    if (
+      typeof payload.sub !== "string" ||
+      typeof payload.activeTenantId !== "string" ||
+      typeof payload.tenantSlug !== "string" ||
+      typeof payload.membershipId !== "string" ||
+      typeof payload.roleType !== "string" ||
+      typeof payload.homeRoute !== "string" ||
+      typeof payload.exp !== "number"
+    ) {
+      return null;
+    }
+
+    if (payload.exp <= Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+
+    return {
+      sub: payload.sub,
+      activeTenantId: payload.activeTenantId,
+      tenantSlug: payload.tenantSlug,
+      membershipId: payload.membershipId,
+      branchId: typeof payload.branchId === "string" ? payload.branchId : null,
+      roleType: payload.roleType as PersonaRoleType,
+      linkedCustomerId:
+        typeof payload.linkedCustomerId === "string"
+          ? payload.linkedCustomerId
+          : null,
+      homeRoute: payload.homeRoute,
+      permissions: Array.isArray(payload.permissions)
+        ? payload.permissions.filter((p): p is string => typeof p === "string")
+        : [],
+      iat: typeof payload.iat === "number" ? payload.iat : 0,
+      exp: payload.exp,
+    };
+  } catch {
+    return null;
+  }
+}

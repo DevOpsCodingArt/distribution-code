@@ -1,12 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 interface AuthLoginFormProps {
   onSuccess: () => void;
 }
 
+interface LoginApiResponse {
+  success: boolean;
+  data: { homeRoute: string } | null;
+  error: { code: string; message: string } | null;
+}
+
 export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
+  const router = useRouter();
   const idPrefix = useId();
   const identifierId = `${idPrefix}-identifier`;
   const passwordId = `${idPrefix}-password`;
@@ -15,14 +23,54 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [rememberTerminal, setRememberTerminal] = useState<boolean>(true);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>): void {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    onSuccess();
+    if (isSubmitting) {
+      return;
+    }
+
+    setErrorMessage(null);
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password, rememberTerminal }),
+      });
+
+      const payload = (await response.json()) as LoginApiResponse;
+      if (!response.ok || !payload.success || !payload.data?.homeRoute) {
+        setErrorMessage(
+          payload.error?.message ?? "Invalid credentials or inactive account."
+        );
+        setIsSubmitting(false);
+        return;
+      }
+
+      onSuccess();
+      router.push(payload.data.homeRoute);
+      router.refresh();
+    } catch {
+      setErrorMessage("Network error while signing in. Please try again.");
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs font-medium"
+        >
+          {errorMessage}
+        </div>
+      ) : null}
+
       <div>
         <label
           htmlFor={identifierId}
@@ -34,7 +82,8 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
           id={identifierId}
           type="text"
           required
-          placeholder="Enter email or phone"
+          autoComplete="username"
+          placeholder="Enter email, phone, or Staff ID"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           className="w-full px-3.5 py-2.5 text-sm rounded-sm border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -122,9 +171,10 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
 
       <button
         type="submit"
-        className="mt-1 w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
+        disabled={isSubmitting}
+        className="mt-1 w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
       >
-        Sign In
+        {isSubmitting ? "Signing in..." : "Sign In"}
       </button>
     </form>
   );

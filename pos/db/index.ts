@@ -7,13 +7,24 @@ const connectionString =
   process.env.DATABASE_URL ||
   "postgresql://postgres:postgres@localhost:5432/distribution_pos_saas";
 
-const queryClient = postgres(connectionString, {
-  max: 10,
-  idle_timeout: 20,
-  connect_timeout: 10,
-  prepare: false, // Required for Supabase transaction pooler (port 6543)
-});
+const globalForDb = globalThis as unknown as {
+  postgresClient?: ReturnType<typeof postgres>;
+};
 
+const queryClient =
+  globalForDb.postgresClient ??
+  postgres(connectionString, {
+    max: 10,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    prepare: false, // Required for Supabase transaction pooler (port 6543)
+  });
+
+if (!globalForDb.postgresClient) {
+  globalForDb.postgresClient = queryClient;
+}
+
+export const pgClient = queryClient;
 export const db = drizzle(queryClient, { schema });
 
 export async function closeDatabaseConnection(): Promise<void> {

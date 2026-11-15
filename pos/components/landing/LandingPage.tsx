@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   useEffect,
   useState,
@@ -8,6 +9,11 @@ import {
 } from "react";
 import { AuthModal, type AuthMode } from "./AuthModal";
 import { InteractiveOperator3D } from "./InteractiveOperator3D";
+
+interface LandingPageProps {
+  authenticatedHomeRoute?: string | null;
+  authenticatedLabel?: string | null;
+}
 
 function subscribeToDarkClass(onStoreChange: () => void): () => void {
   const observer = new MutationObserver(onStoreChange);
@@ -26,7 +32,10 @@ function getServerDarkSnapshot(): boolean {
   return false;
 }
 
-export function LandingPage(): ReactElement {
+export function LandingPage({
+  authenticatedHomeRoute = null,
+  authenticatedLabel = null,
+}: LandingPageProps): ReactElement {
   const isDark = useSyncExternalStore(
     subscribeToDarkClass,
     getDarkSnapshot,
@@ -71,13 +80,22 @@ export function LandingPage(): ReactElement {
               {isDark ? "Light Mode" : "Dark Mode"}
             </button>
 
-            <button
-              type="button"
-              onClick={() => openAuth("login")}
-              className="px-4 py-2 rounded-sm typo-caption bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
-            >
-              Sign In
-            </button>
+            {authenticatedHomeRoute ? (
+              <Link
+                href={authenticatedHomeRoute}
+                className="px-4 py-2 rounded-sm typo-caption bg-primary hover:bg-primary-hover text-primary-foreground transition-colors"
+              >
+                Open Workspace
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openAuth("login")}
+                className="px-4 py-2 rounded-sm typo-caption bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
+              >
+                Sign In
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -88,7 +106,9 @@ export function LandingPage(): ReactElement {
           {/* Left 6 Columns: Crisp SaaS Typography & Auth CTA */}
           <div className="lg:col-span-6 flex flex-col items-start">
             <span className="typo-mono-badge px-3 py-1 rounded-xs bg-primary-subtle text-primary border border-border mb-5">
-              CLOUD DISTRIBUTION &amp; HYBRID POS SAAS
+              {authenticatedLabel
+                ? `SIGNED IN · ${authenticatedLabel}`
+                : "CLOUD DISTRIBUTION & HYBRID POS SAAS"}
             </span>
 
             <h1 className="typo-display text-foreground">
@@ -102,13 +122,22 @@ export function LandingPage(): ReactElement {
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() => openAuth("login")}
-                className="px-6 py-3 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
-              >
-                Sign In / Authenticate
-              </button>
+              {authenticatedHomeRoute ? (
+                <Link
+                  href={authenticatedHomeRoute}
+                  className="px-6 py-3 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover text-primary-foreground transition-colors"
+                >
+                  Open Workspace
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openAuth("login")}
+                  className="px-6 py-3 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
+                >
+                  Sign In / Authenticate
+                </button>
+              )}
 
               <button
                 type="button"
