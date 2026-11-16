@@ -43,9 +43,11 @@ export function PortalShell({
   return (
     <div
       style={themeVars}
-      className="min-h-screen flex flex-col bg-background text-foreground"
+      className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
     >
-      <AnnouncementTickerBar announcements={initialAnnouncements} />
+      <div className="shrink-0">
+        <AnnouncementTickerBar announcements={initialAnnouncements} />
+      </div>
 
       <PortalNavChrome
         session={session}
@@ -54,8 +56,10 @@ export function PortalShell({
         showBell={showNav}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-20 md:pb-6">
-        {children}
+      <main className="flex-1 min-h-0 w-full overflow-y-auto">
+        <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 sm:py-6">
+          {children}
+        </div>
       </main>
     </div>
   );

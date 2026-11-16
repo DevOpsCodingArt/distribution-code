@@ -38,7 +38,7 @@ export function MobileSidebarChrome({
 
   return (
     <>
-      <header className="md:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-card">
+      <header className="md:hidden shrink-0 relative z-30 flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-card">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
             {brandInitial}
@@ -96,7 +96,7 @@ export function MobileSidebarChrome({
 
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card flex items-stretch"
+        className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card flex items-stretch"
       >
         {primaryTabs.map((tab) => {
           const isActive = pathname === tab.href;

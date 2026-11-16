@@ -42,7 +42,7 @@ export function PortalNavChrome({
 
   return (
     <>
-      <header className="sticky top-0 z-20 border-b border-border bg-card">
+      <header className="shrink-0 relative z-30 border-b border-border bg-card">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6 min-w-0">
             <Link href="/portal" className="flex items-center gap-3 min-w-0">
@@ -114,7 +114,7 @@ export function PortalNavChrome({
       {mobileBottomTabs.length > 0 ? (
         <nav
           aria-label="Mobile customer navigation"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card flex items-stretch"
+          className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card flex items-stretch"
         >
           {mobileBottomTabs.map((tab) => {
             const isActive = pathname === tab.href;

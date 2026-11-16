@@ -261,11 +261,10 @@ export function AnnouncementManager({
                 <button
                   type="button"
                   onClick={() => handleToggleActive(item)}
-                  className={`px-2.5 py-1 rounded-xs text-xs font-medium border cursor-pointer ${
-                    item.isActive
-                      ? "border-destructive text-destructive hover:bg-destructive/10"
-                      : "border-border text-foreground hover:bg-card-subtle"
-                  }`}
+                  className={`px-2.5 py-1 rounded-xs text-xs font-medium border cursor-pointer ${item.isActive
+                    ? "border-destructive text-destructive hover:bg-destructive/10"
+                    : "border-border text-foreground hover:bg-card-subtle"
+                    }`}
                 >
                   {item.isActive ? "Pause" : "Activate"}
                 </button>

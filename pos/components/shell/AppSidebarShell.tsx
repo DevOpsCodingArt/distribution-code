@@ -178,11 +178,13 @@ export function AppSidebarShell({
   return (
     <div
       style={themeVars}
-      className="min-h-screen flex flex-col bg-background text-foreground"
+      className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
     >
-      <AnnouncementTickerBar announcements={initialAnnouncements} />
+      <div className="shrink-0">
+        <AnnouncementTickerBar announcements={initialAnnouncements} />
+      </div>
 
-      <div className="flex-1 flex flex-col md:flex-row min-w-0">
+      <div className="flex-1 min-h-0 flex flex-col md:flex-row min-w-0">
         <MobileSidebarChrome
           brandName={brandName}
           brandInitial={brandInitial}
@@ -209,7 +211,7 @@ export function AppSidebarShell({
         />
 
         <aside
-          className={`hidden md:flex md:sticky md:top-0 md:h-screen flex-col shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 ${
+          className={`hidden md:flex h-full min-h-0 flex-col shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 ${
             isCollapsed ? "w-[68px]" : "w-[252px]"
           }`}
         >
@@ -265,8 +267,8 @@ export function AppSidebarShell({
           <SidebarIdentityFooter session={session} collapsed={isCollapsed} />
         </aside>
 
-        <div className="flex-1 min-w-0 flex flex-col">
-          <div className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-border bg-card">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+          <div className="hidden md:flex shrink-0 relative z-30 items-center justify-between px-6 py-2.5 border-b border-border bg-card">
             <p className="text-xs font-medium text-muted-foreground">
               {shellTitle} ·{" "}
               <span className="text-foreground font-semibold">
@@ -276,7 +278,7 @@ export function AppSidebarShell({
             <NotificationBell initialSummary={initialNotifications} />
           </div>
 
-          <main className="flex-1 min-w-0 p-4 sm:p-6 pb-20 md:pb-6">
+          <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-4 sm:p-6">
             {children}
           </main>
         </div>

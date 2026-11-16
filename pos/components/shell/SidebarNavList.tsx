@@ -21,7 +21,7 @@ export function SidebarNavList({
   return (
     <nav
       aria-label={shellTitle}
-      className="flex-1 overflow-y-auto px-2 py-3 space-y-1"
+      className="flex-1 min-h-0 overflow-y-auto px-2 py-3 space-y-1"
     >
       {tabs.map((tab) => {
         const isActive = pathname === tab.href;
