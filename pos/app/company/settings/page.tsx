@@ -13,7 +13,7 @@ export default async function CompanySettingsPage(): Promise<ReactElement> {
 
   const subViews = [
     ...(canRbac ? ["Staff Accounts", "Permission Groups & Overrides"] : []),
-    ...(canWhiteLabel ? ["White-Label Branding & Locale", "Feature Toggles"] : []),
+    ...(canWhiteLabel ? ["White-Label Branding", "Feature Toggles"] : []),
     "Maker-Checker Approvals",
   ];
 

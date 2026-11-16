@@ -32,7 +32,6 @@ export interface PreloadedGlobalUser {
   fullName: string;
   email: string | null;
   phone: string | null;
-  preferredLocale: string;
   isPlatformSuperAdmin: boolean;
   isActive: boolean;
 }
@@ -42,7 +41,6 @@ export interface HydratedSessionPayload {
   fullName: string;
   email: string | null;
   phone: string | null;
-  preferredLocale: string;
   isPlatformSuperAdmin: boolean;
   membershipId: string;
   activeTenantId: string;
@@ -130,7 +128,6 @@ export function buildHydratedSessionPayload(params: {
     fullName: user.fullName,
     email: user.email,
     phone: user.phone,
-    preferredLocale: user.preferredLocale || brandConfig.defaultLocale,
     isPlatformSuperAdmin: user.isPlatformSuperAdmin,
     membershipId: active.membershipId,
     activeTenantId: active.tenantId,
@@ -172,7 +169,6 @@ export async function hydrateSessionForUserAndTenant(
         fullName: globalUsers.fullName,
         email: globalUsers.email,
         phone: globalUsers.phone,
-        preferredLocale: globalUsers.preferredLocale,
         isPlatformSuperAdmin: globalUsers.isPlatformSuperAdmin,
         isActive: globalUsers.isActive,
       })

@@ -25,11 +25,11 @@ export const ROLE_PRIMARY_ROUTE: Record<
     permission: "inventory.blind_grn",
   },
   CLAIMS_INSPECTOR: {
-    path: "/company/inventory",
-    permission: "inventory.blind_grn",
+    path: "/company/claims",
+    permission: "claims.inspect",
   },
   DELIVERY_DRIVER: {
-    path: "/company/orders",
+    path: "/company/dispatch",
     permission: "dispatch.manage_epod",
   },
   FINANCE_CASHIER: {

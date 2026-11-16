@@ -27,7 +27,6 @@ export interface BrandThemeSummary {
   displayBrandName: string;
   themePrimaryHex: string;
   themeSecondaryHex: string;
-  defaultLocale: string;
   enablePosCounter: boolean;
   enableOrderTakerSfa: boolean;
   enableB2bRetailerPortal: boolean;
@@ -72,7 +71,6 @@ export function buildBrandThemeSummary(
     displayBrandName: brand?.displayBrandName ?? fallbackBrandName,
     themePrimaryHex: brand?.themePrimaryHex ?? "#0284c7",
     themeSecondaryHex: brand?.themeSecondaryHex ?? "#0f172a",
-    defaultLocale: brand?.defaultLocale ?? "en",
     enablePosCounter: brand?.enablePosCounter ?? true,
     enableOrderTakerSfa: brand?.enableOrderTakerSfa ?? true,
     enableB2bRetailerPortal: brand?.enableB2bRetailerPortal ?? true,
@@ -147,7 +145,6 @@ export async function loadTenantAuthContextAndPermissions(params: {
             display_brand_name AS "displayBrandName",
             theme_primary_hex AS "themePrimaryHex",
             theme_secondary_hex AS "themeSecondaryHex",
-            default_locale AS "defaultLocale",
             enable_pos_counter AS "enablePosCounter",
             enable_order_taker_sfa AS "enableOrderTakerSfa",
             enable_b2b_retailer_portal AS "enableB2bRetailerPortal",

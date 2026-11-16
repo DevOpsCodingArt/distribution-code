@@ -7,7 +7,7 @@ export default async function UnauthorizedPage(): Promise<ReactElement> {
   const session = await requirePageSession(undefined, "/unauthorized");
 
   return (
-    <PortalShell session={session}>
+    <PortalShell session={session} showNav={false}>
       <ModuleSectionFrame
         badge="ACCESS RESTRICTED"
         title="No Active Workspace Modules Assigned"

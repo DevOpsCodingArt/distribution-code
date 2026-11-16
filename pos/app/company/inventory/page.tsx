@@ -10,19 +10,18 @@ export default async function CompanyInventoryPage(): Promise<ReactElement> {
 
   const canCost = session.permissions.includes("pricing.view_cost");
   const subViews = [
-    "Product Catalog & UOM",
-    "Stock Balances (6 Buckets)",
+    "Warehouses & Stock (6 Buckets)",
     "Blind GRN Receiving (D-03)",
-    ...(canCost ? ["Purchase Orders & Cost", "Local Suppliers"] : []),
-    "FEFO Batches & Expiry",
-    "Customer Claims & Quarantine",
+    ...(canCost ? ["Local Suppliers & Purchase Orders"] : []),
+    "FEFO Batches & Expiry Radar",
+    "Inter-Godown Transfers & Audits",
   ];
 
   return (
     <ModuleSectionFrame
-      badge="COMPANY · D-03 INVENTORY"
-      title="Products & Stock"
-      description="Distributor catalog, multi-UOM packing, Blind GRN intake, FEFO batch tracking, and RMA inspection."
+      badge="COMPANY · D-03 WAREHOUSE"
+      title="Warehouse & Purchases"
+      description="Manage warehouse stock buckets, Blind GRN intake, local supplier POs, and FEFO expiry batches."
       subViews={subViews}
     />
   );

@@ -11,7 +11,6 @@ export interface LoginUserRow {
   fullName: string;
   email: string | null;
   phone: string | null;
-  preferredLocale: string;
   isPlatformSuperAdmin: boolean;
   passwordHash: string | null;
   isActive: boolean;
@@ -73,14 +72,13 @@ export async function fetchLoginContextByIdentifier(
         full_name AS "fullName",
         email,
         phone,
-        preferred_locale AS "preferredLocale",
         is_platform_super_admin AS "isPlatformSuperAdmin",
         password_hash AS "passwordHash",
         is_active AS "isActive",
         matched_tenant_id
       FROM (
         SELECT
-          gu.id, gu.full_name, gu.email, gu.phone, gu.preferred_locale,
+          gu.id, gu.full_name, gu.email, gu.phone,
           gu.is_platform_super_admin, gu.password_hash, gu.is_active,
           NULL::uuid AS matched_tenant_id
         FROM global_users gu
@@ -88,7 +86,7 @@ export async function fetchLoginContextByIdentifier(
            OR (NOT ${isEmail}::boolean AND gu.phone = ${normalizedPhone})
         UNION ALL
         SELECT
-          gu.id, gu.full_name, gu.email, gu.phone, gu.preferred_locale,
+          gu.id, gu.full_name, gu.email, gu.phone,
           gu.is_platform_super_admin, gu.password_hash, gu.is_active,
           _staff_rls.tenant_id AS matched_tenant_id
         FROM _staff_rls
@@ -149,7 +147,6 @@ export async function fetchLoginContextByIdentifier(
             display_brand_name AS "displayBrandName",
             theme_primary_hex AS "themePrimaryHex",
             theme_secondary_hex AS "themeSecondaryHex",
-            default_locale AS "defaultLocale",
             enable_pos_counter AS "enablePosCounter",
             enable_order_taker_sfa AS "enableOrderTakerSfa",
             enable_b2b_retailer_portal AS "enableB2bRetailerPortal",

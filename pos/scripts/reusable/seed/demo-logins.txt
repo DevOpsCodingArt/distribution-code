@@ -15,7 +15,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /admin
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 2. OWNER_CEO — Haji Abdul Rauf (Owner CEO)
    Email       : owner@almeezan.test
@@ -24,7 +23,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 3. OPERATIONS_MANAGER — Bilal Ahmed (Operations Manager)
    Email       : ops@almeezan.test
@@ -33,7 +31,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 4. BILLING_OPERATOR_POS — Usman Raza (POS Cashier)
    Email       : pos@almeezan.test
@@ -42,7 +39,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company/pos
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 5. ORDER_TAKER_SFA — Hamza Siddiqui (Order Taker SFA)
    Email       : sfa@almeezan.test
@@ -51,7 +47,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company/orders
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 6. VAN_SALESMAN — Waqas Javed (Van Salesman)
    Email       : vansales@almeezan.test
@@ -60,7 +55,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company/orders
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 7. WAREHOUSE_MANAGER — Zain Ul Abideen (Warehouse Manager)
    Email       : warehouse@almeezan.test
@@ -69,7 +63,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company/inventory
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 8. PROCUREMENT_OFFICER — Kamran Aslam (Procurement Officer)
    Email       : procurement@almeezan.test
@@ -78,25 +71,22 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
    Password    : DemoPass#2026
    Home Route  : /company/inventory
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 9. CLAIMS_INSPECTOR — Sajid Hussain (Claims Inspector)
    Email       : claims@almeezan.test
    Phone       : +923000000014
    Staff ID    : EMP-CLM-01
    Password    : DemoPass#2026
-   Home Route  : /company/inventory
+   Home Route  : /company/claims
    Order Scope : ANY_CUSTOMER
-   Locale      : en (LTR)
 
 10. DELIVERY_DRIVER — Imran Khan (Delivery Driver)
     Email       : driver@almeezan.test
     Phone       : +923000000007
     Staff ID    : EMP-DRV-01
     Password    : DemoPass#2026
-    Home Route  : /company/orders
+    Home Route  : /company/dispatch
     Order Scope : ANY_CUSTOMER
-    Locale      : en (LTR)
 
 11. FINANCE_CASHIER — Salman Qureshi (Finance Cashier)
     Email       : cashier@almeezan.test
@@ -105,7 +95,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
     Password    : DemoPass#2026
     Home Route  : /company/finance
     Order Scope : ANY_CUSTOMER
-    Locale      : ur (RTL)
 
 12. B2B_RETAILER_BUYER — Nadeem Kirana Store (B2B Buyer)
     Email       : retailer@almeezan.test
@@ -114,7 +103,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
     Password    : DemoPass#2026
     Home Route  : /portal
     Order Scope : SELF_ONLY (linked customer: CUST-B2B-001)
-    Locale      : en (LTR)
 
 13. B2C_END_USER_BUYER — Ayesha Noor (End-User Shopper)
     Email       : shopper@almeezan.test
@@ -123,7 +111,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
     Password    : DemoPass#2026
     Home Route  : /portal
     Order Scope : SELF_ONLY (linked customer: CUST-B2C-001, END_USER_MRP only)
-    Locale      : en (LTR)
 
 14. SUPPLIER_PRINCIPAL_REP — Farhan Malik (Deferred in v1)
     Email       : principal@almeezan.test
@@ -132,7 +119,6 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
     Password    : DemoPass#2026
     Home Route  : /unauthorized (Supplier portal deferred for Distributor-first v1)
     Order Scope : ANY_CUSTOMER
-    Locale      : en (LTR)
 ================================================================================
 NOTE: Local/development credentials only. Do not deploy these accounts to prod.
 ================================================================================

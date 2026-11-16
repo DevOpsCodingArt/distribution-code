@@ -10,9 +10,31 @@ export type FeatureFlagKey =
   | "enableB2bRetailerPortal"
   | "enableB2cEndUserPortal";
 
+export type SidebarIconKey =
+  | "overview"
+  | "pos"
+  | "orders"
+  | "dispatch"
+  | "products"
+  | "inventory"
+  | "claims"
+  | "customers"
+  | "finance"
+  | "settings"
+  | "tenants"
+  | "plans"
+  | "permissions"
+  | "audit"
+  | "shop"
+  | "cart"
+  | "khata"
+  | "account";
+
 export interface SidebarTabItem {
   id: string;
   label: string;
+  mobileLabel: string;
+  icon: SidebarIconKey;
   href: string;
   shortcutKey: string;
   requiredPermissions: readonly string[];
@@ -21,11 +43,15 @@ export interface SidebarTabItem {
 
 function toSidebarItem(
   rule: RoutePermissionRule,
+  icon: SidebarIconKey,
+  mobileLabel: string,
   enabledByFlag?: FeatureFlagKey
 ): SidebarTabItem {
   return {
     id: rule.screenId,
     label: rule.shortTitle,
+    mobileLabel,
+    icon,
     href: rule.path,
     shortcutKey: rule.shortcutKey,
     requiredPermissions: rule.requiredPermissions,
@@ -44,21 +70,33 @@ function requireRule(path: string): RoutePermissionRule {
 }
 
 export const ADMIN_SIDEBAR_TABS: readonly SidebarTabItem[] = [
-  toSidebarItem(requireRule("/admin")),
-  toSidebarItem(requireRule("/admin/tenants")),
-  toSidebarItem(requireRule("/admin/plans")),
-  toSidebarItem(requireRule("/admin/permissions")),
-  toSidebarItem(requireRule("/admin/audit")),
+  toSidebarItem(requireRule("/admin"), "overview", "Home"),
+  toSidebarItem(requireRule("/admin/tenants"), "tenants", "Tenants"),
+  toSidebarItem(requireRule("/admin/plans"), "plans", "Plans"),
+  toSidebarItem(requireRule("/admin/permissions"), "permissions", "RBAC"),
+  toSidebarItem(requireRule("/admin/audit"), "audit", "Audit"),
 ];
 
 export const COMPANY_SIDEBAR_TABS: readonly SidebarTabItem[] = [
-  toSidebarItem(requireRule("/company")),
-  toSidebarItem(requireRule("/company/pos"), "enablePosCounter"),
-  toSidebarItem(requireRule("/company/orders")),
-  toSidebarItem(requireRule("/company/inventory")),
-  toSidebarItem(requireRule("/company/customers")),
-  toSidebarItem(requireRule("/company/finance")),
-  toSidebarItem(requireRule("/company/settings")),
+  toSidebarItem(requireRule("/company"), "overview", "Home"),
+  toSidebarItem(requireRule("/company/pos"), "pos", "POS", "enablePosCounter"),
+  toSidebarItem(requireRule("/company/orders"), "orders", "Orders"),
+  toSidebarItem(requireRule("/company/dispatch"), "dispatch", "Dispatch"),
+  toSidebarItem(requireRule("/company/products"), "products", "Catalog"),
+  toSidebarItem(requireRule("/company/inventory"), "inventory", "Stock"),
+  toSidebarItem(requireRule("/company/claims"), "claims", "Claims"),
+  toSidebarItem(requireRule("/company/customers"), "customers", "Clients"),
+  toSidebarItem(requireRule("/company/finance"), "finance", "Finance"),
+  toSidebarItem(requireRule("/company/settings"), "settings", "Team"),
+];
+
+export const PORTAL_NAV_TABS: readonly SidebarTabItem[] = [
+  toSidebarItem(requireRule("/portal"), "shop", "Shop"),
+  toSidebarItem(requireRule("/portal/cart"), "cart", "Cart"),
+  toSidebarItem(requireRule("/portal/orders"), "orders", "Orders"),
+  toSidebarItem(requireRule("/portal/khata"), "khata", "Khata"),
+  toSidebarItem(requireRule("/portal/claims"), "claims", "Claims"),
+  toSidebarItem(requireRule("/portal/account"), "account", "Account"),
 ];
 
 export function filterVisibleSidebarTabs(

@@ -1,0 +1,129 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import type { ReactElement } from "react";
+import type { SidebarTabItem } from "@/config/sidebar-tabs";
+import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { ShellActions } from "./ShellActions";
+import { SidebarNavIcon } from "./SidebarIcons";
+
+interface PortalNavChromeProps {
+  session: HydratedSessionPayload;
+  tabs: readonly SidebarTabItem[];
+}
+
+/**
+ * Responsive Customer Navigation Chrome (`/portal`):
+ * - Desktop & Tablet (>= md): horizontal top bar links (zero sidebar)
+ * - Mobile (< md): slim top header + thumb-friendly bottom navigation bar
+ */
+export function PortalNavChrome({
+  session,
+  tabs,
+}: PortalNavChromeProps): ReactElement {
+  const pathname = usePathname();
+  const brandName = session.brandConfig.displayBrandName;
+  const brandInitial = brandName.slice(0, 1).toUpperCase();
+  const modeLabel =
+    session.roleType === "B2C_END_USER_BUYER"
+      ? "Shopfront (MRP)"
+      : "B2B Buyer (Self Only)";
+
+  const mobileBottomTabs = tabs.slice(0, 4);
+  const accountTab = tabs.find((tab) => tab.href === "/portal/account");
+  const showMobileAccountHeaderIcon = tabs.length > 4 && Boolean(accountTab);
+
+  return (
+    <>
+      <header className="sticky top-0 z-20 border-b border-border bg-card">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-6 min-w-0">
+            <Link href="/portal" className="flex items-center gap-3 min-w-0">
+              <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm">
+                {brandInitial}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground truncate">
+                  {brandName}
+                </p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {session.fullName} · {modeLabel}
+                </p>
+              </div>
+            </Link>
+
+            {tabs.length > 0 ? (
+              <nav
+                aria-label="Customer navigation"
+                className="hidden md:flex items-center gap-1"
+              >
+                {tabs.map((tab) => {
+                  const isActive = pathname === tab.href;
+                  return (
+                    <Link
+                      key={tab.href}
+                      href={tab.href}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium transition-colors ${
+                        isActive
+                          ? "bg-primary text-primary-foreground"
+                          : "text-foreground/80 hover:bg-card-subtle hover:text-foreground"
+                      }`}
+                    >
+                      <SidebarNavIcon name={tab.icon} className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            ) : null}
+          </div>
+
+          <div className="shrink-0 flex items-center gap-2">
+            {showMobileAccountHeaderIcon && accountTab ? (
+              <Link
+                href={accountTab.href}
+                aria-label="Account & Claims"
+                title="Account & Claims"
+                className={`md:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border transition-colors ${
+                  pathname === accountTab.href
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border bg-card text-foreground hover:bg-card-hover"
+                }`}
+              >
+                <SidebarNavIcon name="account" className="w-4 h-4" />
+              </Link>
+            ) : null}
+            <ShellActions
+              activeTenantId={session.activeTenantId}
+              availableTenants={session.availableTenants}
+            />
+          </div>
+        </div>
+      </header>
+
+      {mobileBottomTabs.length > 0 ? (
+        <nav
+          aria-label="Mobile customer navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border bg-card flex items-stretch"
+        >
+          {mobileBottomTabs.map((tab) => {
+            const isActive = pathname === tab.href;
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                  isActive ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                <SidebarNavIcon name={tab.icon} className="w-4 h-4" />
+                <span className="truncate max-w-[76px]">{tab.mobileLabel}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : null}
+    </>
+  );
+}

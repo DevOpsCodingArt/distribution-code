@@ -7,11 +7,19 @@ export type ScreenId =
   | "COMPANY_OVERVIEW"
   | "COMPANY_POS"
   | "COMPANY_ORDERS"
+  | "COMPANY_DISPATCH"
+  | "COMPANY_PRODUCTS"
   | "COMPANY_INVENTORY"
+  | "COMPANY_CLAIMS"
   | "COMPANY_CUSTOMERS"
   | "COMPANY_FINANCE"
   | "COMPANY_SETTINGS"
-  | "PORTAL";
+  | "PORTAL"
+  | "PORTAL_CART"
+  | "PORTAL_ORDERS"
+  | "PORTAL_KHATA"
+  | "PORTAL_CLAIMS"
+  | "PORTAL_ACCOUNT";
 
 export interface RoutePermissionRule {
   screenId: ScreenId;
@@ -89,57 +97,134 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
   },
   {
     screenId: "COMPANY_ORDERS",
-    title: "Orders & Dispatch (D-02 / M-03)",
-    shortTitle: "Orders & Dispatch",
+    title: "Orders Desk (D-02)",
+    shortTitle: "Orders Desk",
     shortcutKey: "F3",
     path: "/company/orders",
-    requiredPermissions: ["orders.soft_lock", "dispatch.manage_epod"],
-    description: "Omnichannel order queue, soft-locks, load sheets, and e-POD.",
+    requiredPermissions: ["orders.soft_lock"],
+    description: "Omnichannel order queue, SQL soft-lock overrides, and invoices.",
+  },
+  {
+    screenId: "COMPANY_DISPATCH",
+    title: "Dispatch & e-POD (M-03)",
+    shortTitle: "Dispatch & e-POD",
+    shortcutKey: "F4",
+    path: "/company/dispatch",
+    requiredPermissions: ["dispatch.manage_epod"],
+    description: "Route load sheets, driver manifest, COD drops, and e-POD.",
+  },
+  {
+    screenId: "COMPANY_PRODUCTS",
+    title: "Catalog & Pricing",
+    shortTitle: "Catalog & Pricing",
+    shortcutKey: "F5",
+    path: "/company/products",
+    requiredPermissions: [
+      "inventory.blind_grn",
+      "orders.soft_lock",
+      "pos.counter_bill",
+      "pricing.view_cost",
+    ],
+    description: "SKU master, barcodes, multi-UOM conversions, tiers, and schemes.",
   },
   {
     screenId: "COMPANY_INVENTORY",
-    title: "Products & Stock (D-03)",
-    shortTitle: "Products & Stock",
-    shortcutKey: "F4",
+    title: "Warehouse & Purchases (D-03)",
+    shortTitle: "Warehouse & POs",
+    shortcutKey: "F6",
     path: "/company/inventory",
     requiredPermissions: ["inventory.blind_grn"],
-    description: "Catalog, UOM, Blind GRN, POs, FEFO batches, and claims.",
+    description: "6 stock buckets, Blind GRN intake, local POs, FEFO batches, transfers.",
+  },
+  {
+    screenId: "COMPANY_CLAIMS",
+    title: "Claims & Returns",
+    shortTitle: "Claims & Returns",
+    shortcutKey: "F7",
+    path: "/company/claims",
+    requiredPermissions: ["claims.inspect", "inventory.blind_grn"],
+    description: "Customer RMA returns, quarantine grading, and supplier claim dossiers.",
   },
   {
     screenId: "COMPANY_CUSTOMERS",
-    title: "Customers & Schemes",
-    shortTitle: "Customers & Schemes",
-    shortcutKey: "F5",
+    title: "Customers & Field",
+    shortTitle: "Customers & Field",
+    shortcutKey: "F8",
     path: "/company/customers",
     requiredPermissions: ["orders.scope_any_customer", "orders.soft_lock"],
-    description: "Customer 360, credit gate rules, trade schemes, and beats.",
+    description: "Customer 360 directory, credit rules, route beats, and field targets.",
   },
   {
     screenId: "COMPANY_FINANCE",
     title: "Finance & Roznamcha (D-04)",
-    shortTitle: "Finance & Roznamcha",
-    shortcutKey: "F6",
+    shortTitle: "Finance & Ledger",
+    shortcutKey: "F9",
     path: "/company/finance",
     requiredPermissions: ["finance.roznamcha"],
-    description: "Daily Roznamcha, Khata ledgers, EOD handover, PDC, and GL.",
+    description: "Daily Roznamcha, Khata ledgers, EOD handover, PDC vault, and GL.",
   },
   {
     screenId: "COMPANY_SETTINGS",
     title: "Team, RBAC & Settings",
     shortTitle: "Team & Settings",
-    shortcutKey: "F7",
+    shortcutKey: "F10",
     path: "/company/settings",
     requiredPermissions: ["rbac.manage_users", "settings.white_label"],
-    description: "Staff RBAC overrides, white-label branding, and approvals.",
+    description: "Staff RBAC overrides, branches, white-label branding, approvals.",
   },
   {
     screenId: "PORTAL",
-    title: "Customer Self-Service Portal",
-    shortTitle: "Customer Portal",
-    shortcutKey: "F8",
+    title: "Customer Self-Service Catalog",
+    shortTitle: "Catalog",
+    shortcutKey: "F1",
     path: "/portal",
     requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
-    description: "Self-only B2B bulk ordering and strict END_USER_MRP storefront.",
+    description: "Self-only B2B bulk catalog and strict END_USER_MRP storefront.",
+  },
+  {
+    screenId: "PORTAL_CART",
+    title: "Cart & Checkout",
+    shortTitle: "Cart",
+    shortcutKey: "F2",
+    path: "/portal/cart",
+    requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
+    description: "Scheme savings summary, delivery slot countdown, and checkout.",
+  },
+  {
+    screenId: "PORTAL_ORDERS",
+    title: "My Orders & Tracking",
+    shortTitle: "My Orders",
+    shortcutKey: "F3",
+    path: "/portal/orders",
+    requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
+    description: "Track placed orders, dispatch status, and delivery OTP.",
+  },
+  {
+    screenId: "PORTAL_KHATA",
+    title: "My Khata & Statements",
+    shortTitle: "My Khata",
+    shortcutKey: "F4",
+    path: "/portal/khata",
+    requiredPermissions: ["portal.b2b_order"],
+    description: "Retailer credit limit, unpaid invoices, and ledger statements.",
+  },
+  {
+    screenId: "PORTAL_CLAIMS",
+    title: "My Claims & Returns",
+    shortTitle: "My Claims",
+    shortcutKey: "F5",
+    path: "/portal/claims",
+    requiredPermissions: ["portal.b2b_order"],
+    description: "Submit damaged/expired batch claims and track credit notes.",
+  },
+  {
+    screenId: "PORTAL_ACCOUNT",
+    title: "Account & Connected Stores",
+    shortTitle: "Account",
+    shortcutKey: "F6",
+    path: "/portal/account",
+    requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
+    description: "Delivery addresses, QR store connect, and multi-store switcher.",
   },
 ] as const;
 

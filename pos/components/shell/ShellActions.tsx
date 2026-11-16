@@ -8,11 +8,13 @@ import {
   type ReactElement,
 } from "react";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { UtilityIcon } from "./SidebarIcons";
 
 interface ShellActionsProps {
   activeTenantId: string;
   availableTenants: HydratedSessionPayload["availableTenants"];
   compact?: boolean;
+  collapsed?: boolean;
 }
 
 function subscribeToDarkClass(onStoreChange: () => void): () => void {
@@ -32,10 +34,48 @@ function getServerDarkSnapshot(): boolean {
   return false;
 }
 
+function CollapsedActionColumn({
+  isDark,
+  isSigningOut,
+  onToggleTheme,
+  onSignOut,
+}: {
+  isDark: boolean;
+  isSigningOut: boolean;
+  onToggleTheme: () => void;
+  onSignOut: () => void;
+}): ReactElement {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <button
+        type="button"
+        title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+        aria-label="Toggle theme"
+        onClick={onToggleTheme}
+        className="w-10 h-9 rounded-sm flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-foreground hover:border-sidebar-ring cursor-pointer transition-colors"
+      >
+        <UtilityIcon kind={isDark ? "sun" : "moon"} />
+      </button>
+
+      <button
+        type="button"
+        title="Sign Out"
+        aria-label="Sign Out"
+        disabled={isSigningOut}
+        onClick={onSignOut}
+        className="w-10 h-9 rounded-sm flex items-center justify-center border border-sidebar-border bg-destructive/15 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors"
+      >
+        <UtilityIcon kind="logout" />
+      </button>
+    </div>
+  );
+}
+
 export function ShellActions({
   activeTenantId,
   availableTenants,
   compact = false,
+  collapsed = false,
 }: ShellActionsProps): ReactElement {
   const router = useRouter();
   const isDark = useSyncExternalStore(
@@ -111,18 +151,31 @@ export function ShellActions({
     }
   }
 
+  if (collapsed) {
+    return (
+      <CollapsedActionColumn
+        isDark={isDark}
+        isSigningOut={isSigningOut}
+        onToggleTheme={handleToggleTheme}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  const selectTone = compact
+    ? "w-full px-2.5 py-1.5 text-xs rounded-sm border border-sidebar-border bg-sidebar-accent text-sidebar-foreground focus:outline-none focus:ring-2 focus:ring-sidebar-ring"
+    : "px-2.5 py-1.5 text-xs rounded-sm border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring";
+  const btnTone = compact
+    ? "inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-medium border border-sidebar-border bg-sidebar-accent text-sidebar-foreground hover:border-sidebar-ring cursor-pointer transition-colors"
+    : "inline-flex items-center justify-center gap-1.5 w-9 h-9 md:w-auto md:h-auto md:px-2.5 md:py-1.5 rounded-sm text-xs font-medium border border-border bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors";
+  const logoutTone = compact
+    ? "inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-semibold border border-sidebar-border bg-destructive/15 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors"
+    : "inline-flex items-center justify-center gap-1.5 w-9 h-9 md:w-auto md:h-auto md:px-2.5 md:py-1.5 rounded-sm text-xs font-semibold border border-border bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors";
+
   return (
-    <div
-      className={
-        compact
-          ? "flex flex-col gap-2 w-full"
-          : "flex flex-wrap items-center gap-2"
-      }
-    >
+    <div className={compact ? "flex flex-col gap-2 w-full" : "flex flex-wrap items-center gap-2"}>
       {actionError ? (
-        <span className="text-xs text-destructive font-medium">
-          {actionError}
-        </span>
+        <span className="text-xs text-destructive font-medium">{actionError}</span>
       ) : null}
 
       {availableTenants.length > 1 ? (
@@ -131,7 +184,7 @@ export function ShellActions({
           disabled={isSwitching}
           value={activeTenantId}
           onChange={(e) => handleTenantChange(e.target.value)}
-          className="px-2.5 py-1.5 text-xs rounded-sm border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          className={selectTone}
         >
           {availableTenants.map((tenant) => (
             <option key={tenant.tenantId} value={tenant.tenantId}>
@@ -141,22 +194,30 @@ export function ShellActions({
         </select>
       ) : null}
 
-      <div className="flex items-center gap-2">
+      <div className={compact ? "grid grid-cols-2 gap-1.5" : "flex items-center gap-2"}>
         <button
           type="button"
+          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
           onClick={handleToggleTheme}
-          className="px-2.5 py-1.5 rounded-sm text-xs font-medium border border-border bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors"
+          className={btnTone}
         >
-          {isDark ? "Light" : "Dark"}
+          <UtilityIcon kind={isDark ? "sun" : "moon"} className="w-4 h-4 md:w-3.5 md:h-3.5" />
+          <span className="hidden md:inline">{isDark ? "Light" : "Dark"}</span>
         </button>
 
         <button
           type="button"
+          aria-label="Sign Out"
+          title="Sign Out"
           disabled={isSigningOut}
           onClick={handleSignOut}
-          className="px-2.5 py-1.5 rounded-sm text-xs font-semibold border border-border bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors"
+          className={logoutTone}
         >
-          {isSigningOut ? "Signing out..." : "Sign Out"}
+          <UtilityIcon kind="logout" className="w-4 h-4 md:w-3.5 md:h-3.5" />
+          <span className="hidden md:inline">
+            {isSigningOut ? "Signing out..." : "Sign Out"}
+          </span>
         </button>
       </div>
     </div>

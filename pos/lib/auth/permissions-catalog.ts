@@ -78,6 +78,13 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     isSensitiveFinancialOrCost: false,
   },
   {
+    slug: "claims.inspect",
+    moduleName: "claims",
+    actionName: "inspect",
+    description: "Inspect customer RMA returns, quarantine stock, and supplier claims.",
+    isSensitiveFinancialOrCost: false,
+  },
+  {
     slug: "dispatch.manage_epod",
     moduleName: "dispatch",
     actionName: "manage_epod",
@@ -167,6 +174,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<
     "pos.counter_bill",
     "pos.override_floor_price",
     "inventory.blind_grn",
+    "claims.inspect",
     "dispatch.manage_epod",
     "finance.roznamcha",
     "depot.consignment",
@@ -185,11 +193,17 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<
   ],
   PROCUREMENT_OFFICER: [
     "inventory.blind_grn",
+    "claims.inspect",
     "depot.consignment",
     "pricing.view_cost",
     "pricing.view_wholesale",
   ],
-  WAREHOUSE_MANAGER: ["inventory.blind_grn", "orders.soft_lock", "dispatch.manage_epod"],
+  WAREHOUSE_MANAGER: [
+    "inventory.blind_grn",
+    "claims.inspect",
+    "orders.soft_lock",
+    "dispatch.manage_epod",
+  ],
   ORDER_TAKER_SFA: [
     "orders.soft_lock",
     "orders.scope_any_customer",
@@ -199,10 +213,11 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<
     "orders.soft_lock",
     "orders.scope_any_customer",
     "pos.counter_bill",
+    "dispatch.manage_epod",
     "pricing.view_wholesale",
   ],
   DELIVERY_DRIVER: ["dispatch.manage_epod"],
-  CLAIMS_INSPECTOR: ["inventory.blind_grn", "pricing.view_wholesale"],
+  CLAIMS_INSPECTOR: ["claims.inspect", "inventory.blind_grn", "pricing.view_wholesale"],
   FINANCE_CASHIER: ["finance.roznamcha", "dashboard.view_kpi", "pricing.view_wholesale"],
   B2B_RETAILER_BUYER: [
     "portal.b2b_order",

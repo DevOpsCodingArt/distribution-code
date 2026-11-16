@@ -25,7 +25,6 @@ interface SeedUserSpec {
   employeeCode: string | null;
   groupName?: string;
   isPlatformSuperAdmin?: boolean;
-  preferredLocale?: string;
   customerKey?: "B2B" | "B2C";
 }
 
@@ -89,7 +88,6 @@ const SEED_USERS: readonly SeedUserSpec[] = [
     fullName: "Salman Qureshi (Finance Cashier)",
     roleType: "FINANCE_CASHIER",
     employeeCode: "EMP-FIN-01",
-    preferredLocale: "ur",
   },
   {
     email: "principal@almeezan.test",
@@ -160,7 +158,6 @@ async function upsertGlobalUser(
       phone: spec.phone,
       passwordHash,
       fullName: spec.fullName,
-      preferredLocale: spec.preferredLocale ?? "en",
       isPlatformSuperAdmin: Boolean(spec.isPlatformSuperAdmin),
       isActive: true,
     })
@@ -223,7 +220,6 @@ export async function seedInitialTenant(): Promise<void> {
         themePrimaryHex: "#1E3A8A",
         themeSecondaryHex: "#1E293B",
         qrStoreInviteCode: "QR-ALMEEZAN-01",
-        defaultLocale: "en",
         receiptHeaderText: "Al-Meezan Traders — Wholesale & Cash Counter",
         receiptFooterText: "Thank you for your business. Verified FEFO Stock.",
       });
