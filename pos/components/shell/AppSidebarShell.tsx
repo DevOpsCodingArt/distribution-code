@@ -12,6 +12,12 @@ import {
 } from "react";
 import type { SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import type {
+  AnnouncementItemDto,
+  NotificationSummaryDto,
+} from "@/lib/notifications/types";
+import { AnnouncementTickerBar } from "@/components/notifications/AnnouncementTickerBar";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { MobileSidebarChrome } from "./MobileSidebarChrome";
 import { ShellActions } from "./ShellActions";
 import { UtilityIcon } from "./SidebarIcons";
@@ -21,8 +27,15 @@ interface AppSidebarShellProps {
   session: HydratedSessionPayload;
   shellTitle: string;
   tabs: readonly SidebarTabItem[];
+  initialNotifications?: NotificationSummaryDto;
+  initialAnnouncements?: readonly AnnouncementItemDto[];
   children: ReactNode;
 }
+
+const EMPTY_NOTIFICATIONS: NotificationSummaryDto = {
+  unreadTotal: 0,
+  items: [],
+};
 
 const COLLAPSE_STORAGE_KEY = "nexapos_sidebar_collapsed";
 const COLLAPSE_EVENT = "nexapos:sidebar-collapse";
@@ -103,6 +116,8 @@ export function AppSidebarShell({
   session,
   shellTitle,
   tabs,
+  initialNotifications = EMPTY_NOTIFICATIONS,
+  initialAnnouncements = [],
   children,
 }: AppSidebarShellProps): ReactElement {
   const pathname = usePathname();
@@ -163,90 +178,109 @@ export function AppSidebarShell({
   return (
     <div
       style={themeVars}
-      className="min-h-screen flex flex-col md:flex-row bg-background text-foreground"
+      className="min-h-screen flex flex-col bg-background text-foreground"
     >
-      <MobileSidebarChrome
-        brandName={brandName}
-        brandInitial={brandInitial}
-        contextLabel={contextLabel}
-        shellTitle={shellTitle}
-        activeLabel={activeTab?.label ?? shellTitle}
-        tabs={tabs}
-        pathname={pathname}
-        isOpen={isMobileOpen}
-        onOpen={() => setIsMobileOpen(true)}
-        onClose={() => setIsMobileOpen(false)}
-        headerActionsSlot={
-          <ShellActions
-            activeTenantId={session.activeTenantId}
-            availableTenants={session.availableTenants}
-          />
-        }
-        footerSlot={
-          <SidebarIdentityFooter session={session} collapsed={false} />
-        }
-      />
+      <AnnouncementTickerBar announcements={initialAnnouncements} />
 
-      <aside
-        className={`hidden md:flex md:sticky md:top-0 md:h-screen flex-col shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 ${
-          isCollapsed ? "w-[68px]" : "w-[252px]"
-        }`}
-      >
-        <div className="p-3 border-b border-sidebar-border flex items-center justify-between gap-2 min-h-[60px]">
-          <div className="flex items-center gap-2.5 min-w-0 mx-auto md:mx-0">
-            <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
-              {brandInitial}
-            </span>
+      <div className="flex-1 flex flex-col md:flex-row min-w-0">
+        <MobileSidebarChrome
+          brandName={brandName}
+          brandInitial={brandInitial}
+          contextLabel={contextLabel}
+          shellTitle={shellTitle}
+          activeLabel={activeTab?.label ?? shellTitle}
+          tabs={tabs}
+          pathname={pathname}
+          isOpen={isMobileOpen}
+          onOpen={() => setIsMobileOpen(true)}
+          onClose={() => setIsMobileOpen(false)}
+          headerActionsSlot={
+            <div className="flex items-center gap-2">
+              <NotificationBell initialSummary={initialNotifications} />
+              <ShellActions
+                activeTenantId={session.activeTenantId}
+                availableTenants={session.availableTenants}
+              />
+            </div>
+          }
+          footerSlot={
+            <SidebarIdentityFooter session={session} collapsed={false} />
+          }
+        />
+
+        <aside
+          className={`hidden md:flex md:sticky md:top-0 md:h-screen flex-col shrink-0 border-e border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 ${
+            isCollapsed ? "w-[68px]" : "w-[252px]"
+          }`}
+        >
+          <div className="p-3 border-b border-sidebar-border flex items-center justify-between gap-2 min-h-[60px]">
+            <div className="flex items-center gap-2.5 min-w-0 mx-auto md:mx-0">
+              <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
+                {brandInitial}
+              </span>
+              {!isCollapsed ? (
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate">{brandName}</p>
+                  <p className="text-[11px] text-sidebar-muted truncate">
+                    {session.activeBranchName ?? shellTitle}
+                  </p>
+                </div>
+              ) : null}
+            </div>
+
             {!isCollapsed ? (
-              <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">{brandName}</p>
-                <p className="text-[11px] text-sidebar-muted truncate">
-                  {session.activeBranchName ?? shellTitle}
-                </p>
-              </div>
+              <button
+                type="button"
+                aria-label="Collapse sidebar"
+                aria-expanded
+                onClick={toggleCollapse}
+                className="w-7 h-7 rounded-xs shrink-0 flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-muted hover:text-sidebar-foreground cursor-pointer transition-colors"
+              >
+                <UtilityIcon kind="collapse" />
+              </button>
             ) : null}
           </div>
 
-          {!isCollapsed ? (
-            <button
-              type="button"
-              aria-label="Collapse sidebar"
-              aria-expanded
-              onClick={toggleCollapse}
-              className="w-7 h-7 rounded-xs shrink-0 flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-muted hover:text-sidebar-foreground cursor-pointer transition-colors"
-            >
-              <UtilityIcon kind="collapse" />
-            </button>
+          {isCollapsed ? (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                aria-label="Expand sidebar"
+                aria-expanded={false}
+                onClick={toggleCollapse}
+                className="w-11 h-8 rounded-xs flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-muted hover:text-sidebar-foreground cursor-pointer transition-colors"
+              >
+                <UtilityIcon kind="expand" />
+              </button>
+            </div>
           ) : null}
-        </div>
 
-        {isCollapsed ? (
-          <div className="pt-2 flex justify-center">
-            <button
-              type="button"
-              aria-label="Expand sidebar"
-              aria-expanded={false}
-              onClick={toggleCollapse}
-              className="w-11 h-8 rounded-xs flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-muted hover:text-sidebar-foreground cursor-pointer transition-colors"
-            >
-              <UtilityIcon kind="expand" />
-            </button>
+          <SidebarNavList
+            shellTitle={shellTitle}
+            tabs={tabs}
+            pathname={pathname}
+            collapsed={isCollapsed}
+          />
+
+          <SidebarIdentityFooter session={session} collapsed={isCollapsed} />
+        </aside>
+
+        <div className="flex-1 min-w-0 flex flex-col">
+          <div className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-border bg-card">
+            <p className="text-xs font-medium text-muted-foreground">
+              {shellTitle} ·{" "}
+              <span className="text-foreground font-semibold">
+                {activeTab?.label ?? shellTitle}
+              </span>
+            </p>
+            <NotificationBell initialSummary={initialNotifications} />
           </div>
-        ) : null}
 
-        <SidebarNavList
-          shellTitle={shellTitle}
-          tabs={tabs}
-          pathname={pathname}
-          collapsed={isCollapsed}
-        />
-
-        <SidebarIdentityFooter session={session} collapsed={isCollapsed} />
-      </aside>
-
-      <main className="flex-1 min-w-0 p-4 sm:p-6 pb-20 md:pb-6">
-        {children}
-      </main>
+          <main className="flex-1 min-w-0 p-4 sm:p-6 pb-20 md:pb-6">
+            {children}
+          </main>
+        </div>
+      </div>
     </div>
   );
 }

@@ -428,3 +428,30 @@ input[type="number"],
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes nexa-ticker-rtl {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.nexa-ticker-track {
+  display: inline-flex;
+  width: max-content;
+  white-space: nowrap;
+  animation: nexa-ticker-rtl 28s linear infinite;
+}
+
+.nexa-ticker-group:hover .nexa-ticker-track,
+.nexa-ticker-group:focus-within .nexa-ticker-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexa-ticker-track {
+    animation: none;
+  }
+}

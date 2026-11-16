@@ -104,3 +104,42 @@ DROP POLICY IF EXISTS user_own_memberships_select_policy ON tenant_memberships;
 CREATE POLICY user_own_memberships_select_policy ON tenant_memberships
   FOR SELECT
   USING (global_user_id = current_user_uuid());
+
+-- Domain 8: Strict per-recipient read/update isolation on in_app_notifications
+ALTER TABLE in_app_notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE in_app_notifications FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS notifications_recipient_select_policy ON in_app_notifications;
+CREATE POLICY notifications_recipient_select_policy ON in_app_notifications
+  FOR SELECT
+  USING (tenant_id = current_tenant_uuid() AND recipient_user_id = current_user_uuid());
+
+DROP POLICY IF EXISTS notifications_recipient_update_policy ON in_app_notifications;
+CREATE POLICY notifications_recipient_update_policy ON in_app_notifications
+  FOR UPDATE
+  USING (tenant_id = current_tenant_uuid() AND recipient_user_id = current_user_uuid())
+  WITH CHECK (tenant_id = current_tenant_uuid() AND recipient_user_id = current_user_uuid());
+
+DROP POLICY IF EXISTS notifications_tenant_insert_policy ON in_app_notifications;
+CREATE POLICY notifications_tenant_insert_policy ON in_app_notifications
+  FOR INSERT
+  WITH CHECK (tenant_id = current_tenant_uuid());
+
+-- Domain 8: Global (tenant_id IS NULL) + Tenant-scoped Ticker Announcements
+ALTER TABLE system_announcements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE system_announcements FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS announcements_read_policy ON system_announcements;
+CREATE POLICY announcements_read_policy ON system_announcements
+  FOR SELECT
+  USING (tenant_id IS NULL OR tenant_id = current_tenant_uuid());
+
+DROP POLICY IF EXISTS announcements_write_policy ON system_announcements;
+CREATE POLICY announcements_write_policy ON system_announcements
+  FOR ALL
+  USING (
+    tenant_id = current_tenant_uuid()
+    OR current_setting('app.is_platform_admin', true) = 'true'
+  )
+  WITH CHECK (
+    tenant_id = current_tenant_uuid()
+    OR current_setting('app.is_platform_admin', true) = 'true'
+  );

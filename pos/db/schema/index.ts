@@ -12,6 +12,7 @@ export * from "./06-customer-schemes-sales";
 export * from "./07-bidirectional-claims";
 export * from "./08-finance-roznamcha-gl";
 export * from "./09-relations";
+export * from "./10-notifications-announcements";
 
 import {
   tenants,
@@ -85,6 +86,10 @@ import {
   salesTargetsAndCommissions,
   syncOutboxLogs,
 } from "./08-finance-roznamcha-gl";
+import {
+  inAppNotifications,
+  systemAnnouncements,
+} from "./10-notifications-announcements";
 
 // Domain 1 Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -192,3 +197,9 @@ export type ReturnableAssetLedger = typeof returnableAssetLedgers.$inferSelect;
 export type SalesTargetAndCommission =
   typeof salesTargetsAndCommissions.$inferSelect;
 export type SyncOutboxLog = typeof syncOutboxLogs.$inferSelect;
+
+// Domain 8 (In-App Notifications & Ticker Announcements) Types
+export type InAppNotification = typeof inAppNotifications.$inferSelect;
+export type NewInAppNotification = typeof inAppNotifications.$inferInsert;
+export type SystemAnnouncement = typeof systemAnnouncements.$inferSelect;
+export type NewSystemAnnouncement = typeof systemAnnouncements.$inferInsert;

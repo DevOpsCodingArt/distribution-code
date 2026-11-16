@@ -9,7 +9,7 @@ Auth Methods  : Login works with Email, Phone, or Staff ID (employee_code)
 --------------------------------------------------------------------------------
 
 1. SAAS_SUPER_ADMIN — Tariq Mahmood (Super Admin)
-   Email       : superadmin@nexapos.test
+   Email       : superadmin@nexapos.test 
    Phone       : +923000000001
    Staff ID    : EMP-SA-01
    Password    : DemoPass#2026

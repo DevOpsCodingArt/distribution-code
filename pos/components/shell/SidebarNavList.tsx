@@ -34,28 +34,17 @@ export function SidebarNavList({
             key={tab.href}
             href={tab.href}
             onClick={onNavigate}
-            title={collapsed ? `${tab.label} (${tab.shortcutKey})` : undefined}
+            title={collapsed ? tab.label : undefined}
             className={`group flex items-center ${
               collapsed
                 ? "justify-center w-11 h-10 mx-auto"
-                : "justify-between px-3 py-2"
+                : "px-3 py-2"
             } rounded-sm text-xs font-medium transition-colors ${linkStyle}`}
           >
             <span className="flex items-center gap-2.5 min-w-0">
               <SidebarNavIcon name={tab.icon} className="w-4 h-4 shrink-0" />
               {!collapsed ? <span className="truncate">{tab.label}</span> : null}
             </span>
-            {!collapsed ? (
-              <kbd
-                className={`hidden xl:inline-block px-1.5 py-0.5 rounded-xs text-[10px] font-mono border ${
-                  isActive
-                    ? "border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
-                    : "border-sidebar-border bg-sidebar-accent text-sidebar-muted"
-                }`}
-              >
-                {tab.shortcutKey}
-              </kbd>
-            ) : null}
           </Link>
         );
       })}

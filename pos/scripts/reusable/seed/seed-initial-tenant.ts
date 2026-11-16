@@ -14,6 +14,7 @@ import {
   ensurePermissionCatalog,
   seedDefaultPermissionGroupsForTenant,
 } from "../../../lib/auth/rbac";
+import { seedDemoNotificationsAndTicker } from "./seed-demo-notifications";
 
 const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || "DemoPass#2026";
 
@@ -345,6 +346,29 @@ export async function seedInitialTenant(): Promise<void> {
       }
     }
   });
+
+  const ownerUserId = userIdsByEmail.get("owner@almeezan.test");
+  const retailerUserId = userIdsByEmail.get("retailer@almeezan.test");
+  const [b2bCustomerRow] = await withTenantContext(tenant.id, (tx) =>
+    tx
+      .select({ id: customers.id })
+      .from(customers)
+      .where(
+        and(
+          eq(customers.tenantId, tenant.id),
+          eq(customers.customerCode, "CUST-B2B-001")
+        )
+      )
+      .limit(1)
+  );
+  if (ownerUserId && retailerUserId && b2bCustomerRow) {
+    await seedDemoNotificationsAndTicker({
+      tenantId: tenant.id,
+      ownerUserId,
+      retailerUserId,
+      retailerCustomerId: b2bCustomerRow.id,
+    });
+  }
 
   console.log(
     `Seeded tenant '${tenant.tradeName}' (${tenant.id}) with ${SEED_USERS.length} multi-role login accounts.`

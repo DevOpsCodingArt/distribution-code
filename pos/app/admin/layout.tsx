@@ -5,6 +5,10 @@ import {
   filterVisibleSidebarTabs,
 } from "@/config/sidebar-tabs";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import {
+  getActiveAnnouncementsForSession,
+  getNotificationsForSession,
+} from "@/lib/notifications/queries";
 
 export default async function AdminLayout({
   children,
@@ -16,12 +20,18 @@ export default async function AdminLayout({
     ADMIN_SIDEBAR_TABS,
     session.permissions
   );
+  const [initialNotifications, initialAnnouncements] = await Promise.all([
+    getNotificationsForSession(session),
+    getActiveAnnouncementsForSession(session),
+  ]);
 
   return (
     <AppSidebarShell
       session={session}
       shellTitle="SaaS Platform"
       tabs={visibleTabs}
+      initialNotifications={initialNotifications}
+      initialAnnouncements={initialAnnouncements}
     >
       {children}
     </AppSidebarShell>

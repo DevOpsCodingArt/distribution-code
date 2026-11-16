@@ -5,12 +5,16 @@ import { usePathname } from "next/navigation";
 import type { ReactElement } from "react";
 import type { SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import type { NotificationSummaryDto } from "@/lib/notifications/types";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ShellActions } from "./ShellActions";
 import { SidebarNavIcon } from "./SidebarIcons";
 
 interface PortalNavChromeProps {
   session: HydratedSessionPayload;
   tabs: readonly SidebarTabItem[];
+  initialNotifications?: NotificationSummaryDto;
+  showBell?: boolean;
 }
 
 /**
@@ -21,6 +25,8 @@ interface PortalNavChromeProps {
 export function PortalNavChrome({
   session,
   tabs,
+  initialNotifications = { unreadTotal: 0, items: [] },
+  showBell = true,
 }: PortalNavChromeProps): ReactElement {
   const pathname = usePathname();
   const brandName = session.brandConfig.displayBrandName;
@@ -80,6 +86,9 @@ export function PortalNavChrome({
           </div>
 
           <div className="shrink-0 flex items-center gap-2">
+            {showBell ? (
+              <NotificationBell initialSummary={initialNotifications} />
+            ) : null}
             {showMobileAccountHeaderIcon && accountTab ? (
               <Link
                 href={accountTab.href}

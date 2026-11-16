@@ -154,6 +154,13 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     description: "Configure White-Label Branding & Tenant Business Rules (W-01).",
     isSensitiveFinancialOrCost: true,
   },
+  {
+    slug: "notifications.manage_announcements",
+    moduleName: "notifications",
+    actionName: "manage_announcements",
+    description: "Publish and manage scrolling maintenance and urgent ticker messages.",
+    isSensitiveFinancialOrCost: false,
+  },
 ] as const;
 
 export const ROLE_DEFAULT_PERMISSIONS: Record<
@@ -183,6 +190,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<
     "pricing.view_wholesale",
     "rbac.manage_users",
     "settings.white_label",
+    "notifications.manage_announcements",
   ],
   BILLING_OPERATOR_POS: [
     "pos.counter_bill",

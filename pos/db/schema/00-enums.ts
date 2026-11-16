@@ -391,3 +391,42 @@ export const approvalStatusEnum = pgEnum("approval_status", [
   "REJECTED",
   "EXPIRED",
 ]);
+
+// ============================================================================
+// DOMAIN 8: IN-APP NOTIFICATIONS, CHAT COALESCING & TICKER ANNOUNCEMENTS
+// ============================================================================
+
+export const notificationSeverityEnum = pgEnum("notification_severity", [
+  "INFO",
+  "SUCCESS",
+  "WARNING",
+  "URGENT",
+  "CRITICAL",
+]);
+
+export const notificationEventTypeEnum = pgEnum("notification_event_type", [
+  "ORDER_PLACED",
+  "ORDER_APPROVED",
+  "ORDER_REJECTED",
+  "ORDER_DISPATCHED",
+  "ORDER_DELIVERED",
+  "CREDIT_HOLD",
+  "SOFT_LOCK_PREEMPTED",
+  "FLOOR_OVERRIDE_REQUEST",
+  "OVERRIDE_DECISION",
+  "CLAIM_SUBMITTED",
+  "CLAIM_APPROVED",
+  "CLAIM_REJECTED",
+  "PAYMENT_RECEIPT",
+  "PDC_BOUNCED",
+  "LOW_STOCK_ALERT",
+  "EXPIRY_WARNING",
+  "CHAT_MESSAGE",
+  "SYSTEM_BROADCAST",
+]);
+
+export const announcementAudienceEnum = pgEnum("announcement_audience", [
+  "ALL_USERS",
+  "COMPANY_STAFF_ONLY",
+  "CUSTOMERS_ONLY",
+]);

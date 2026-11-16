@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
+import { AnnouncementManager } from "@/components/notifications/AnnouncementManager";
 import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { listTenantAnnouncements } from "@/lib/notifications/queries";
 
 export default async function CompanySettingsPage(): Promise<ReactElement> {
   const session = await requirePageSession(
@@ -10,10 +12,18 @@ export default async function CompanySettingsPage(): Promise<ReactElement> {
 
   const canRbac = session.permissions.includes("rbac.manage_users");
   const canWhiteLabel = session.permissions.includes("settings.white_label");
+  const canAnnouncements = session.permissions.includes(
+    "notifications.manage_announcements"
+  );
+
+  const managedAnnouncements = canAnnouncements
+    ? await listTenantAnnouncements(session)
+    : [];
 
   const subViews = [
     ...(canRbac ? ["Staff Accounts", "Permission Groups & Overrides"] : []),
     ...(canWhiteLabel ? ["White-Label Branding", "Feature Toggles"] : []),
+    ...(canAnnouncements ? ["Scrolling Ticker Announcements"] : []),
     "Maker-Checker Approvals",
   ];
 
@@ -21,8 +31,12 @@ export default async function CompanySettingsPage(): Promise<ReactElement> {
     <ModuleSectionFrame
       badge="COMPANY · TEAM & SETTINGS"
       title="Team, RBAC & White-Label Settings"
-      description="Manage distributor staff logins, permission groups, per-user tab overrides, and store branding."
+      description="Manage distributor staff logins, permission groups, white-label branding, and urgent ticker announcements."
       subViews={subViews}
-    />
+    >
+      {canAnnouncements ? (
+        <AnnouncementManager initialAnnouncements={managedAnnouncements} />
+      ) : null}
+    </ModuleSectionFrame>
   );
 }

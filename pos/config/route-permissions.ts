@@ -4,6 +4,7 @@ export type ScreenId =
   | "ADMIN_PLANS"
   | "ADMIN_PERMISSIONS"
   | "ADMIN_AUDIT"
+  | "ADMIN_NOTIFICATIONS"
   | "COMPANY_OVERVIEW"
   | "COMPANY_POS"
   | "COMPANY_ORDERS"
@@ -14,12 +15,28 @@ export type ScreenId =
   | "COMPANY_CUSTOMERS"
   | "COMPANY_FINANCE"
   | "COMPANY_SETTINGS"
+  | "COMPANY_NOTIFICATIONS"
   | "PORTAL"
   | "PORTAL_CART"
   | "PORTAL_ORDERS"
   | "PORTAL_KHATA"
   | "PORTAL_CLAIMS"
-  | "PORTAL_ACCOUNT";
+  | "PORTAL_ACCOUNT"
+  | "PORTAL_NOTIFICATIONS";
+
+export const COMPANY_STAFF_ACCESS_PERMISSIONS: readonly string[] = [
+  "dashboard.view_kpi",
+  "pos.counter_bill",
+  "orders.soft_lock",
+  "dispatch.manage_epod",
+  "inventory.blind_grn",
+  "claims.inspect",
+  "finance.roznamcha",
+  "depot.consignment",
+  "rbac.manage_users",
+  "settings.white_label",
+  "notifications.manage_announcements",
+];
 
 export interface RoutePermissionRule {
   screenId: ScreenId;
@@ -76,6 +93,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     path: "/admin/audit",
     requiredPermissions: ["admin.manage_tenants"],
     description: "Monitor auth sessions, sync queues, and platform audit logs.",
+  },
+  {
+    screenId: "ADMIN_NOTIFICATIONS",
+    title: "Platform Notifications Inbox",
+    shortTitle: "Notifications",
+    shortcutKey: "",
+    path: "/admin/notifications",
+    requiredPermissions: ["admin.manage_tenants"],
+    description: "Inspect all SaaS platform alerts and system notifications.",
   },
   {
     screenId: "COMPANY_OVERVIEW",
@@ -173,6 +199,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     description: "Staff RBAC overrides, branches, white-label branding, approvals.",
   },
   {
+    screenId: "COMPANY_NOTIFICATIONS",
+    title: "Notifications Inbox",
+    shortTitle: "Notifications",
+    shortcutKey: "",
+    path: "/company/notifications",
+    requiredPermissions: COMPANY_STAFF_ACCESS_PERMISSIONS,
+    description: "View all order, chat, credit, stock, and system notifications.",
+  },
+  {
     screenId: "PORTAL",
     title: "Customer Self-Service Catalog",
     shortTitle: "Catalog",
@@ -225,6 +260,15 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     path: "/portal/account",
     requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
     description: "Delivery addresses, QR store connect, and multi-store switcher.",
+  },
+  {
+    screenId: "PORTAL_NOTIFICATIONS",
+    title: "My Notifications Inbox",
+    shortTitle: "Notifications",
+    shortcutKey: "",
+    path: "/portal/notifications",
+    requiredPermissions: ["portal.b2b_order", "portal.b2c_shop"],
+    description: "View all order, dispatch, claim, and chat notifications.",
   },
 ] as const;
 

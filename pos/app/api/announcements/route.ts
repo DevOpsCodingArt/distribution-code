@@ -1,0 +1,137 @@
+import type { NextRequest } from "next/server";
+import { apiError, apiSuccess } from "@/lib/api-response";
+import { AuthError, getServerSession, requirePermission } from "@/lib/auth/session";
+import {
+  createAnnouncementRecord,
+  getActiveAnnouncementsForSession,
+  listTenantAnnouncements,
+} from "@/lib/notifications/queries";
+import type {
+  AnnouncementAudience,
+  NotificationSeverity,
+} from "@/lib/notifications/types";
+
+const ALLOWED_SEVERITIES = new Set<NotificationSeverity>([
+  "INFO",
+  "SUCCESS",
+  "WARNING",
+  "URGENT",
+  "CRITICAL",
+]);
+
+const ALLOWED_AUDIENCES = new Set<AnnouncementAudience>([
+  "ALL_USERS",
+  "COMPANY_STAFF_ONLY",
+  "CUSTOMERS_ONLY",
+]);
+
+export async function GET(request: NextRequest) {
+  const fallbackSlug = request.headers.get("x-tenant-slug") ?? "al-meezan";
+
+  try {
+    const session = await getServerSession();
+    if (!session) {
+      return apiError(
+        "UNAUTHORIZED",
+        "Authentication required.",
+        401,
+        fallbackSlug
+      );
+    }
+
+    const manage =
+      request.nextUrl.searchParams.get("manage") === "1" &&
+      session.permissions.includes("notifications.manage_announcements");
+
+    const [active, managed] = await Promise.all([
+      getActiveAnnouncementsForSession(session),
+      manage ? listTenantAnnouncements(session) : Promise.resolve(undefined),
+    ]);
+
+    return apiSuccess(
+      managed !== undefined ? { active, managed } : { active },
+      200,
+      session.activeTenantSlug
+    );
+  } catch (error) {
+    console.error("[api/announcements GET] Unexpected error:", error);
+    return apiError(
+      "INTERNAL_SERVER_ERROR",
+      "Failed to load announcements.",
+      500,
+      fallbackSlug
+    );
+  }
+}
+
+export async function POST(request: NextRequest) {
+  const fallbackSlug = request.headers.get("x-tenant-slug") ?? "al-meezan";
+
+  try {
+    const session = await requirePermission(
+      "notifications.manage_announcements"
+    );
+
+    const body = (await request.json()) as {
+      title?: unknown;
+      message?: unknown;
+      severity?: unknown;
+      audience?: unknown;
+      isDismissible?: unknown;
+      startsAt?: unknown;
+      endsAt?: unknown;
+      isGlobalPlatform?: unknown;
+    };
+
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const message = typeof body.message === "string" ? body.message.trim() : "";
+    const severity =
+      typeof body.severity === "string" &&
+      ALLOWED_SEVERITIES.has(body.severity as NotificationSeverity)
+        ? (body.severity as NotificationSeverity)
+        : "WARNING";
+    const audience =
+      typeof body.audience === "string" &&
+      ALLOWED_AUDIENCES.has(body.audience as AnnouncementAudience)
+        ? (body.audience as AnnouncementAudience)
+        : "ALL_USERS";
+
+    if (!title || title.length > 100 || !message) {
+      return apiError(
+        "VALIDATION_ERROR",
+        "Title (max 100 chars) and message are required.",
+        400,
+        session.activeTenantSlug
+      );
+    }
+
+    const isDismissible =
+      severity === "URGENT" || severity === "CRITICAL"
+        ? false
+        : Boolean(body.isDismissible);
+
+    const created = await createAnnouncementRecord(session, {
+      title,
+      message,
+      severity,
+      audience,
+      isDismissible,
+      startsAt: typeof body.startsAt === "string" ? body.startsAt : null,
+      endsAt: typeof body.endsAt === "string" ? body.endsAt : null,
+      isGlobalPlatform: Boolean(body.isGlobalPlatform),
+    });
+
+    return apiSuccess(created, 201, session.activeTenantSlug);
+  } catch (error) {
+    if (error instanceof AuthError) {
+      return apiError(error.code, error.message, error.status, fallbackSlug);
+    }
+    console.error("[api/announcements POST] Unexpected error:", error);
+    return apiError(
+      "INTERNAL_SERVER_ERROR",
+      "Failed to publish announcement.",
+      500,
+      fallbackSlug
+    );
+  }
+}
