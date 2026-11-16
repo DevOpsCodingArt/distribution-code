@@ -51,9 +51,13 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
         return;
       }
 
-      onSuccess();
+      if (payload.data.homeRoute === "/") {
+        onSuccess();
+        setIsSubmitting(false);
+        return;
+      }
+
       router.push(payload.data.homeRoute);
-      router.refresh();
     } catch {
       setErrorMessage("Network error while signing in. Please try again.");
       setIsSubmitting(false);

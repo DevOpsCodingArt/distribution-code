@@ -1,8 +1,14 @@
-import { pgClient } from "@/db";
+import { pgClient } from "@/db/client";
 import {
   ROLE_DEFAULT_PERMISSIONS,
   type PersonaRoleType,
 } from "./permissions-catalog";
+
+export {
+  evictSessionCache,
+  getCachedSession,
+  primeSessionCache,
+} from "./session-cache";
 
 export interface MembershipSummary {
   membershipId: string;
@@ -24,61 +30,46 @@ export interface BrandThemeSummary {
   defaultLocale: string;
 }
 
-export interface CachedSessionEntry<T> {
-  value: T;
-  expiresAt: number;
-}
+export function computeEffectivePermissions(params: {
+  roleType: PersonaRoleType;
+  permissionGroupId: string | null;
+  groupSlugs: string[] | null | undefined;
+  overrides: Array<{ slug: string; isGranted: boolean }> | null | undefined;
+}): string[] {
+  const groupSlugs = params.groupSlugs ?? [];
+  const baseSlugs =
+    params.permissionGroupId && groupSlugs.length > 0
+      ? groupSlugs
+      : (ROLE_DEFAULT_PERMISSIONS[params.roleType] ?? []);
 
-const SESSION_CACHE_TTL_MS = 60_000;
-
-const globalCacheHost = globalThis as unknown as {
-  __nexaSessionCache?: Map<string, CachedSessionEntry<unknown>>;
-};
-
-function getCacheStore<T>(): Map<string, CachedSessionEntry<T>> {
-  if (!globalCacheHost.__nexaSessionCache) {
-    globalCacheHost.__nexaSessionCache = new Map();
-  }
-  return globalCacheHost.__nexaSessionCache as Map<
-    string,
-    CachedSessionEntry<T>
-  >;
-}
-
-export function getCachedSession<T>(userId: string, tenantId: string): T | null {
-  const key = `${userId}:${tenantId}`;
-  const store = getCacheStore<T>();
-  const hit = store.get(key);
-  if (!hit) {
-    return null;
-  }
-  if (hit.expiresAt <= Date.now()) {
-    store.delete(key);
-    return null;
-  }
-  return hit.value;
-}
-
-export function primeSessionCache<T>(
-  userId: string,
-  tenantId: string,
-  session: T
-): void {
-  const store = getCacheStore<T>();
-  store.set(`${userId}:${tenantId}`, {
-    value: session,
-    expiresAt: Date.now() + SESSION_CACHE_TTL_MS,
-  });
-}
-
-export function evictSessionCache(userId: string): void {
-  const store = getCacheStore<unknown>();
-  const prefix = `${userId}:`;
-  for (const key of store.keys()) {
-    if (key.startsWith(prefix)) {
-      store.delete(key);
+  const effective = new Set<string>(baseSlugs);
+  for (const override of params.overrides ?? []) {
+    if (override.isGranted) {
+      effective.add(override.slug);
+    } else {
+      effective.delete(override.slug);
     }
   }
+
+  if (params.roleType === "B2C_END_USER_BUYER") {
+    effective.delete("pricing.view_cost");
+    effective.delete("pricing.view_floor");
+    effective.delete("pricing.view_wholesale");
+  }
+
+  return Array.from(effective).sort();
+}
+
+export function buildBrandThemeSummary(
+  brand: BrandThemeSummary | null | undefined,
+  fallbackBrandName: string
+): BrandThemeSummary {
+  return {
+    displayBrandName: brand?.displayBrandName ?? fallbackBrandName,
+    themePrimaryHex: brand?.themePrimaryHex ?? "#0284c7",
+    themeSecondaryHex: brand?.themeSecondaryHex ?? "#0f172a",
+    defaultLocale: brand?.defaultLocale ?? "en",
+  };
 }
 
 /**
@@ -183,38 +174,14 @@ export async function loadTenantAuthContextAndPermissions(params: {
       ) AS overrides
   `;
 
-  const brand = row?.brand;
-  const groupSlugs = row?.groupSlugs ?? [];
-  const overrideRows = row?.overrides ?? [];
-
-  const baseSlugs =
-    params.permissionGroupId && groupSlugs.length > 0
-      ? groupSlugs
-      : (ROLE_DEFAULT_PERMISSIONS[params.roleType] ?? []);
-
-  const effective = new Set<string>(baseSlugs);
-  for (const override of overrideRows) {
-    if (override.isGranted) {
-      effective.add(override.slug);
-    } else {
-      effective.delete(override.slug);
-    }
-  }
-
-  if (params.roleType === "B2C_END_USER_BUYER") {
-    effective.delete("pricing.view_cost");
-    effective.delete("pricing.view_floor");
-    effective.delete("pricing.view_wholesale");
-  }
-
   return {
-    brandConfig: {
-      displayBrandName: brand?.displayBrandName ?? params.fallbackBrandName,
-      themePrimaryHex: brand?.themePrimaryHex ?? "#0284c7",
-      themeSecondaryHex: brand?.themeSecondaryHex ?? "#0f172a",
-      defaultLocale: brand?.defaultLocale ?? "en",
-    },
+    brandConfig: buildBrandThemeSummary(row?.brand, params.fallbackBrandName),
     branchName: row?.branchName ?? null,
-    permissions: Array.from(effective).sort(),
+    permissions: computeEffectivePermissions({
+      roleType: params.roleType,
+      permissionGroupId: params.permissionGroupId,
+      groupSlugs: row?.groupSlugs,
+      overrides: row?.overrides,
+    }),
   };
 }

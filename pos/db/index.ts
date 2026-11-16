@@ -1,34 +1,14 @@
-import { drizzle } from "drizzle-orm/postgres-js";
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
+import { drizzle } from "drizzle-orm/postgres-js";
+import { pgClient } from "./client";
 import * as schema from "./schema";
 
-const connectionString =
-  process.env.DATABASE_URL ||
-  "postgresql://postgres:postgres@localhost:5432/distribution_pos_saas";
+export { pgClient, warmDatabasePool } from "./client";
 
-const globalForDb = globalThis as unknown as {
-  postgresClient?: ReturnType<typeof postgres>;
-};
-
-const queryClient =
-  globalForDb.postgresClient ??
-  postgres(connectionString, {
-    max: 10,
-    idle_timeout: 20,
-    connect_timeout: 10,
-    prepare: false, // Required for Supabase transaction pooler (port 6543)
-  });
-
-if (!globalForDb.postgresClient) {
-  globalForDb.postgresClient = queryClient;
-}
-
-export const pgClient = queryClient;
-export const db = drizzle(queryClient, { schema });
+export const db = drizzle(pgClient, { schema });
 
 export async function closeDatabaseConnection(): Promise<void> {
-  await queryClient.end();
+  await pgClient.end();
 }
 
 export type DatabaseTransaction = Parameters<
