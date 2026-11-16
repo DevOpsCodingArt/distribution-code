@@ -1,4 +1,4 @@
-import { ROUTE_PERMISSIONS } from "@/config/route-permissions";
+import { ROUTE_PERMISSIONS, hasRoutePermission } from "@/config/route-permissions";
 import type { PersonaRoleType } from "./permissions-catalog";
 
 interface PrimaryRoleRoute {
@@ -6,49 +6,53 @@ interface PrimaryRoleRoute {
   permission: string;
 }
 
-export const ROLE_PRIMARY_ROUTE: Record<PersonaRoleType, PrimaryRoleRoute> = {
+export const ROLE_PRIMARY_ROUTE: Record<
+  PersonaRoleType,
+  PrimaryRoleRoute | null
+> = {
   SAAS_SUPER_ADMIN: { path: "/admin", permission: "admin.manage_tenants" },
-  OWNER_CEO: { path: "/dashboard", permission: "dashboard.view_kpi" },
-  OPERATIONS_MANAGER: { path: "/pos/orders", permission: "orders.soft_lock" },
-  BILLING_OPERATOR_POS: { path: "/pos/counter", permission: "pos.counter_bill" },
-  ORDER_TAKER_SFA: { path: "/pos/orders", permission: "orders.soft_lock" },
-  VAN_SALESMAN: { path: "/pos/orders", permission: "orders.soft_lock" },
+  OWNER_CEO: { path: "/company", permission: "dashboard.view_kpi" },
+  OPERATIONS_MANAGER: { path: "/company", permission: "dashboard.view_kpi" },
+  BILLING_OPERATOR_POS: { path: "/company/pos", permission: "pos.counter_bill" },
+  ORDER_TAKER_SFA: { path: "/company/orders", permission: "orders.soft_lock" },
+  VAN_SALESMAN: { path: "/company/orders", permission: "orders.soft_lock" },
   WAREHOUSE_MANAGER: {
-    path: "/warehouse/blind-grn",
+    path: "/company/inventory",
     permission: "inventory.blind_grn",
   },
   PROCUREMENT_OFFICER: {
-    path: "/warehouse/blind-grn",
+    path: "/company/inventory",
     permission: "inventory.blind_grn",
   },
   CLAIMS_INSPECTOR: {
-    path: "/warehouse/blind-grn",
+    path: "/company/inventory",
     permission: "inventory.blind_grn",
   },
-  DELIVERY_DRIVER: { path: "/dispatch", permission: "dispatch.manage_epod" },
+  DELIVERY_DRIVER: {
+    path: "/company/orders",
+    permission: "dispatch.manage_epod",
+  },
   FINANCE_CASHIER: {
-    path: "/finance/roznamcha",
+    path: "/company/finance",
     permission: "finance.roznamcha",
   },
-  SUPPLIER_PRINCIPAL_REP: {
-    path: "/depot/consignment",
-    permission: "depot.consignment",
-  },
   B2B_RETAILER_BUYER: {
-    path: "/portal/b2b",
+    path: "/portal",
     permission: "portal.b2b_order",
   },
   B2C_END_USER_BUYER: {
-    path: "/portal/shop",
+    path: "/portal",
     permission: "portal.b2c_shop",
   },
+  // Supplier/Principal portal deferred for Distributor-first v1
+  SUPPLIER_PRINCIPAL_REP: null,
 };
 
 /**
  * Resolves the landing route for a verified session:
- * 1. Primary screen for `roleType` if allowed by effective `permissions`
+ * 1. Primary UI route for `roleType` if permitted
  * 2. First allowed route in `ROUTE_PERMISSIONS` if primary was overridden away
- * 3. `/unauthorized` fallback (prevents infinite redirect loops)
+ * 3. `/unauthorized` fallback (prevents redirect loops)
  */
 export function resolveHomeRouteForSession(
   roleType: PersonaRoleType,
@@ -61,8 +65,12 @@ export function resolveHomeRouteForSession(
     return primary.path;
   }
 
+  if (roleType === "SUPPLIER_PRINCIPAL_REP") {
+    return "/unauthorized";
+  }
+
   const firstPermitted = ROUTE_PERMISSIONS.find((rule) =>
-    permSet.has(rule.requiredPermission)
+    hasRoutePermission(rule, permissions)
   );
   return firstPermitted ? firstPermitted.path : "/unauthorized";
 }

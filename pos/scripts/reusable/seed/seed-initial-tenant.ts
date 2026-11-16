@@ -116,6 +116,27 @@ const SEED_USERS: readonly SeedUserSpec[] = [
     groupName: "B2C End-User Shopper (MRP Only)",
     customerKey: "B2C",
   },
+  {
+    email: "procurement@almeezan.test",
+    phone: "+923000000012",
+    fullName: "Kamran Aslam (Procurement Officer)",
+    roleType: "PROCUREMENT_OFFICER",
+    employeeCode: "EMP-PRO-01",
+  },
+  {
+    email: "vansales@almeezan.test",
+    phone: "+923000000013",
+    fullName: "Waqas Javed (Van Salesman)",
+    roleType: "VAN_SALESMAN",
+    employeeCode: "EMP-VAN-01",
+  },
+  {
+    email: "claims@almeezan.test",
+    phone: "+923000000014",
+    fullName: "Sajid Hussain (Claims Inspector)",
+    roleType: "CLAIMS_INSPECTOR",
+    employeeCode: "EMP-CLM-01",
+  },
 ];
 
 async function upsertGlobalUser(

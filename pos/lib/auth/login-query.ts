@@ -149,7 +149,11 @@ export async function fetchLoginContextByIdentifier(
             display_brand_name AS "displayBrandName",
             theme_primary_hex AS "themePrimaryHex",
             theme_secondary_hex AS "themeSecondaryHex",
-            default_locale AS "defaultLocale"
+            default_locale AS "defaultLocale",
+            enable_pos_counter AS "enablePosCounter",
+            enable_order_taker_sfa AS "enableOrderTakerSfa",
+            enable_b2b_retailer_portal AS "enableB2bRetailerPortal",
+            enable_b2c_end_user_portal AS "enableB2cEndUserPortal"
           FROM tenant_brand_configs, _tenant_rls, active_m
           WHERE tenant_id = active_m."tenantId"
             AND _tenant_rls.ok IS NOT NULL

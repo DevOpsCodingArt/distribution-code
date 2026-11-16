@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getRoutePermissionByPath } from "./config/route-permissions";
+import {
+  getRoutePermissionByPath,
+  hasRoutePermission,
+} from "./config/route-permissions";
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -99,11 +102,11 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       return NextResponse.redirect(new URL("/", request.url));
     }
 
-    if (!claims.permissions.includes(matchedRule.requiredPermission)) {
+    if (!hasRoutePermission(matchedRule, claims.permissions)) {
       if (isProtectedApi) {
         return buildJsonAuthError(
           "FORBIDDEN",
-          `Missing required permission: ${matchedRule.requiredPermission}`,
+          `Missing required permission: ${matchedRule.requiredPermissions.join(" or ")}`,
           403,
           tenantSlug
         );
@@ -123,7 +126,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     requestHeaders.set("x-role-type", claims.roleType);
   }
   if (matchedRule) {
-    requestHeaders.set("x-required-permission", matchedRule.requiredPermission);
+    requestHeaders.set(
+      "x-required-permission",
+      matchedRule.requiredPermissions.join(",")
+    );
     requestHeaders.set("x-screen-id", matchedRule.screenId);
   }
 
