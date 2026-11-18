@@ -5,15 +5,18 @@ export type ScreenId =
   | "ADMIN_PERMISSIONS"
   | "ADMIN_AUDIT"
   | "ADMIN_NOTIFICATIONS"
-  | "COMPANY_OVERVIEW"
+  | "COMPANY_DASHBOARD"
   | "COMPANY_POS"
   | "COMPANY_ORDERS"
   | "COMPANY_DISPATCH"
-  | "COMPANY_PRODUCTS"
   | "COMPANY_INVENTORY"
-  | "COMPANY_CLAIMS"
-  | "COMPANY_CUSTOMERS"
+  | "COMPANY_RETAILERS"
+  | "COMPANY_END_USERS"
+  | "COMPANY_KHATA"
   | "COMPANY_FINANCE"
+  | "COMPANY_STAFF"
+  | "COMPANY_RBAC"
+  | "COMPANY_LOGS"
   | "COMPANY_SETTINGS"
   | "COMPANY_NOTIFICATIONS"
   | "PORTAL"
@@ -25,16 +28,23 @@ export type ScreenId =
   | "PORTAL_NOTIFICATIONS";
 
 export const COMPANY_STAFF_ACCESS_PERMISSIONS: readonly string[] = [
+  "inventory.blind_grn",
+  "customers.manage_b2b",
+  "customers.manage_b2c",
+  "khata.manage_ledgers",
+  "finance.roznamcha",
+  "staff.manage_members",
+  "rbac.manage_users",
+  "audit.view_logs",
+  "account.manage_self",
+  "settings.white_label",
   "dashboard.view_kpi",
   "pos.counter_bill",
   "orders.soft_lock",
+  "orders.scope_any_customer",
   "dispatch.manage_epod",
-  "inventory.blind_grn",
   "claims.inspect",
-  "finance.roznamcha",
   "depot.consignment",
-  "rbac.manage_users",
-  "settings.white_label",
   "notifications.manage_announcements",
 ];
 
@@ -104,99 +114,136 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     description: "Inspect all SaaS platform alerts and system notifications.",
   },
   {
-    screenId: "COMPANY_OVERVIEW",
-    title: "Company Overview",
-    shortTitle: "Overview",
+    screenId: "COMPANY_DASHBOARD",
+    title: "Executive Dashboard",
+    shortTitle: "Dashboard",
     shortcutKey: "F1",
     path: "/company",
-    requiredPermissions: ["dashboard.view_kpi"],
-    description: "Executive distributor KPIs, stock summary, and credit alerts.",
+    requiredPermissions: ["dashboard.view_kpi", "rbac.manage_users"],
+    description: "Sales velocity, cash & receivables summary, stock alerts, and operational overview.",
   },
   {
     screenId: "COMPANY_POS",
-    title: "Counter POS Terminal (D-01)",
-    shortTitle: "POS Terminal",
+    title: "Point of Sale",
+    shortTitle: "Point of Sale",
     shortcutKey: "F2",
     path: "/company/pos",
-    requiredPermissions: ["pos.counter_bill"],
-    description: "Keyboard-first barcode billing, held bills, returns, and shifts.",
+    requiredPermissions: ["pos.counter_bill", "rbac.manage_users"],
+    description: "Counter billing for consumers and trade buyers, receipts, returns, and shift handover.",
   },
   {
     screenId: "COMPANY_ORDERS",
-    title: "Orders Desk (D-02)",
-    shortTitle: "Orders Desk",
+    title: "Sales Orders",
+    shortTitle: "Sales Orders",
     shortcutKey: "F3",
     path: "/company/orders",
-    requiredPermissions: ["orders.soft_lock"],
-    description: "Omnichannel order queue, SQL soft-lock overrides, and invoices.",
+    requiredPermissions: ["orders.soft_lock", "orders.scope_any_customer", "rbac.manage_users"],
+    description: "Field order taker bookings, portal orders, stock reservations, and invoicing.",
   },
   {
     screenId: "COMPANY_DISPATCH",
-    title: "Dispatch & e-POD (M-03)",
-    shortTitle: "Dispatch & e-POD",
+    title: "Dispatch & Fleet",
+    shortTitle: "Dispatch & Fleet",
     shortcutKey: "F4",
     path: "/company/dispatch",
-    requiredPermissions: ["dispatch.manage_epod"],
-    description: "Route load sheets, driver manifest, COD drops, and e-POD.",
-  },
-  {
-    screenId: "COMPANY_PRODUCTS",
-    title: "Catalog & Pricing",
-    shortTitle: "Catalog & Pricing",
-    shortcutKey: "F5",
-    path: "/company/products",
-    requiredPermissions: [
-      "inventory.blind_grn",
-      "orders.soft_lock",
-      "pos.counter_bill",
-      "pricing.view_cost",
-    ],
-    description: "SKU master, barcodes, multi-UOM conversions, tiers, and schemes.",
+    requiredPermissions: ["dispatch.manage_epod", "rbac.manage_users"],
+    description: "Vehicle load sheets, driver route manifests, e-POD delivery confirmation, and COD drops.",
   },
   {
     screenId: "COMPANY_INVENTORY",
-    title: "Warehouse & Purchases (D-03)",
-    shortTitle: "Warehouse & POs",
-    shortcutKey: "F6",
+    title: "Inventory & Stock",
+    shortTitle: "Inventory",
+    shortcutKey: "F5",
     path: "/company/inventory",
-    requiredPermissions: ["inventory.blind_grn"],
-    description: "6 stock buckets, Blind GRN intake, local POs, FEFO batches, transfers.",
+    requiredPermissions: ["inventory.blind_grn", "rbac.manage_users"],
+    description: "Products, multi-UOM & pricing tiers, stock intake, warehouses, batches, and balances.",
   },
   {
-    screenId: "COMPANY_CLAIMS",
-    title: "Claims & Returns",
-    shortTitle: "Claims & Returns",
+    screenId: "COMPANY_RETAILERS",
+    title: "Wholesale & Retail Accounts",
+    shortTitle: "Wholesale & Retail",
+    shortcutKey: "F6",
+    path: "/company/retailers",
+    requiredPermissions: [
+      "customers.manage_b2b",
+      "orders.scope_any_customer",
+      "orders.soft_lock",
+      "rbac.manage_users",
+    ],
+    description: "B2B retailers, wholesalers, sub-distributors, credit limits, special rates, and route beats.",
+  },
+  {
+    screenId: "COMPANY_END_USERS",
+    title: "Direct Consumers",
+    shortTitle: "Direct Consumers",
     shortcutKey: "F7",
-    path: "/company/claims",
-    requiredPermissions: ["claims.inspect", "inventory.blind_grn"],
-    description: "Customer RMA returns, quarantine grading, and supplier claim dossiers.",
+    path: "/company/end-users",
+    requiredPermissions: [
+      "customers.manage_b2c",
+      "pos.counter_bill",
+      "orders.scope_any_customer",
+      "rbac.manage_users",
+    ],
+    description: "B2C consumer directory (MRP & VIP), delivery addresses, loyalty points, and portal access.",
   },
   {
-    screenId: "COMPANY_CUSTOMERS",
-    title: "Customers & Field",
-    shortTitle: "Customers & Field",
+    screenId: "COMPANY_KHATA",
+    title: "Party Ledgers & Collections",
+    shortTitle: "Party Ledgers",
     shortcutKey: "F8",
-    path: "/company/customers",
-    requiredPermissions: ["orders.scope_any_customer", "orders.soft_lock"],
-    description: "Customer 360 directory, credit rules, route beats, and field targets.",
+    path: "/company/khata",
+    requiredPermissions: [
+      "khata.manage_ledgers",
+      "finance.roznamcha",
+      "dispatch.manage_epod",
+      "rbac.manage_users",
+    ],
+    description: "Customer & supplier Khata ledgers, collections, overdue recovery, and statements.",
   },
   {
     screenId: "COMPANY_FINANCE",
-    title: "Finance & Roznamcha (D-04)",
-    shortTitle: "Finance & Ledger",
+    title: "Finance & Treasury",
+    shortTitle: "Finance",
     shortcutKey: "F9",
     path: "/company/finance",
-    requiredPermissions: ["finance.roznamcha"],
-    description: "Daily Roznamcha, Khata ledgers, EOD handover, PDC vault, and GL.",
+    requiredPermissions: ["finance.roznamcha", "dashboard.view_kpi", "rbac.manage_users"],
+    description: "Daily cashbook (Roznamcha), expenses, cheque vault, EOD cash handover, and general ledger.",
+  },
+  {
+    screenId: "COMPANY_STAFF",
+    title: "Team Directory",
+    shortTitle: "Team Members",
+    shortcutKey: "F10",
+    path: "/company/staff",
+    requiredPermissions: ["staff.manage_members", "rbac.manage_users"],
+    description: "Manage order takers, delivery drivers, van salesmen, cashiers, and warehouse staff.",
+  },
+  {
+    screenId: "COMPANY_RBAC",
+    title: "Roles & Access Control",
+    shortTitle: "Access Control",
+    shortcutKey: "",
+    path: "/company/rbac",
+    requiredPermissions: ["rbac.manage_users"],
+    description: "Permission groups, per-user granular overrides, and maker-checker approvals.",
+  },
+  {
+    screenId: "COMPANY_LOGS",
+    title: "Audit Trail & Sessions",
+    shortTitle: "Audit Trail",
+    shortcutKey: "",
+    path: "/company/logs",
+    requiredPermissions: ["audit.view_logs", "rbac.manage_users"],
+    description: "Immutable activity audit trail, before/after diffs, and active login sessions.",
   },
   {
     screenId: "COMPANY_SETTINGS",
-    title: "Team, RBAC & Settings",
-    shortTitle: "Team & Settings",
-    shortcutKey: "F10",
+    title: "Account & Organization Settings",
+    shortTitle: "Settings",
+    shortcutKey: "",
     path: "/company/settings",
-    requiredPermissions: ["rbac.manage_users", "settings.white_label"],
-    description: "Staff RBAC overrides, branches, white-label branding, approvals.",
+    requiredPermissions: COMPANY_STAFF_ACCESS_PERMISSIONS,
+    description: "Personal profile & password, organization branches, white-label branding, and rules.",
   },
   {
     screenId: "COMPANY_NOTIFICATIONS",

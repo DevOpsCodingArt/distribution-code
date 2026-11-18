@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
-import type { SidebarTabItem } from "@/config/sidebar-tabs";
+import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
 import { SidebarNavIcon, UtilityIcon } from "./SidebarIcons";
 import { SidebarNavList } from "./SidebarNavList";
 
@@ -99,7 +99,7 @@ export function MobileSidebarChrome({
         className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card flex items-stretch"
       >
         {primaryTabs.map((tab) => {
-          const isActive = pathname === tab.href;
+          const isActive = isSidebarTabActive(pathname, tab.href);
           return (
             <Link
               key={tab.href}

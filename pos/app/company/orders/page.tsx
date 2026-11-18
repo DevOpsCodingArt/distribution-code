@@ -1,27 +1,22 @@
 import type { ReactElement } from "react";
 import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 
 export default async function CompanyOrdersPage(): Promise<ReactElement> {
-  const session = await requirePageSession(
-    ["orders.soft_lock"],
-    "/company/orders"
-  );
-
-  const canOverride = session.permissions.includes("orders.override_soft_lock");
-  const subViews = [
-    "Omnichannel Order Queue",
-    "Create Phone / Field Order",
-    ...(canOverride ? ["Soft-Lock Priority Overrides"] : []),
-    "Sales Invoices & Reprints",
-  ];
+  const path = "/company/orders";
+  await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
 
   return (
     <ModuleSectionFrame
-      badge="COMPANY · D-02 ORDERS"
-      title="Orders Desk"
-      description="Omnichannel order queue from Field SFA, B2B, and B2C channels with SQL soft-lock tracking."
-      subViews={subViews}
+      badge="COMPANY · SALES ORDERS"
+      title="Sales Orders"
+      description="Field order taker bookings, portal orders, stock reservations, and invoice generation."
+      subViews={[
+        "Order Queue & Approvals",
+        "New Trade / Consumer Order",
+        "Invoice Generation",
+      ]}
     />
   );
 }

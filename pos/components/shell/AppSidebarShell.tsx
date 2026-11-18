@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import type { SidebarTabItem } from "@/config/sidebar-tabs";
+import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import type {
   AnnouncementItemDto,
@@ -172,7 +172,8 @@ export function AppSidebarShell({
 
   const brandName = session.brandConfig.displayBrandName;
   const brandInitial = brandName.slice(0, 1).toUpperCase();
-  const activeTab = tabs.find((tab) => tab.href === pathname) ?? tabs[0];
+  const activeTab =
+    tabs.find((tab) => isSidebarTabActive(pathname, tab.href)) ?? tabs[0];
   const contextLabel = session.activeBranchName ?? session.activeTenantSlug;
 
   return (

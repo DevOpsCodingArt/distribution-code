@@ -15,11 +15,14 @@ export type SidebarIconKey =
   | "pos"
   | "orders"
   | "dispatch"
-  | "products"
   | "inventory"
-  | "claims"
-  | "customers"
+  | "retailers"
+  | "endUsers"
+  | "khata"
   | "finance"
+  | "staff"
+  | "rbac"
+  | "logs"
   | "settings"
   | "tenants"
   | "plans"
@@ -27,7 +30,7 @@ export type SidebarIconKey =
   | "audit"
   | "shop"
   | "cart"
-  | "khata"
+  | "claims"
   | "account";
 
 export interface SidebarTabItem {
@@ -39,13 +42,15 @@ export interface SidebarTabItem {
   shortcutKey: string;
   requiredPermissions: readonly string[];
   enabledByFlag?: FeatureFlagKey;
+  section?: string;
 }
 
 function toSidebarItem(
   rule: RoutePermissionRule,
   icon: SidebarIconKey,
   mobileLabel: string,
-  enabledByFlag?: FeatureFlagKey
+  enabledByFlag?: FeatureFlagKey,
+  section?: string
 ): SidebarTabItem {
   return {
     id: rule.screenId,
@@ -56,6 +61,7 @@ function toSidebarItem(
     shortcutKey: rule.shortcutKey,
     requiredPermissions: rule.requiredPermissions,
     enabledByFlag,
+    section,
   };
 }
 
@@ -78,16 +84,19 @@ export const ADMIN_SIDEBAR_TABS: readonly SidebarTabItem[] = [
 ];
 
 export const COMPANY_SIDEBAR_TABS: readonly SidebarTabItem[] = [
-  toSidebarItem(requireRule("/company"), "overview", "Home"),
-  toSidebarItem(requireRule("/company/pos"), "pos", "POS", "enablePosCounter"),
-  toSidebarItem(requireRule("/company/orders"), "orders", "Orders"),
-  toSidebarItem(requireRule("/company/dispatch"), "dispatch", "Dispatch"),
-  toSidebarItem(requireRule("/company/products"), "products", "Catalog"),
-  toSidebarItem(requireRule("/company/inventory"), "inventory", "Stock"),
-  toSidebarItem(requireRule("/company/claims"), "claims", "Claims"),
-  toSidebarItem(requireRule("/company/customers"), "customers", "Clients"),
-  toSidebarItem(requireRule("/company/finance"), "finance", "Finance"),
-  toSidebarItem(requireRule("/company/settings"), "settings", "Team"),
+  toSidebarItem(requireRule("/company"), "overview", "Home", undefined, "Operations"),
+  toSidebarItem(requireRule("/company/pos"), "pos", "POS", "enablePosCounter", "Operations"),
+  toSidebarItem(requireRule("/company/orders"), "orders", "Orders", undefined, "Operations"),
+  toSidebarItem(requireRule("/company/dispatch"), "dispatch", "Dispatch", undefined, "Operations"),
+  toSidebarItem(requireRule("/company/inventory"), "inventory", "Inventory", undefined, "Operations"),
+  toSidebarItem(requireRule("/company/retailers"), "retailers", "Trade", undefined, "Directory"),
+  toSidebarItem(requireRule("/company/end-users"), "endUsers", "Consumers", undefined, "Directory"),
+  toSidebarItem(requireRule("/company/khata"), "khata", "Ledgers", undefined, "Financials"),
+  toSidebarItem(requireRule("/company/finance"), "finance", "Finance", undefined, "Financials"),
+  toSidebarItem(requireRule("/company/staff"), "staff", "Team", undefined, "Administration"),
+  toSidebarItem(requireRule("/company/rbac"), "rbac", "Access", undefined, "Administration"),
+  toSidebarItem(requireRule("/company/logs"), "logs", "Audit", undefined, "Administration"),
+  toSidebarItem(requireRule("/company/settings"), "settings", "Settings", undefined, "Administration"),
 ];
 
 export const PORTAL_NAV_TABS: readonly SidebarTabItem[] = [
@@ -98,6 +107,16 @@ export const PORTAL_NAV_TABS: readonly SidebarTabItem[] = [
   toSidebarItem(requireRule("/portal/claims"), "claims", "Claims"),
   toSidebarItem(requireRule("/portal/account"), "account", "Account"),
 ];
+
+export function isSidebarTabActive(pathname: string, tabHref: string): boolean {
+  if (pathname === tabHref) {
+    return true;
+  }
+  if (tabHref === "/admin" || tabHref === "/company" || tabHref === "/portal") {
+    return false;
+  }
+  return pathname.startsWith(`${tabHref}/`);
+}
 
 export function filterVisibleSidebarTabs(
   tabs: readonly SidebarTabItem[],
@@ -110,7 +129,7 @@ export function filterVisibleSidebarTabs(
     }
     return hasRoutePermission(
       {
-        screenId: "COMPANY_OVERVIEW",
+        screenId: "COMPANY_INVENTORY",
         title: tab.label,
         shortTitle: tab.label,
         shortcutKey: tab.shortcutKey,

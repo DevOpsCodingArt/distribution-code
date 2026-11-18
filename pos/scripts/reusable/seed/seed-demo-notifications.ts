@@ -89,7 +89,7 @@ export async function seedDemoNotificationsAndTicker(params: {
       entityType: "CHAT_THREAD",
       groupKey: "CHAT:demo-thread-001",
       senderLabel: "Nadeem Kirana Store",
-      actionUrl: "/company/customers",
+      actionUrl: "/company/retailers",
     });
   }
 }
