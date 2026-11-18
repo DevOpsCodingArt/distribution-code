@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: false,
   reactCompiler: true,
+  images: {
+    localPatterns: [
+      { pathname: "/api/media" },
+      { pathname: "/api/media/public" },
+    ],
+  },
   turbopack: {
     rules: {
       "*.css": {

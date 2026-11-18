@@ -296,9 +296,10 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<
     "portal.b2b_order",
     "orders.scope_self_only",
     "pricing.view_wholesale",
+    "account.manage_self",
   ],
-  B2C_END_USER_BUYER: ["portal.b2c_shop", "orders.scope_self_only"],
-  SUPPLIER_PRINCIPAL_REP: ["depot.consignment"],
+  B2C_END_USER_BUYER: ["portal.b2c_shop", "orders.scope_self_only", "account.manage_self"],
+  SUPPLIER_PRINCIPAL_REP: ["depot.consignment", "account.manage_self"],
 };
 
 export interface DefaultPermissionGroupDef {
