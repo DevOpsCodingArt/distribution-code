@@ -1,11 +1,18 @@
 import type { ReactElement } from "react";
+import { DirectConsumersShell } from "@/components/company/directory/DirectConsumersShell";
 import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { listConsumersDirectoryData } from "@/lib/company/directory/directory-queries";
 
 export default async function CompanyEndUsersPage(): Promise<ReactElement> {
   const path = "/company/end-users";
-  await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
+  const session = await requirePageSession(
+    getRoutePermissionByPath(path)?.requiredPermissions,
+    path
+  );
+
+  const initialData = await listConsumersDirectoryData(session);
 
   return (
     <ModuleSectionFrame
@@ -17,6 +24,8 @@ export default async function CompanyEndUsersPage(): Promise<ReactElement> {
         "VIP Members & Loyalty",
         "Storefront Account Access",
       ]}
-    />
+    >
+      <DirectConsumersShell initialData={initialData} />
+    </ModuleSectionFrame>
   );
 }
