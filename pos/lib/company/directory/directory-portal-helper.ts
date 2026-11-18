@@ -2,12 +2,20 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { DatabaseTransaction } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships } from "@/db/schema/01-tenant-and-network";
-import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
+import { authRefreshTokens, immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { hashSecret } from "@/lib/auth/password";
+import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { evictSessionCache } from "@/lib/auth/session-cache";
+import {
+  assertObjectKeyAccess,
+  extractRawKeyFromInput,
+  parseAndValidateObjectKey,
+} from "@/lib/storage/media-presets";
+import { deleteMediaObjectIfOwned } from "@/lib/storage/media-service";
 import { DirectoryDomainError, type AuditMetaInput } from "./types";
 
 export function makeDirectoryCode(prefix: "TRD" | "CON" | "BT"): string {
-  return `${prefix}-${randomBytes(3).toString("hex").toUpperCase()}`;
+  return `${prefix}-${randomBytes(6).toString("hex").toUpperCase()}`;
 }
 
 export function mapDirectoryPgError(err: unknown, fallbackMessage: string): never {
@@ -16,6 +24,48 @@ export function mapDirectoryPgError(err: unknown, fallbackMessage: string): neve
     throw new DirectoryDomainError("DUPLICATE_RECORD", fallbackMessage, 409);
   }
   throw err;
+}
+
+export function sanitizeCustomerMediaKey(
+  session: HydratedSessionPayload,
+  rawInput: unknown,
+  expectedSegment: "customers" | "customer-docs" | "avatars",
+  existingKey?: string | null
+): string | null {
+  if (rawInput === undefined || rawInput === null || rawInput === "") return null;
+  if (typeof rawInput !== "string") {
+    throw new DirectoryDomainError("VALIDATION_ERROR", "Invalid media key format.", 400);
+  }
+  const key = extractRawKeyFromInput(rawInput);
+  if (!key) return null;
+  const parsed = parseAndValidateObjectKey(key);
+  if (parsed.categorySegment !== expectedSegment) {
+    throw new DirectoryDomainError("VALIDATION_ERROR", `Media key must belong to ${expectedSegment}.`, 400);
+  }
+  const unchangedAvatar =
+    expectedSegment === "avatars" && Boolean(existingKey) && parsed.rawKey === existingKey?.toLowerCase();
+  assertObjectKeyAccess(session, parsed, unchangedAvatar ? "READ" : "CONFIRM");
+  return parsed.rawKey;
+}
+
+export async function cleanupReplacedKeys(
+  session: HydratedSessionPayload,
+  oldKeys: Array<string | null | undefined>,
+  newKeys: Array<string | null | undefined>
+): Promise<void> {
+  const activeSet = new Set(newKeys.filter((k): k is string => Boolean(k)));
+  await Promise.all(
+    oldKeys
+      .filter((oldKey): oldKey is string => Boolean(oldKey) && !activeSet.has(oldKey!))
+      .map(async (oldKey) => {
+        try {
+          await deleteMediaObjectIfOwned(session, oldKey);
+        } catch (err) {
+          // Cross-admin global avatars cannot be deleted by another user's session.
+          if (!oldKey.startsWith("public/global/avatars/")) throw err;
+        }
+      })
+  );
 }
 
 export async function writeDirectoryAuditLog(
@@ -53,14 +103,14 @@ export async function provisionCustomerPortalLoginInTx(
     customerId: string;
     fullName: string;
     phone: string;
-    rawPassword: string;
+    email?: string | null;
+    avatarUrl?: string | null;
+    rawPassword?: string;
     roleType: "B2B_RETAILER_BUYER" | "B2C_END_USER_BUYER";
   }
-): Promise<{ userId: string; membershipId: string }> {
-  const password = params.rawPassword.trim();
-  if (password.length < 6) {
-    throw new DirectoryDomainError("VALIDATION_ERROR", "Portal password must be at least 6 characters.", 400);
-  }
+): Promise<{ userId: string; membershipId: string; previousAvatarUrl: string | null }> {
+  const password = (params.rawPassword ?? "").trim();
+  const normalizedEmail = params.email?.trim().toLowerCase() || null;
 
   let [userRow] = await tx
     .select()
@@ -68,16 +118,41 @@ export async function provisionCustomerPortalLoginInTx(
     .where(eq(globalUsers.phone, params.phone))
     .limit(1);
 
+  let previousAvatarUrl: string | null = null;
+
   if (!userRow) {
+    if (password.length < 6) {
+      throw new DirectoryDomainError("VALIDATION_ERROR", "Initial portal password must be at least 6 characters.", 400);
+    }
     [userRow] = await tx
       .insert(globalUsers)
       .values({
         phone: params.phone,
+        email: normalizedEmail,
+        avatarUrl: params.avatarUrl ?? null,
         fullName: params.fullName,
         passwordHash: hashSecret(password),
         isActive: true,
       })
       .returning();
+  } else {
+    previousAvatarUrl = userRow.avatarUrl;
+    if (password && password.length < 6) {
+      throw new DirectoryDomainError("VALIDATION_ERROR", "New portal password must be at least 6 characters.", 400);
+    }
+    const patch: Partial<typeof globalUsers.$inferInsert> = { fullName: params.fullName, isActive: true };
+    if (normalizedEmail !== undefined && params.email !== undefined) patch.email = normalizedEmail;
+    if (params.avatarUrl !== undefined) patch.avatarUrl = params.avatarUrl;
+    if (password.length >= 6) patch.passwordHash = hashSecret(password);
+
+    await tx.update(globalUsers).set(patch).where(eq(globalUsers.id, userRow.id));
+    if (password.length >= 6) {
+      await tx
+        .update(authRefreshTokens)
+        .set({ isRevoked: true })
+        .where(eq(authRefreshTokens.globalUserId, userRow.id));
+    }
+    evictSessionCache(userRow.id);
   }
 
   let targetBranchId = params.branchId;
@@ -93,25 +168,16 @@ export async function provisionCustomerPortalLoginInTx(
   const [existingMembership] = await tx
     .select()
     .from(tenantMemberships)
-    .where(
-      and(
-        eq(tenantMemberships.tenantId, params.tenantId),
-        eq(tenantMemberships.globalUserId, userRow.id)
-      )
-    )
+    .where(and(eq(tenantMemberships.tenantId, params.tenantId), eq(tenantMemberships.globalUserId, userRow.id)))
     .limit(1);
 
   if (existingMembership) {
     const [updated] = await tx
       .update(tenantMemberships)
-      .set({
-        linkedCustomerId: params.customerId,
-        roleType: params.roleType,
-        isActive: true,
-      })
+      .set({ linkedCustomerId: params.customerId, roleType: params.roleType, isActive: true })
       .where(eq(tenantMemberships.id, existingMembership.id))
       .returning({ id: tenantMemberships.id });
-    return { userId: userRow.id, membershipId: updated.id };
+    return { userId: userRow.id, membershipId: updated.id, previousAvatarUrl };
   }
 
   const [created] = await tx
@@ -126,5 +192,5 @@ export async function provisionCustomerPortalLoginInTx(
     })
     .returning({ id: tenantMemberships.id });
 
-  return { userId: userRow.id, membershipId: created.id };
+  return { userId: userRow.id, membershipId: created.id, previousAvatarUrl };
 }

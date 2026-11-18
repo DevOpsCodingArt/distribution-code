@@ -1,40 +1,20 @@
 import { and, eq } from "drizzle-orm";
 import { withTenantContext } from "@/db";
-import { customers, routeBeats } from "@/db/schema/06-customer-schemes-sales";
+import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
+import { customers } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import {
+  cleanupReplacedKeys,
   makeDirectoryCode,
   mapDirectoryPgError,
   provisionCustomerPortalLoginInTx,
+  sanitizeCustomerMediaKey,
   writeDirectoryAuditLog,
 } from "./directory-portal-helper";
-import { listConsumersDirectoryData, listTradeDirectoryData } from "./directory-queries";
-import {
-  DirectoryDomainError,
-  type AuditMetaInput,
-  type DirectConsumerDto,
-  type RouteBeatDto,
-} from "./types";
-import {
-  assertManageB2bPermission,
-  assertManageB2cPermission,
-  isValidUuid,
-  normalizePhone,
-  optionalText,
-  parseB2cTier,
-  parseBoundedInt,
-  requireText,
-} from "./validators";
-
-async function findBeatOrThrow(
-  session: HydratedSessionPayload,
-  beatId: string
-): Promise<RouteBeatDto> {
-  const payload = await listTradeDirectoryData(session);
-  const found = payload.beats.find((b) => b.id === beatId);
-  if (!found) throw new DirectoryDomainError("NOT_FOUND", "Route beat not found.", 404);
-  return found;
-}
+import { listConsumersDirectoryData } from "./directory-queries";
+import { directConsumerFormSchema, validateWithSchema } from "./directory-zod";
+import { DirectoryDomainError, type AuditMetaInput, type DirectConsumerDto } from "./types";
+import { assertManageB2cPermission, isValidUuid } from "./validators";
 
 async function findConsumerOrThrow(
   session: HydratedSessionPayload,
@@ -46,148 +26,22 @@ async function findConsumerOrThrow(
   return found;
 }
 
-export async function createRouteBeat(
-  session: HydratedSessionPayload,
-  body: Record<string, unknown>,
-  meta: AuditMetaInput
-): Promise<RouteBeatDto> {
-  assertManageB2bPermission(session);
-  const branchId = isValidUuid(body.branchId) ? body.branchId.trim() : session.activeBranchId;
-  if (!branchId) {
-    throw new DirectoryDomainError("VALIDATION_ERROR", "Branch selection is required for route beat.", 400);
-  }
-  const beatCode = optionalText(body.beatCode, 50)?.toUpperCase() ?? makeDirectoryCode("BT");
-  const beatName = requireText(body.beatName, "Beat Name", 150);
-  const cityOrZone = requireText(body.cityOrZone, "City / Zone", 100);
-  const territoryName = optionalText(body.territoryName, 100);
-  const scheduledDayOfWeek = optionalText(body.scheduledDayOfWeek, 30);
-  const assignedOrderTakerUserId = isValidUuid(body.assignedOrderTakerUserId)
-    ? body.assignedOrderTakerUserId.trim()
-    : null;
-  const assignedDriverUserId = isValidUuid(body.assignedDriverUserId)
-    ? body.assignedDriverUserId.trim()
-    : null;
-
-  const beatId = await withTenantContext(session.activeTenantId, async (tx) => {
-    try {
-      const [inserted] = await tx
-        .insert(routeBeats)
-        .values({
-          tenantId: session.activeTenantId,
-          branchId,
-          beatCode,
-          beatName,
-          cityOrZone,
-          territoryName,
-          scheduledDayOfWeek,
-          assignedOrderTakerUserId,
-          assignedDriverUserId,
-          isActive: body.isActive !== false,
-        })
-        .returning({ id: routeBeats.id });
-
-      await writeDirectoryAuditLog(tx, {
-        tenantId: session.activeTenantId,
-        actorUserId: session.userId,
-        actionType: "CREATE_ROUTE_BEAT",
-        entityTable: "route_beats",
-        entityId: inserted.id,
-        newValues: { beatCode, beatName, cityOrZone },
-        meta,
-      });
-
-      return inserted.id;
-    } catch (err) {
-      mapDirectoryPgError(err, `Route beat code "${beatCode}" already exists.`);
-    }
-  });
-
-  return findBeatOrThrow(session, beatId);
-}
-
-export async function updateRouteBeat(
-  session: HydratedSessionPayload,
-  body: Record<string, unknown>,
-  meta: AuditMetaInput
-): Promise<RouteBeatDto> {
-  assertManageB2bPermission(session);
-  if (!isValidUuid(body.id)) {
-    throw new DirectoryDomainError("VALIDATION_ERROR", "Valid route beat id is required.", 400);
-  }
-  const beatId = body.id.trim();
-
-  await withTenantContext(session.activeTenantId, async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(routeBeats)
-      .where(and(eq(routeBeats.id, beatId), eq(routeBeats.tenantId, session.activeTenantId)))
-      .limit(1);
-
-    if (!existing) throw new DirectoryDomainError("NOT_FOUND", "Route beat not found.", 404);
-
-    await tx
-      .update(routeBeats)
-      .set({
-        beatName: body.beatName !== undefined ? requireText(body.beatName, "Beat Name", 150) : existing.beatName,
-        cityOrZone:
-          body.cityOrZone !== undefined ? requireText(body.cityOrZone, "City / Zone", 100) : existing.cityOrZone,
-        territoryName:
-          body.territoryName !== undefined ? optionalText(body.territoryName, 100) : existing.territoryName,
-        scheduledDayOfWeek:
-          body.scheduledDayOfWeek !== undefined
-            ? optionalText(body.scheduledDayOfWeek, 30)
-            : existing.scheduledDayOfWeek,
-        assignedOrderTakerUserId:
-          body.assignedOrderTakerUserId !== undefined
-            ? isValidUuid(body.assignedOrderTakerUserId)
-              ? body.assignedOrderTakerUserId.trim()
-              : null
-            : existing.assignedOrderTakerUserId,
-        assignedDriverUserId:
-          body.assignedDriverUserId !== undefined
-            ? isValidUuid(body.assignedDriverUserId)
-              ? body.assignedDriverUserId.trim()
-              : null
-            : existing.assignedDriverUserId,
-        isActive: body.isActive !== undefined ? body.isActive === true : existing.isActive,
-      })
-      .where(eq(routeBeats.id, existing.id));
-
-    await writeDirectoryAuditLog(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      actionType: "UPDATE_ROUTE_BEAT",
-      entityTable: "route_beats",
-      entityId: existing.id,
-      oldValues: { beatName: existing.beatName, isActive: existing.isActive },
-      newValues: { beatName: body.beatName ?? existing.beatName, isActive: body.isActive ?? existing.isActive },
-      meta,
-    });
-  });
-
-  const payload = await listTradeDirectoryData(session);
-  const found = payload.beats.find((b) => b.id === beatId);
-  if (!found) throw new DirectoryDomainError("NOT_FOUND", "Updated route beat not found.", 404);
-  return found;
-}
-
 export async function createDirectConsumer(
   session: HydratedSessionPayload,
   body: Record<string, unknown>,
   meta: AuditMetaInput
 ): Promise<DirectConsumerDto> {
   assertManageB2cPermission(session);
-  const fullName = requireText(body.fullName, "Consumer Name", 255);
-  const customerCode =
-    optionalText(body.customerCode, 60)?.toUpperCase() ?? makeDirectoryCode("CON");
-  const phone = normalizePhone(body.phone, "Mobile Phone");
-  const whatsappPhone = body.whatsappPhone ? normalizePhone(body.whatsappPhone, "WhatsApp Phone") : null;
-  const buyerTier = parseB2cTier(body.buyerTier, "END_USER_MRP");
-  const address = optionalText(body.address, 500);
-  const loyaltyPointsBalance = parseBoundedInt(body.loyaltyPointsBalance, "Loyalty Points", 0, 1000000, 0);
-  const isVerifiedActive = body.isVerifiedActive !== false;
-  const createPortalLogin = body.createPortalLogin === true;
-  const portalPassword = typeof body.portalPassword === "string" ? body.portalPassword : "";
+
+  const parsed = validateWithSchema(directConsumerFormSchema, { ...body, hasPortalLogin: false });
+  if (!parsed.ok) {
+    throw new DirectoryDomainError("VALIDATION_ERROR", parsed.firstError, 400);
+  }
+  const v = parsed.data;
+  const customerCode = makeDirectoryCode("CON");
+  const photoUrl = sanitizeCustomerMediaKey(session, v.photoUrl, "customers");
+  const documentPhotoUrl = sanitizeCustomerMediaKey(session, v.documentPhotoUrl, "customer-docs");
+  const portalAvatarUrl = sanitizeCustomerMediaKey(session, v.portalAvatarUrl, "avatars");
 
   const createdId = await withTenantContext(session.activeTenantId, async (tx) => {
     try {
@@ -196,29 +50,38 @@ export async function createDirectConsumer(
         .values({
           tenantId: session.activeTenantId,
           customerCode,
-          shopOrBuyerName: fullName,
-          ownerContactName: fullName,
-          phone,
-          whatsappPhone,
-          buyerTier,
+          shopOrBuyerName: v.fullName,
+          ownerContactName: v.fullName,
+          phone: v.phone,
+          whatsappPhone: v.whatsappPhone,
+          buyerTier: v.buyerTier,
           channelType: "WALK_IN_END_USER",
-          address,
-          allowCreditBilling: false,
-          allowChequePayment: false,
-          creditLimitAmount: "0.00",
-          loyaltyPointsBalance,
-          isVerifiedActive,
+          taxRegistrationNo: v.taxRegistrationNo,
+          isTaxFiler: v.isTaxFiler,
+          address: v.address,
+          allowCreditBilling: v.allowCreditBilling,
+          allowChequePayment: v.allowChequePayment,
+          creditLimitAmount: v.creditLimitAmount,
+          creditAgingLimitDays: v.creditAgingLimitDays,
+          maxOpenUnpaidBills: v.maxOpenUnpaidBills,
+          maxAnnualDamageReturnPct: v.maxAnnualDamageReturnPct,
+          loyaltyPointsBalance: v.loyaltyPointsBalance,
+          shopPhotoUrl: photoUrl,
+          documentPhotoUrl,
+          isVerifiedActive: v.isVerifiedActive,
         })
         .returning({ id: customers.id });
 
-      if (createPortalLogin) {
+      if (v.createPortalLogin) {
         await provisionCustomerPortalLoginInTx(tx, {
           tenantId: session.activeTenantId,
           branchId: session.activeBranchId,
           customerId: inserted.id,
-          fullName,
-          phone,
-          rawPassword: portalPassword,
+          fullName: v.fullName,
+          phone: v.phone,
+          email: v.portalEmail,
+          avatarUrl: portalAvatarUrl,
+          rawPassword: v.portalPassword,
           roleType: "B2C_END_USER_BUYER",
         });
       }
@@ -229,13 +92,13 @@ export async function createDirectConsumer(
         actionType: "CREATE_DIRECT_CONSUMER",
         entityTable: "customers",
         entityId: inserted.id,
-        newValues: { customerCode, fullName, buyerTier, phone, createPortalLogin },
+        newValues: { customerCode, fullName: v.fullName, buyerTier: v.buyerTier, phone: v.phone, createPortalLogin: v.createPortalLogin },
         meta,
       });
 
       return inserted.id;
     } catch (err) {
-      mapDirectoryPgError(err, `Consumer code "${customerCode}" already exists.`);
+      mapDirectoryPgError(err, "Duplicate consumer phone, email, or generated code conflict.");
     }
   });
 
@@ -253,7 +116,7 @@ export async function updateDirectConsumer(
   }
   const consumerId = body.id.trim();
 
-  await withTenantContext(session.activeTenantId, async (tx) => {
+  const replacedMedia = await withTenantContext(session.activeTenantId, async (tx) => {
     const [existing] = await tx
       .select()
       .from(customers)
@@ -262,61 +125,119 @@ export async function updateDirectConsumer(
 
     if (!existing) throw new DirectoryDomainError("NOT_FOUND", "Consumer not found.", 404);
 
-    const nextName =
-      body.fullName !== undefined ? requireText(body.fullName, "Consumer Name", 255) : existing.shopOrBuyerName;
-    const nextPhone = body.phone !== undefined ? normalizePhone(body.phone, "Mobile Phone") : existing.phone;
-    const nextTier =
-      body.buyerTier !== undefined ? parseB2cTier(body.buyerTier) : parseB2cTier(existing.buyerTier);
+    const [existingPortal] = await tx
+      .select({ email: globalUsers.email, avatarUrl: globalUsers.avatarUrl })
+      .from(tenantMemberships)
+      .innerJoin(globalUsers, eq(globalUsers.id, tenantMemberships.globalUserId))
+      .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.linkedCustomerId, existing.id)))
+      .limit(1);
 
-    await tx
-      .update(customers)
-      .set({
-        shopOrBuyerName: nextName,
-        ownerContactName: nextName,
-        phone: nextPhone,
-        whatsappPhone:
-          body.whatsappPhone !== undefined
-            ? body.whatsappPhone
-              ? normalizePhone(body.whatsappPhone, "WhatsApp Phone")
-              : null
-            : existing.whatsappPhone,
-        buyerTier: nextTier,
-        address: body.address !== undefined ? optionalText(body.address, 500) : existing.address,
-        loyaltyPointsBalance:
-          body.loyaltyPointsBalance !== undefined
-            ? parseBoundedInt(body.loyaltyPointsBalance, "Loyalty Points", 0, 1000000, 0)
-            : existing.loyaltyPointsBalance,
-        isVerifiedActive:
-          body.isVerifiedActive !== undefined ? body.isVerifiedActive === true : existing.isVerifiedActive,
-      })
-      .where(eq(customers.id, existing.id));
-
-    if (body.createPortalLogin === true) {
-      await provisionCustomerPortalLoginInTx(tx, {
-        tenantId: session.activeTenantId,
-        branchId: session.activeBranchId,
-        customerId: existing.id,
-        fullName: nextName,
-        phone: nextPhone,
-        rawPassword: typeof body.portalPassword === "string" ? body.portalPassword : "",
-        roleType: "B2C_END_USER_BUYER",
-      });
-    }
-
-    await writeDirectoryAuditLog(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      actionType: "UPDATE_DIRECT_CONSUMER",
-      entityTable: "customers",
-      entityId: existing.id,
-      oldValues: { fullName: existing.shopOrBuyerName, buyerTier: existing.buyerTier, isVerifiedActive: existing.isVerifiedActive },
-      newValues: { fullName: nextName, buyerTier: nextTier, isVerifiedActive: body.isVerifiedActive ?? existing.isVerifiedActive },
-      meta,
+    const parsed = validateWithSchema(directConsumerFormSchema, {
+      fullName: existing.shopOrBuyerName,
+      phone: existing.phone,
+      whatsappPhone: existing.whatsappPhone,
+      buyerTier: existing.buyerTier,
+      taxRegistrationNo: existing.taxRegistrationNo,
+      isTaxFiler: existing.isTaxFiler,
+      address: existing.address,
+      allowCreditBilling: existing.allowCreditBilling,
+      allowChequePayment: existing.allowChequePayment,
+      creditLimitAmount: existing.creditLimitAmount,
+      creditAgingLimitDays: existing.creditAgingLimitDays,
+      maxOpenUnpaidBills: existing.maxOpenUnpaidBills,
+      hasChequeBounceLock: existing.hasChequeBounceLock,
+      maxAnnualDamageReturnPct: existing.maxAnnualDamageReturnPct,
+      loyaltyPointsBalance: existing.loyaltyPointsBalance,
+      photoUrl: existing.shopPhotoUrl,
+      documentPhotoUrl: existing.documentPhotoUrl,
+      isVerifiedActive: existing.isVerifiedActive,
+      portalEmail: existingPortal?.email ?? "",
+      portalAvatarUrl: existingPortal?.avatarUrl ?? null,
+      ...body,
+      hasPortalLogin: Boolean(existingPortal),
     });
+    if (!parsed.ok) {
+      throw new DirectoryDomainError("VALIDATION_ERROR", parsed.firstError, 400);
+    }
+    const v = parsed.data;
+
+    const nextPhoto =
+      body.photoUrl !== undefined ? sanitizeCustomerMediaKey(session, v.photoUrl, "customers") : undefined;
+    const nextDocPhoto =
+      body.documentPhotoUrl !== undefined
+        ? sanitizeCustomerMediaKey(session, v.documentPhotoUrl, "customer-docs")
+        : undefined;
+    const nextPortalAvatar =
+      body.portalAvatarUrl !== undefined
+        ? sanitizeCustomerMediaKey(session, v.portalAvatarUrl, "avatars", existingPortal?.avatarUrl ?? null)
+        : undefined;
+
+    try {
+      await tx
+        .update(customers)
+        .set({
+          shopOrBuyerName: v.fullName,
+          ownerContactName: v.fullName,
+          phone: v.phone,
+          whatsappPhone: v.whatsappPhone,
+          buyerTier: v.buyerTier,
+          taxRegistrationNo: v.taxRegistrationNo,
+          isTaxFiler: v.isTaxFiler,
+          address: v.address,
+          allowCreditBilling: v.allowCreditBilling,
+          allowChequePayment: v.allowChequePayment,
+          creditLimitAmount: v.creditLimitAmount,
+          creditAgingLimitDays: v.creditAgingLimitDays,
+          maxOpenUnpaidBills: v.maxOpenUnpaidBills,
+          hasChequeBounceLock: v.hasChequeBounceLock ?? existing.hasChequeBounceLock,
+          maxAnnualDamageReturnPct: v.maxAnnualDamageReturnPct,
+          loyaltyPointsBalance: v.loyaltyPointsBalance,
+          shopPhotoUrl: nextPhoto !== undefined ? nextPhoto : existing.shopPhotoUrl,
+          documentPhotoUrl: nextDocPhoto !== undefined ? nextDocPhoto : existing.documentPhotoUrl,
+          isVerifiedActive: v.isVerifiedActive,
+        })
+        .where(eq(customers.id, existing.id));
+
+      let prevPortalAvatar: string | null = null;
+      if (v.createPortalLogin) {
+        const portalRes = await provisionCustomerPortalLoginInTx(tx, {
+          tenantId: session.activeTenantId,
+          branchId: session.activeBranchId,
+          customerId: existing.id,
+          fullName: v.fullName,
+          phone: v.phone,
+          email: body.portalEmail !== undefined ? v.portalEmail : undefined,
+          avatarUrl: nextPortalAvatar,
+          rawPassword: v.portalPassword,
+          roleType: "B2C_END_USER_BUYER",
+        });
+        prevPortalAvatar = portalRes.previousAvatarUrl;
+      }
+
+      await writeDirectoryAuditLog(tx, {
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        actionType: "UPDATE_DIRECT_CONSUMER",
+        entityTable: "customers",
+        entityId: existing.id,
+        oldValues: { fullName: existing.shopOrBuyerName, buyerTier: existing.buyerTier, isVerifiedActive: existing.isVerifiedActive },
+        newValues: { fullName: v.fullName, buyerTier: v.buyerTier, isVerifiedActive: v.isVerifiedActive },
+        meta,
+      });
+
+      return {
+        oldKeys: [
+          nextPhoto !== undefined ? existing.shopPhotoUrl : null,
+          nextDocPhoto !== undefined ? existing.documentPhotoUrl : null,
+          nextPortalAvatar !== undefined ? prevPortalAvatar : null,
+        ],
+        newKeys: [nextPhoto, nextDocPhoto, nextPortalAvatar],
+      };
+    } catch (err) {
+      mapDirectoryPgError(err, "Duplicate consumer code, email, or portal conflict.");
+    }
   });
 
-  const payload = await listConsumersDirectoryData(session);
-  const found = payload.consumers.find((c) => c.id === consumerId);
-  if (!found) throw new DirectoryDomainError("NOT_FOUND", "Updated consumer not found.", 404);
-  return found;
+  await cleanupReplacedKeys(session, replacedMedia.oldKeys, replacedMedia.newKeys);
+  return findConsumerOrThrow(session, consumerId);
 }

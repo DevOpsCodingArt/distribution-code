@@ -1,4 +1,4 @@
-import { MEDIA_PRESETS } from "./media-presets";
+import { MEDIA_PRESETS } from "./preset-catalog";
 import { StorageDomainError, type AllowedImageMime, type MediaCategory } from "./types";
 
 const MAX_SOURCE_FILE_BYTES = 15 * 1024 * 1024;

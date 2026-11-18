@@ -20,6 +20,12 @@ const B2B_TIER_LIST = [
 
 const B2C_TIER_LIST = ["END_USER_MRP", "VIP_MEMBER"] as const;
 
+interface PortalLinkInfo {
+  userId: string;
+  email: string | null;
+  avatarUrl: string | null;
+}
+
 export async function listTradeDirectoryData(
   session: HydratedSessionPayload
 ): Promise<TradeDirectoryPayload> {
@@ -30,25 +36,12 @@ export async function listTradeDirectoryData(
       tx
         .select()
         .from(customers)
-        .where(
-          and(
-            eq(customers.tenantId, session.activeTenantId),
-            inArray(customers.buyerTier, [...B2B_TIER_LIST])
-          )
-        )
+        .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.buyerTier, [...B2B_TIER_LIST])))
         .orderBy(desc(customers.createdAt))
         .limit(300),
+      tx.select().from(routeBeats).where(eq(routeBeats.tenantId, session.activeTenantId)).orderBy(asc(routeBeats.beatCode)),
       tx
-        .select()
-        .from(routeBeats)
-        .where(eq(routeBeats.tenantId, session.activeTenantId))
-        .orderBy(asc(routeBeats.beatCode)),
-      tx
-        .select({
-          id: tenantBranches.id,
-          branchCode: tenantBranches.branchCode,
-          branchName: tenantBranches.branchName,
-        })
+        .select({ id: tenantBranches.id, branchCode: tenantBranches.branchCode, branchName: tenantBranches.branchName })
         .from(tenantBranches)
         .where(and(eq(tenantBranches.tenantId, session.activeTenantId), eq(tenantBranches.isActive, true)))
         .orderBy(asc(tenantBranches.branchCode)),
@@ -63,8 +56,14 @@ export async function listTradeDirectoryData(
         .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
         .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.isActive, true))),
       tx
-        .select({ linkedCustomerId: tenantMemberships.linkedCustomerId })
+        .select({
+          linkedCustomerId: tenantMemberships.linkedCustomerId,
+          userId: globalUsers.id,
+          email: globalUsers.email,
+          avatarUrl: globalUsers.avatarUrl,
+        })
         .from(tenantMemberships)
+        .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
         .where(
           and(
             eq(tenantMemberships.tenantId, session.activeTenantId),
@@ -77,9 +76,12 @@ export async function listTradeDirectoryData(
     const beatMap = new Map(beatRows.map((b) => [b.id, b]));
     const branchMap = new Map(branchRows.map((br) => [br.id, br.branchName]));
     const staffMap = new Map(staffRows.map((s) => [s.id, s.fullName]));
-    const portalLinkedIds = new Set(
-      portalLinks.map((p) => p.linkedCustomerId).filter((id): id is string => Boolean(id))
-    );
+    const portalMap = new Map<string, PortalLinkInfo>();
+    for (const p of portalLinks) {
+      if (p.linkedCustomerId) {
+        portalMap.set(p.linkedCustomerId, { userId: p.userId, email: p.email, avatarUrl: p.avatarUrl });
+      }
+    }
 
     const beatCountMap = new Map<string, number>();
     for (const acc of accountRows) {
@@ -91,6 +93,7 @@ export async function listTradeDirectoryData(
     return {
       accounts: accountRows.map((c) => {
         const beat = c.assignedRouteBeatId ? beatMap.get(c.assignedRouteBeatId) : undefined;
+        const portal = portalMap.get(c.id);
         return {
           id: c.id,
           customerCode: c.customerCode,
@@ -114,8 +117,13 @@ export async function listTradeDirectoryData(
           currentOutstandingBalance: c.currentOutstandingBalance,
           hasChequeBounceLock: c.hasChequeBounceLock,
           maxAnnualDamageReturnPct: c.maxAnnualDamageReturnPct,
+          shopPhotoUrl: c.shopPhotoUrl,
+          documentPhotoUrl: c.documentPhotoUrl,
           isVerifiedActive: c.isVerifiedActive,
-          hasPortalLogin: portalLinkedIds.has(c.id),
+          hasPortalLogin: Boolean(portal),
+          portalUserId: portal?.userId ?? null,
+          portalEmail: portal?.email ?? null,
+          portalAvatarUrl: portal?.avatarUrl ?? null,
           createdAt: c.createdAt.toISOString(),
         };
       }),
@@ -129,9 +137,7 @@ export async function listTradeDirectoryData(
         territoryName: b.territoryName,
         scheduledDayOfWeek: b.scheduledDayOfWeek,
         assignedOrderTakerUserId: b.assignedOrderTakerUserId,
-        assignedOrderTakerName: b.assignedOrderTakerUserId
-          ? (staffMap.get(b.assignedOrderTakerUserId) ?? null)
-          : null,
+        assignedOrderTakerName: b.assignedOrderTakerUserId ? (staffMap.get(b.assignedOrderTakerUserId) ?? null) : null,
         assignedDriverUserId: b.assignedDriverUserId,
         assignedDriverName: b.assignedDriverUserId ? (staffMap.get(b.assignedDriverUserId) ?? null) : null,
         linkedAccountsCount: beatCountMap.get(b.id) ?? 0,
@@ -160,17 +166,18 @@ export async function listConsumersDirectoryData(
       tx
         .select()
         .from(customers)
-        .where(
-          and(
-            eq(customers.tenantId, session.activeTenantId),
-            inArray(customers.buyerTier, [...B2C_TIER_LIST])
-          )
-        )
+        .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.buyerTier, [...B2C_TIER_LIST])))
         .orderBy(desc(customers.createdAt))
         .limit(300),
       tx
-        .select({ linkedCustomerId: tenantMemberships.linkedCustomerId })
+        .select({
+          linkedCustomerId: tenantMemberships.linkedCustomerId,
+          userId: globalUsers.id,
+          email: globalUsers.email,
+          avatarUrl: globalUsers.avatarUrl,
+        })
         .from(tenantMemberships)
+        .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
         .where(
           and(
             eq(tenantMemberships.tenantId, session.activeTenantId),
@@ -180,24 +187,45 @@ export async function listConsumersDirectoryData(
         ),
     ]);
 
-    const portalLinkedIds = new Set(
-      portalLinks.map((p) => p.linkedCustomerId).filter((id): id is string => Boolean(id))
-    );
+    const portalMap = new Map<string, PortalLinkInfo>();
+    for (const p of portalLinks) {
+      if (p.linkedCustomerId) {
+        portalMap.set(p.linkedCustomerId, { userId: p.userId, email: p.email, avatarUrl: p.avatarUrl });
+      }
+    }
 
     return {
-      consumers: consumerRows.map((c) => ({
-        id: c.id,
-        customerCode: c.customerCode,
-        fullName: c.shopOrBuyerName,
-        phone: c.phone,
-        whatsappPhone: c.whatsappPhone,
-        buyerTier: c.buyerTier as B2cBuyerTier,
-        address: c.address,
-        loyaltyPointsBalance: c.loyaltyPointsBalance,
-        isVerifiedActive: c.isVerifiedActive,
-        hasPortalLogin: portalLinkedIds.has(c.id),
-        createdAt: c.createdAt.toISOString(),
-      })),
+      consumers: consumerRows.map((c) => {
+        const portal = portalMap.get(c.id);
+        return {
+          id: c.id,
+          customerCode: c.customerCode,
+          fullName: c.shopOrBuyerName,
+          phone: c.phone,
+          whatsappPhone: c.whatsappPhone,
+          buyerTier: c.buyerTier as B2cBuyerTier,
+          address: c.address,
+          taxRegistrationNo: c.taxRegistrationNo,
+          isTaxFiler: c.isTaxFiler,
+          allowCreditBilling: c.allowCreditBilling,
+          allowChequePayment: c.allowChequePayment,
+          creditLimitAmount: c.creditLimitAmount,
+          creditAgingLimitDays: c.creditAgingLimitDays,
+          maxOpenUnpaidBills: c.maxOpenUnpaidBills,
+          currentOutstandingBalance: c.currentOutstandingBalance,
+          hasChequeBounceLock: c.hasChequeBounceLock,
+          maxAnnualDamageReturnPct: c.maxAnnualDamageReturnPct,
+          loyaltyPointsBalance: c.loyaltyPointsBalance,
+          photoUrl: c.shopPhotoUrl,
+          documentPhotoUrl: c.documentPhotoUrl,
+          isVerifiedActive: c.isVerifiedActive,
+          hasPortalLogin: Boolean(portal),
+          portalUserId: portal?.userId ?? null,
+          portalEmail: portal?.email ?? null,
+          portalAvatarUrl: portal?.avatarUrl ?? null,
+          createdAt: c.createdAt.toISOString(),
+        };
+      }),
       defaultBranchId: session.activeBranchId,
     };
   });

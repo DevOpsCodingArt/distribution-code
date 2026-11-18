@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRef, useState, type ReactElement } from "react";
-import { buildMediaViewUrl } from "@/lib/storage/media-presets";
+import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import type { MediaCategory } from "@/lib/storage/types";
 import {
   type CompletedMediaUpload,

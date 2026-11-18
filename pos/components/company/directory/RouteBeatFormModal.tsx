@@ -53,8 +53,14 @@ export function RouteBeatFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/35 p-4">
-      <div className="w-full max-w-lg rounded-lg border border-border bg-card p-5 text-card-foreground">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label="Close route beat modal"
+        onClick={() => { if (!busy) onClose(); }}
+        className="absolute inset-0 cursor-default bg-foreground/35"
+      />
+      <div className="relative z-10 w-full max-w-lg rounded-lg border border-border bg-card p-5 text-card-foreground">
         <div className="mb-3 flex items-center justify-between border-b border-border pb-2">
           <h3 className="text-sm font-bold text-foreground">
             {editing ? `Edit Route Beat — ${editing.beatCode}` : "Add Route Beat"}

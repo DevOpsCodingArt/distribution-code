@@ -51,8 +51,13 @@ export interface TradeAccountDto {
   currentOutstandingBalance: string;
   hasChequeBounceLock: boolean;
   maxAnnualDamageReturnPct: string;
+  shopPhotoUrl: string | null;
+  documentPhotoUrl: string | null;
   isVerifiedActive: boolean;
   hasPortalLogin: boolean;
+  portalUserId: string | null;
+  portalEmail: string | null;
+  portalAvatarUrl: string | null;
   createdAt: string;
 }
 
@@ -93,9 +98,24 @@ export interface DirectConsumerDto {
   whatsappPhone: string | null;
   buyerTier: B2cBuyerTier;
   address: string | null;
+  taxRegistrationNo: string | null;
+  isTaxFiler: boolean;
+  allowCreditBilling: boolean;
+  allowChequePayment: boolean;
+  creditLimitAmount: string;
+  creditAgingLimitDays: number;
+  maxOpenUnpaidBills: number;
+  currentOutstandingBalance: string;
+  hasChequeBounceLock: boolean;
+  maxAnnualDamageReturnPct: string;
   loyaltyPointsBalance: number;
+  photoUrl: string | null;
+  documentPhotoUrl: string | null;
   isVerifiedActive: boolean;
   hasPortalLogin: boolean;
+  portalUserId: string | null;
+  portalEmail: string | null;
+  portalAvatarUrl: string | null;
   createdAt: string;
 }
 

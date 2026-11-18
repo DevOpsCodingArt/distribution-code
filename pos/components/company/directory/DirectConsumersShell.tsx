@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useState, type ReactElement } from "react";
 import type { ConsumersDirectoryPayload, DirectConsumerDto } from "@/lib/company/directory/types";
-import { B2C_TIER_OPTIONS, directoryApiFetch, runDirectoryWithBusy } from "./directory-client";
+import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
+import { B2C_TIER_OPTIONS, directoryApiFetch, formatRs, runDirectoryWithBusy } from "./directory-client";
 import { DirectConsumerFormDrawer } from "./DirectConsumerFormDrawer";
 
 interface DirectConsumersShellProps {
@@ -126,9 +128,8 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
 
       {banner && (
         <div
-          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-            banner.isError ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success"
-          }`}
+          className={`rounded-lg border px-3 py-2 text-xs font-medium ${banner.isError ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success"
+            }`}
         >
           {banner.text}
         </div>
@@ -141,6 +142,7 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
               <th className="px-3 py-2">Code &amp; Consumer</th>
               <th className="px-3 py-2">Contact</th>
               <th className="px-3 py-2">Tier</th>
+              <th className="px-3 py-2 text-right">Credit Limit</th>
               <th className="px-3 py-2 text-right">Loyalty Points</th>
               <th className="px-3 py-2">Delivery Address</th>
               <th className="px-3 py-2">Portal / Status</th>
@@ -149,40 +151,77 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
           </thead>
           <tbody className="divide-y divide-border">
             {filteredConsumers.length === 0 ? (
-              <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">No consumers match your filters.</td></tr>
+              <tr><td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">No consumers match your filters.</td></tr>
             ) : (
-              filteredConsumers.map((c) => (
-                <tr key={c.id} className="hover:bg-muted/30">
-                  <td className="px-3 py-2">
-                    <div className="font-semibold text-foreground">{c.fullName}</div>
-                    <div className="font-mono text-[11px] text-muted-foreground">{c.customerCode}</div>
-                  </td>
-                  <td className="px-3 py-2 font-mono">{c.phone}</td>
-                  <td className="px-3 py-2">
-                    <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${c.buyerTier === "VIP_MEMBER" ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-card-subtle text-foreground"}`}>
-                      {c.buyerTier}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right font-mono font-semibold">{c.loyaltyPointsBalance}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{c.address ?? "—"}</td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap gap-1">
-                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${c.isVerifiedActive ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground"}`}>
-                        {c.isVerifiedActive ? "ACTIVE" : "INACTIVE"}
+              filteredConsumers.map((c) => {
+                const thumbKey = c.photoUrl ?? c.portalAvatarUrl;
+                return (
+                  <tr key={c.id} className="hover:bg-muted/30">
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2.5">
+                        {thumbKey ? (
+                          <Image
+                            unoptimized
+                            src={buildMediaViewUrl(thumbKey)}
+                            alt={c.fullName}
+                            width={32}
+                            height={32}
+                            className="h-8 w-8 shrink-0 rounded border border-border object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-muted text-[11px] font-bold text-muted-foreground">
+                            {c.fullName.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-semibold text-foreground">{c.fullName}</div>
+                          <div className="font-mono text-[11px] text-muted-foreground">{c.customerCode}</div>
+                          {c.portalEmail && <div className="text-[11px] text-muted-foreground">{c.portalEmail}</div>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 font-mono">{c.phone}</td>
+                    <td className="px-3 py-2">
+                      <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${c.buyerTier === "VIP_MEMBER" ? "border-primary/30 bg-primary/10 text-primary" : "border-border bg-card-subtle text-foreground"}`}>
+                        {c.buyerTier}
                       </span>
-                      {c.hasPortalLogin && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-info">PORTAL</span>}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-right">
-                    <div className="flex justify-end gap-1.5">
-                      <button type="button" onClick={() => setDrawer({ open: true, editing: c })} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted">Edit</button>
-                      <button type="button" disabled={busy} onClick={() => void toggleActive(c)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
-                        {c.isVerifiedActive ? "Suspend" : "Activate"}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      <div>{c.allowCreditBilling ? formatRs(c.creditLimitAmount) : "Cash Only"}</div>
+                      <div className="text-[11px] text-muted-foreground">{c.creditAgingLimitDays}d · {c.maxOpenUnpaidBills} bills</div>
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono font-semibold">{c.loyaltyPointsBalance}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{c.address ?? "—"}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${c.isVerifiedActive ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground"}`}>
+                          {c.isVerifiedActive ? "ACTIVE" : "INACTIVE"}
+                        </span>
+                        {c.hasPortalLogin && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-info">PORTAL</span>}
+                        {c.hasChequeBounceLock && <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">BOUNCE HOLD</span>}
+                        {c.documentPhotoUrl && (
+                          <a
+                            href={buildMediaViewUrl(c.documentPhotoUrl)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:underline"
+                          >
+                            KYC DOC
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <div className="flex justify-end gap-1.5">
+                        <button type="button" onClick={() => setDrawer({ open: true, editing: c })} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted">Edit</button>
+                        <button type="button" disabled={busy} onClick={() => void toggleActive(c)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+                          {c.isVerifiedActive ? "Suspend" : "Activate"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

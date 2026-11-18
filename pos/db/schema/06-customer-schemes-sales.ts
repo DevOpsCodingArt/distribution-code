@@ -137,6 +137,8 @@ export const customers = pgTable(
     averageOrderFrequencyDays: integer("average_order_frequency_days").default(
       7
     ),
+    shopPhotoUrl: text("shop_photo_url"),
+    documentPhotoUrl: text("document_photo_url"),
     isVerifiedActive: boolean("is_verified_active").default(true).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

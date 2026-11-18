@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import type { ReactElement } from "react";
 import type { RouteBeatDto, TradeAccountDto } from "@/lib/company/directory/types";
+import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { b2bTierBadgeClass, formatRs } from "./directory-client";
 
 export function TradeAccountsTable({
@@ -32,47 +34,81 @@ export function TradeAccountsTable({
           {accounts.length === 0 ? (
             <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No trade accounts match your filters.</td></tr>
           ) : (
-            accounts.map((acc) => (
-              <tr key={acc.id} className="hover:bg-muted/30">
-                <td className="px-3 py-2">
-                  <div className="font-semibold text-foreground">{acc.shopOrBuyerName}</div>
-                  <div className="font-mono text-[11px] text-muted-foreground">
-                    {acc.customerCode} {acc.ownerContactName ? `· ${acc.ownerContactName}` : ""}
-                  </div>
-                </td>
-                <td className="px-3 py-2">
-                  <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b2bTierBadgeClass(acc.buyerTier)}`}>
-                    {acc.buyerTier}
-                  </span>
-                  <div className="mt-0.5 text-[11px] text-muted-foreground">{acc.channelType}</div>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="font-mono">{acc.phone}</div>
-                  <div className="text-[11px] text-muted-foreground">{acc.routeBeatLabel ?? "Unassigned Beat"} (#{acc.visitSequenceOrder})</div>
-                </td>
-                <td className="px-3 py-2 text-right font-mono">
-                  <div>{acc.allowCreditBilling ? formatRs(acc.creditLimitAmount) : "Cash Only"}</div>
-                  <div className="text-[11px] text-muted-foreground">{acc.creditAgingLimitDays}d · {acc.maxOpenUnpaidBills} bills</div>
-                </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
-                    <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${acc.isVerifiedActive ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground"}`}>
-                      {acc.isVerifiedActive ? "ACTIVE" : "INACTIVE"}
+            accounts.map((acc) => {
+              const thumbKey = acc.shopPhotoUrl ?? acc.portalAvatarUrl;
+              return (
+                <tr key={acc.id} className="hover:bg-muted/30">
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2.5">
+                      {thumbKey ? (
+                        <Image
+                          unoptimized
+                          src={buildMediaViewUrl(thumbKey)}
+                          alt={acc.shopOrBuyerName}
+                          width={32}
+                          height={32}
+                          className="h-8 w-8 shrink-0 rounded border border-border object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border bg-muted text-[11px] font-bold text-muted-foreground">
+                          {acc.shopOrBuyerName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div>
+                        <div className="font-semibold text-foreground">{acc.shopOrBuyerName}</div>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {acc.customerCode} {acc.ownerContactName ? `· ${acc.ownerContactName}` : ""}
+                        </div>
+                        {acc.portalEmail && (
+                          <div className="text-[11px] text-muted-foreground">{acc.portalEmail}</div>
+                        )}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <span className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-semibold ${b2bTierBadgeClass(acc.buyerTier)}`}>
+                      {acc.buyerTier}
                     </span>
-                    {acc.hasPortalLogin && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-info">PORTAL</span>}
-                    {acc.hasChequeBounceLock && <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">BOUNCE HOLD</span>}
-                  </div>
-                </td>
-                <td className="px-3 py-2 text-right">
-                  <div className="flex justify-end gap-1.5">
-                    <button type="button" onClick={() => onEdit(acc)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted">Edit</button>
-                    <button type="button" disabled={busy} onClick={() => void onToggleActive(acc)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
-                      {acc.isVerifiedActive ? "Suspend" : "Activate"}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">{acc.channelType}</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="font-mono">{acc.phone}</div>
+                    <div className="text-[11px] text-muted-foreground">{acc.routeBeatLabel ?? "Unassigned Beat"} (#{acc.visitSequenceOrder})</div>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono">
+                    <div>{acc.allowCreditBilling ? formatRs(acc.creditLimitAmount) : "Cash Only"}</div>
+                    <div className="text-[11px] text-muted-foreground">{acc.creditAgingLimitDays}d · {acc.maxOpenUnpaidBills} bills</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap gap-1">
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${acc.isVerifiedActive ? "border-success/30 bg-success/10 text-success" : "border-border bg-muted text-muted-foreground"}`}>
+                        {acc.isVerifiedActive ? "ACTIVE" : "INACTIVE"}
+                      </span>
+                      {acc.hasPortalLogin && <span className="rounded border border-info/30 bg-info/10 px-1.5 py-0.5 text-[10px] font-semibold text-info">PORTAL</span>}
+                      {acc.documentPhotoUrl && (
+                        <a
+                          href={buildMediaViewUrl(acc.documentPhotoUrl)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary hover:underline"
+                        >
+                          KYC DOC
+                        </a>
+                      )}
+                      {acc.hasChequeBounceLock && <span className="rounded border border-destructive/30 bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive">BOUNCE HOLD</span>}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <div className="flex justify-end gap-1.5">
+                      <button type="button" onClick={() => onEdit(acc)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted">Edit</button>
+                      <button type="button" disabled={busy} onClick={() => void onToggleActive(acc)} className="rounded border border-border bg-card-subtle px-2 py-1 text-[11px] font-semibold hover:bg-muted disabled:opacity-50">
+                        {acc.isVerifiedActive ? "Suspend" : "Activate"}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>

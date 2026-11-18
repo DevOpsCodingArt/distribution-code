@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { createRouteBeat, updateRouteBeat } from "@/lib/company/directory/directory-consumers-beats-mutations";
+import { createRouteBeat, updateRouteBeat } from "@/lib/company/directory/directory-beat-mutations";
 import { listTradeDirectoryData } from "@/lib/company/directory/directory-queries";
 import { readJsonObjectBody, withDirectoryApiSession } from "@/lib/company/directory/route-handler";
 
