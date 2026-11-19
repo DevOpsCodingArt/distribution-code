@@ -18,6 +18,7 @@ interface ImageUploadFieldProps {
   category: MediaCategory;
   value: string | null;
   onChange: (nextObjectKey: string | null) => void;
+  onBusyChange?: (busy: boolean) => void;
   helperText?: string;
   disabled?: boolean;
   captureEnvironment?: boolean;
@@ -44,6 +45,7 @@ export function ImageUploadField({
   category,
   value,
   onChange,
+  onBusyChange,
   helperText,
   disabled = false,
   captureEnvironment = false,
@@ -57,6 +59,11 @@ export function ImageUploadField({
   const isBusy = BUSY_STAGES.has(stage);
   const previewUrl = value ? buildMediaViewUrl(value) : "";
 
+  function updateStage(next: UploadLifecycleStage): void {
+    setStage(next);
+    onBusyChange?.(BUSY_STAGES.has(next));
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>): void {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -66,7 +73,7 @@ export function ImageUploadField({
       file,
       category,
       previousUnsavedKey: unsavedKeyRef.current,
-      setStage,
+      setStage: updateStage,
       setProgressPct,
       setErrorText,
       onSuccess: (res) => {
@@ -83,7 +90,7 @@ export function ImageUploadField({
       unsavedKeyRef.current = null;
     }
     setLastUpload(null);
-    setStage("IDLE");
+    updateStage("IDLE");
     setErrorText(null);
     onChange(null);
   }
