@@ -1,0 +1,301 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import type { KhataWorkspacePayload } from "@/lib/company/finance/finance-types";
+import { financeApi, formatRs, runFinanceAction } from "../finance/finance-format";
+import { KhataTablesPanel, type KhataTabMode } from "./KhataTablesPanel";
+import { PartyStatementDrawer } from "./PartyStatementDrawer";
+import { RecordCollectionDrawer } from "./RecordCollectionDrawer";
+import { SupplierPaymentDrawer } from "./SupplierPaymentDrawer";
+
+type CustomerStatusFilter = "ALL" | "DUE" | "OVERDUE" | "LOCKED";
+
+function KhataKpiRow({
+  data,
+  onFilterOverdue,
+  onOpenPending,
+}: {
+  data: KhataWorkspacePayload;
+  onFilterOverdue: () => void;
+  onOpenPending: () => void;
+}): ReactElement {
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total Receivables (Khata)</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.totalReceivablesRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{data.customers.length} active customer ledgers</p>
+      </div>
+      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total Payables (AP)</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
+          {data.kpis.totalPayablesRs !== null ? formatRs(data.kpis.totalPayablesRs) : "Restricted"}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {data.permissions.canViewPayables ? `${data.suppliers.length} suppliers` : "Office finance access only"}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onFilterOverdue}
+        className="rounded-2xl border border-destructive-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
+      >
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-destructive">Overdue & Bounce Locked</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-destructive">{formatRs(data.kpis.overdueOrLockedRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{data.kpis.overdueOrLockedCount} shops require follow-up</p>
+      </button>
+      <button
+        type="button"
+        onClick={onOpenPending}
+        className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
+      >
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Field Receipts</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.pendingFieldCollectionsRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{data.kpis.pendingFieldCollectionsCount} waiting for EOD handover</p>
+      </button>
+    </div>
+  );
+}
+
+export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspacePayload }): ReactElement {
+  const [data, setData] = useState<KhataWorkspacePayload>(() => initialData);
+  const [activeTab, setActiveTab] = useState<KhataTabMode>("CUSTOMERS");
+  const [search, setSearch] = useState("");
+  const [customerFilter, setCustomerFilter] = useState<CustomerStatusFilter>("ALL");
+  const [statementTarget, setStatementTarget] = useState<{ partyType: "CUSTOMER" | "SUPPLIER"; partyId: string } | null>(null);
+  const [collectDrawer, setCollectDrawer] = useState<{ open: boolean; customerId: string | null }>({ open: false, customerId: null });
+  const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent): void {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  async function refreshWorkspace(): Promise<void> {
+    setData(await financeApi<KhataWorkspacePayload>("/api/company/khata"));
+  }
+
+  const q = search.trim().toLowerCase();
+  const filteredCustomers = data.customers.filter((c) => {
+    if (customerFilter === "DUE" && Number(c.currentOutstandingBalance) <= 0) return false;
+    if (customerFilter === "OVERDUE" && c.overdueBillsCount === 0 && !c.hasChequeBounceLock) return false;
+    if (customerFilter === "LOCKED" && !c.hasChequeBounceLock) return false;
+    if (!q) return true;
+    return c.shopOrBuyerName.toLowerCase().includes(q) || c.customerCode.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q);
+  });
+
+  const filteredSuppliers = data.suppliers.filter((s) =>
+    !q ? true : s.supplierName.toLowerCase().includes(q) || s.supplierCode.toLowerCase().includes(q) || (s.phone?.toLowerCase().includes(q) ?? false)
+  );
+
+  const filteredPending = data.pendingCollections.filter((p) =>
+    !q ? true : p.customerName.toLowerCase().includes(q) || p.provisionalReceiptNumber.toLowerCase().includes(q) || p.collectedByName.toLowerCase().includes(q)
+  );
+
+  const filteredCrates = data.returnableAssets.filter((r) =>
+    !q ? true : r.customerName.toLowerCase().includes(q) || r.productName.toLowerCase().includes(q) || r.skuCode.toLowerCase().includes(q)
+  );
+
+  async function handleRecordCollection(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    const res = await runFinanceAction(setBusy, setBanner, async () => {
+      const out = await financeApi<{ result: { receiptNumber: string; mode: string; verificationStatus: string } }>("/api/company/khata", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return `Receipt ${out.result.receiptNumber} recorded (${out.result.verificationStatus.replaceAll("_", " ")}).`;
+    });
+    if (res.ok) setCollectDrawer({ open: false, customerId: null });
+    return res;
+  }
+
+  async function handleSupplierPayment(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    const res = await runFinanceAction(setBusy, setBanner, async () => {
+      const out = await financeApi<{ result: { journalEntryId: string; newPayableBalance: string } }>("/api/company/khata", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return `Supplier payment posted. Remaining payable: ${formatRs(out.result.newPayableBalance)}.`;
+    });
+    if (res.ok) setPayDrawer({ open: false, supplierId: null });
+    return res;
+  }
+
+  async function handleLiftBounceLock(customerId: string): Promise<{ ok: boolean }> {
+    return runFinanceAction(setBusy, setBanner, async () => {
+      await financeApi("/api/company/khata", { method: "PATCH", body: JSON.stringify({ customerId }) });
+      await refreshWorkspace();
+      return "Customer cheque bounce lock lifted.";
+    });
+  }
+
+  const tabs: Array<{ id: KhataTabMode; label: string; count: number; visible: boolean }> = [
+    { id: "CUSTOMERS", label: "Customer Khata", count: filteredCustomers.length, visible: true },
+    { id: "SUPPLIERS", label: "Supplier Payables", count: filteredSuppliers.length, visible: data.permissions.canViewPayables },
+    { id: "PENDING", label: "Pending Collections", count: filteredPending.length, visible: true },
+    { id: "CRATES", label: "Returnable Crates", count: filteredCrates.length, visible: true },
+  ];
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex items-center gap-3">
+          <h1 className="typo-h1 text-foreground">Party Ledgers (Khata)</h1>
+          <span className="rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F8</span>
+        </div>
+
+        <div className="relative w-full max-w-xl flex-1">
+          <input
+            ref={searchRef}
+            aria-label="Search customer, supplier, phone, or receipt number"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search shop name, party code, phone, or receipt..."
+            className="w-full rounded-full border border-input bg-card py-2.5 pl-4 pr-14 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+          />
+          <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
+            ⌘K
+          </kbd>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          {data.permissions.canVerifyOfficeFinance && (
+            <button
+              type="button"
+              onClick={() => setPayDrawer({ open: true, supplierId: null })}
+              className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm hover:bg-card-subtle"
+            >
+              + Pay Supplier
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setCollectDrawer({ open: true, customerId: null })}
+            className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+          >
+            + Record Collection
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            banner.isError
+              ? "border-destructive-border bg-destructive-subtle text-destructive"
+              : "border-success-border bg-success-subtle text-success"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      <KhataKpiRow
+        data={data}
+        onFilterOverdue={() => {
+          setActiveTab("CUSTOMERS");
+          setCustomerFilter("OVERDUE");
+        }}
+        onOpenPending={() => setActiveTab("PENDING")}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
+          {tabs.filter((t) => t.visible).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setActiveTab(t.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                activeTab === t.id
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+              }`}
+            >
+              {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
+            </button>
+          ))}
+        </div>
+
+        {activeTab === "CUSTOMERS" && (
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            {(["ALL", "DUE", "OVERDUE", "LOCKED"] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setCustomerFilter(f)}
+                className={`rounded-full border px-3 py-1 transition-colors ${
+                  customerFilter === f
+                    ? "border-primary bg-primary-subtle text-primary"
+                    : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {f === "ALL" ? "All Shops" : f === "DUE" ? "With Due" : f === "OVERDUE" ? "Overdue / Locked" : "Bounce Locked"}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <KhataTablesPanel
+        activeTab={activeTab}
+        customers={filteredCustomers}
+        suppliers={filteredSuppliers}
+        pendingCollections={filteredPending}
+        returnableAssets={filteredCrates}
+        canPaySupplier={data.permissions.canVerifyOfficeFinance}
+        onCollectCustomer={(c) => setCollectDrawer({ open: true, customerId: c.id })}
+        onOpenCustomerStatement={(c) => setStatementTarget({ partyType: "CUSTOMER", partyId: c.id })}
+        onPaySupplier={(s) => setPayDrawer({ open: true, supplierId: s.id })}
+        onOpenSupplierStatement={(s) => setStatementTarget({ partyType: "SUPPLIER", partyId: s.id })}
+      />
+
+      <PartyStatementDrawer
+        target={statementTarget}
+        canLiftBounceLock={data.permissions.canLiftBounceLock}
+        busy={busy}
+        onClose={() => setStatementTarget(null)}
+        onLiftBounceLock={handleLiftBounceLock}
+        onCollectCustomer={(customerId) => {
+          setStatementTarget(null);
+          setCollectDrawer({ open: true, customerId });
+        }}
+      />
+
+      {collectDrawer.open && (
+        <RecordCollectionDrawer
+          key={collectDrawer.customerId ?? "new"}
+          open={collectDrawer.open}
+          customers={data.customers}
+          initialCustomerId={collectDrawer.customerId}
+          canVerifyOfficeFinance={data.permissions.canVerifyOfficeFinance}
+          busy={busy}
+          onClose={() => setCollectDrawer({ open: false, customerId: null })}
+          onSubmit={handleRecordCollection}
+        />
+      )}
+
+      {payDrawer.open && (
+        <SupplierPaymentDrawer
+          key={payDrawer.supplierId ?? "new"}
+          open={payDrawer.open}
+          suppliers={data.suppliers}
+          initialSupplierId={payDrawer.supplierId}
+          busy={busy}
+          onClose={() => setPayDrawer({ open: false, supplierId: null })}
+          onSubmit={handleSupplierPayment}
+        />
+      )}
+    </section>
+  );
+}

@@ -14,10 +14,16 @@ export const SYSTEM_GL_CODES = {
   CASH_ON_HAND: "1001",
   BANK_MAIN: "1010",
   ACCOUNTS_RECEIVABLE: "1200",
+  PDC_CHEQUES_IN_HAND: "1210",
+  STAFF_CASH_SHORTAGE_AR: "1250",
   INVENTORY_OWN: "1300",
   SUPPLIER_AP: "2001",
   ACCRUED_INBOUND_FREIGHT: "2010",
   OPENING_EQUITY: "3001",
+  CHEQUE_BOUNCE_FEE_INCOME: "4100",
+  EXPENSE_FUEL_ROUTE: "5200",
+  EXPENSE_PETTY_LABOR: "5210",
+  EXPENSE_RENT_UTILITIES: "5220",
   STOCK_WRITE_OFF_EXPENSE: "5300",
 } as const;
 
@@ -25,10 +31,16 @@ const SYSTEM_ACCOUNT_DEFS: Record<string, { name: string; category: AccountCateg
   "1001": { name: "Cash on Hand", category: "ASSET" },
   "1010": { name: "Bank Main Account", category: "ASSET" },
   "1200": { name: "Accounts Receivable (Customers)", category: "ASSET" },
+  "1210": { name: "PDC Cheques in Hand (Undeposited)", category: "ASSET" },
+  "1250": { name: "Staff Cash Shortage Receivable", category: "ASSET" },
   "1300": { name: "Inventory (Distributor Own)", category: "ASSET" },
   "2001": { name: "Accounts Payable (Suppliers)", category: "LIABILITY" },
   "2010": { name: "Accrued Inbound Freight & Labor Payable", category: "LIABILITY" },
   "3001": { name: "Opening Balance Equity", category: "EQUITY" },
+  "4100": { name: "Cheque Bounce & Misc Fee Income", category: "REVENUE" },
+  "5200": { name: "Fuel & Route Transport Expense", category: "EXPENSE" },
+  "5210": { name: "Loading, Tea & Petty Expense", category: "EXPENSE" },
+  "5220": { name: "Rent, Utilities & Office Expense", category: "EXPENSE" },
   "5300": { name: "Stock Shrinkage & Write-Off Expense", category: "EXPENSE" },
 };
 

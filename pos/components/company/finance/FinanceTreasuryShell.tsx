@@ -1,0 +1,280 @@
+"use client";
+
+import { useState, type ReactElement } from "react";
+import type { FinanceWorkspacePayload, RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
+import { ChequeVaultPanel } from "./ChequeVaultPanel";
+import { CoaAndJournalPanel } from "./CoaAndJournalPanel";
+import { EodHandoverPanel } from "./EodHandoverPanel";
+import { financeApi, formatRs, runFinanceAction } from "./finance-format";
+import { JournalDetailDrawer } from "./JournalDetailDrawer";
+import { RecordExpenseDrawer } from "./RecordExpenseDrawer";
+import { RoznamchaAndExpensesTable } from "./RoznamchaAndExpensesTable";
+
+type FinanceTabMode = "ROZNAMCHA" | "EXPENSES" | "PDC" | "EOD" | "COA";
+type DateRangeMode = "TODAY" | "7D" | "MONTH" | "ALL";
+
+function filterEntriesByRange(entries: RoznamchaEntryDto[], range: DateRangeMode): RoznamchaEntryDto[] {
+  if (range === "ALL") return entries;
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  if (range === "TODAY") return entries.filter((e) => e.entryDate === todayIso);
+  if (range === "MONTH") {
+    const prefix = todayIso.slice(0, 7);
+    return entries.filter((e) => e.entryDate.startsWith(prefix));
+  }
+  const cutoff = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
+  return entries.filter((e) => e.entryDate >= cutoff);
+}
+
+function FinanceKpiStrip({
+  data,
+  onOpenPdc,
+}: {
+  data: FinanceWorkspacePayload;
+  onOpenPdc: () => void;
+}): ReactElement {
+  const netNum = Number(data.kpis.todayNetFlowRs);
+  return (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cash in Safe (1001)</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.cashInSafeRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Verified office drawer & vault cash</p>
+      </div>
+      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Bank & Wallet (1010)</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.bankBalanceRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Cleared bank, QR & card receipts</p>
+      </div>
+      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Today&apos;s Net Flow</p>
+        <p className={`mt-1.5 font-mono text-xl font-bold ${netNum >= 0 ? "text-success" : "text-destructive"}`}>
+          {formatRs(data.kpis.todayNetFlowRs)}
+        </p>
+        <p className="mt-1 font-mono text-xs text-muted-foreground">
+          +{formatRs(data.kpis.todayCashInRs)} / -{formatRs(data.kpis.todayCashOutRs)}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onOpenPdc}
+        className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
+      >
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">PDC Maturing (7 Days)</p>
+        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.pdcMaturing7dRs)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{data.kpis.pdcMaturing7dCount} cheques ready for deposit</p>
+      </button>
+    </div>
+  );
+}
+
+export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWorkspacePayload }): ReactElement {
+  const [data, setData] = useState<FinanceWorkspacePayload>(() => initialData);
+  const [activeTab, setActiveTab] = useState<FinanceTabMode>("ROZNAMCHA");
+  const [dateRange, setDateRange] = useState<DateRangeMode>("ALL");
+  const [selectedJournal, setSelectedJournal] = useState<RoznamchaEntryDto | null>(null);
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
+
+  async function refreshWorkspace(): Promise<void> {
+    setData(await financeApi<FinanceWorkspacePayload>("/api/company/finance"));
+  }
+
+  async function handleRecordExpense(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    const res = await runFinanceAction(setBusy, setBanner, async () => {
+      await financeApi<{ result: { journalEntryId: string } }>("/api/company/finance", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return "Operational expense posted to Roznamcha.";
+    });
+    if (res.ok) setExpenseOpen(false);
+    return res;
+  }
+
+  async function handlePdcTransition(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
+    return runFinanceAction(setBusy, setBanner, async () => {
+      const out = await financeApi<{ chequeId: string; status: string }>("/api/company/finance", {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return `Cheque updated to ${out.status.replaceAll("_", " ")}.`;
+    });
+  }
+
+  async function handleEodHandover(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    return runFinanceAction(setBusy, setBanner, async () => {
+      const out = await financeApi<{ result: { handoverNumber: string; shortageRs: string } }>("/api/company/finance", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return `Handover ${out.result.handoverNumber} verified (Shortage: ${formatRs(out.result.shortageRs)}).`;
+    });
+  }
+
+  async function handleManualJournal(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    return runFinanceAction(setBusy, setBanner, async () => {
+      await financeApi<{ result: { journalEntryId: string } }>("/api/company/finance", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      await refreshWorkspace();
+      return "Manual journal voucher posted to General Ledger.";
+    });
+  }
+
+  const rangedEntries = filterEntriesByRange(data.roznamcha, dateRange);
+  const expenseEntries = rangedEntries.filter((e) => e.sourceType === "ROUTE_OR_PETTY_EXPENSE");
+
+  const tabs: Array<{ id: FinanceTabMode; label: string; count: number; visible: boolean }> = [
+    { id: "ROZNAMCHA", label: "Daily Roznamcha", count: rangedEntries.length, visible: true },
+    { id: "EXPENSES", label: "Expenses", count: expenseEntries.length, visible: true },
+    { id: "PDC", label: "Cheque Vault", count: data.cheques.length, visible: true },
+    { id: "EOD", label: "EOD Handover", count: data.staffPendingCash.length, visible: true },
+    { id: "COA", label: "COA & Trial Balance", count: data.coa.length, visible: data.permissions.canViewCoaAndGl },
+  ];
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-center gap-3">
+          <h1 className="typo-h1 text-foreground">Finance & Treasury</h1>
+          <span className="rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F9</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {(activeTab === "ROZNAMCHA" || activeTab === "EXPENSES") && (
+            <div className="flex items-center gap-1 rounded-full border border-border-subtle bg-card p-1 text-xs font-semibold">
+              {(["TODAY", "7D", "MONTH", "ALL"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setDateRange(r)}
+                  className={`rounded-full px-2.5 py-1 transition-colors ${
+                    dateRange === r ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All"}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {data.permissions.canWriteFinance && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab("EOD")}
+                className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-card-subtle"
+              >
+                + EOD Handover
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpenseOpen(true)}
+                className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+              >
+                + Record Expense
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
+            banner.isError
+              ? "border-destructive-border bg-destructive-subtle text-destructive"
+              : "border-success-border bg-success-subtle text-success"
+          }`}
+        >
+          {banner.text}
+        </div>
+      )}
+
+      <FinanceKpiStrip data={data} onOpenPdc={() => setActiveTab("PDC")} />
+
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
+        {tabs.filter((t) => t.visible).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setActiveTab(t.id)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              activeTab === t.id
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+            }`}
+          >
+            {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "ROZNAMCHA" && (
+        <RoznamchaAndExpensesTable
+          entries={rangedEntries}
+          emptyTitle="No Roznamcha vouchers in this period"
+          emptyNote="Collections, supplier payouts, expenses, and EOD handovers appear here automatically."
+          onSelectEntry={setSelectedJournal}
+        />
+      )}
+
+      {activeTab === "EXPENSES" && (
+        <RoznamchaAndExpensesTable
+          entries={expenseEntries}
+          emptyTitle="No operational expenses in this period"
+          emptyNote="Use + Record Expense to log fuel, loading labor, rent, or utilities."
+          onSelectEntry={setSelectedJournal}
+        />
+      )}
+
+      {activeTab === "PDC" && (
+        <ChequeVaultPanel
+          cheques={data.cheques}
+          canWrite={data.permissions.canWriteFinance}
+          busy={busy}
+          onTransition={handlePdcTransition}
+        />
+      )}
+
+      {activeTab === "EOD" && (
+        <EodHandoverPanel
+          staffPendingCash={data.staffPendingCash}
+          staffPicker={data.staffPicker}
+          handovers={data.eodHandovers}
+          canWrite={data.permissions.canWriteFinance}
+          busy={busy}
+          onSubmitHandover={handleEodHandover}
+        />
+      )}
+
+      {activeTab === "COA" && data.permissions.canViewCoaAndGl && (
+        <CoaAndJournalPanel
+          coa={data.coa}
+          trialBalance={data.trialBalance}
+          canWrite={data.permissions.canWriteFinance}
+          busy={busy}
+          onPostManualJournal={handleManualJournal}
+        />
+      )}
+
+      <JournalDetailDrawer entry={selectedJournal} onClose={() => setSelectedJournal(null)} />
+
+      {expenseOpen && (
+        <RecordExpenseDrawer
+          open={expenseOpen}
+          staffPicker={data.staffPicker}
+          busy={busy}
+          onClose={() => setExpenseOpen(false)}
+          onSubmit={handleRecordExpense}
+        />
+      )}
+    </section>
+  );
+}
