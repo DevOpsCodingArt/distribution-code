@@ -1,22 +1,13 @@
 import type { ReactElement } from "react";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { StaffDirectoryShell } from "@/components/company/staff/StaffDirectoryShell";
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { getStaffWorkspaceData } from "@/lib/company/admin/staff-queries";
 
 export default async function CompanyStaffPage(): Promise<ReactElement> {
   const path = "/company/staff";
-  await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
+  const session = await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
+  const initialData = await getStaffWorkspaceData(session);
 
-  return (
-    <ModuleSectionFrame
-      badge="COMPANY · TEAM DIRECTORY"
-      title="Team Members"
-      description="Onboard and manage order takers, delivery drivers, van salesmen, cashiers, and warehouse staff."
-      subViews={[
-        "Team Directory",
-        "Onboard Field & Counter Staff",
-        "Branch, Beat & Vehicle Assignments",
-      ]}
-    />
-  );
+  return <StaffDirectoryShell initialData={initialData} />;
 }

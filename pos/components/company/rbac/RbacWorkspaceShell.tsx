@@ -1,0 +1,183 @@
+"use client";
+
+import { useState, type ReactElement } from "react";
+import type { PermissionGroupDto, RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
+import { adminApi, runAdminAction } from "../admin/admin-format";
+import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
+import { PermissionGroupDrawer } from "./PermissionGroupDrawer";
+import { UserOverridesPanel } from "./UserOverridesPanel";
+
+type RbacTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
+
+export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspacePayload }): ReactElement {
+  const [data, setData] = useState<RbacWorkspacePayload>(() => initialData);
+  const [activeTab, setActiveTab] = useState<RbacTab>("GROUPS");
+  const [groupDrawer, setGroupDrawer] = useState<{ open: boolean; editing: PermissionGroupDto | null }>({ open: false, editing: null });
+  const [busy, setBusy] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
+
+  async function refresh(): Promise<void> {
+    setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac"));
+  }
+
+  async function handleSaveGroup(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
+    const res = await runAdminAction(setBusy, setBanner, async () => {
+      await adminApi("/api/company/rbac", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
+      await refresh();
+      return isEdit ? "Permission group updated." : "Permission group created.";
+    });
+    if (res.ok) setGroupDrawer({ open: false, editing: null });
+    return res;
+  }
+
+  function handleDeleteGroup(g: PermissionGroupDto): void {
+    void runAdminAction(setBusy, setBanner, async () => {
+      await adminApi(`/api/company/rbac?groupId=${encodeURIComponent(g.id)}`, { method: "DELETE" });
+      await refresh();
+      return `Permission group '${g.groupName}' deleted.`;
+    });
+  }
+
+  async function handleSaveOverrides(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
+    return runAdminAction(setBusy, setBanner, async () => {
+      await adminApi("/api/company/rbac", { method: "PATCH", body: JSON.stringify(payload) });
+      await refresh();
+      return "User permission overrides saved and active sessions refreshed.";
+    });
+  }
+
+  function handleResolveApproval(approvalId: string, decision: "APPROVED" | "REJECTED"): void {
+    void runAdminAction(setBusy, setBanner, async () => {
+      await adminApi("/api/company/rbac", {
+        method: "PATCH",
+        body: JSON.stringify({ kind: "APPROVAL_DECISION", approvalId, decision }),
+      });
+      await refresh();
+      return `Approval request ${decision.toLowerCase()}.`;
+    });
+  }
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="typo-h1 text-foreground">Roles & Access Control</h1>
+          <p className="text-xs text-muted-foreground">Permission groups, per-user GRANT/DENY overrides, and maker-checker approvals.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setGroupDrawer({ open: true, editing: null })}
+          className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+        >
+          + New Permission Group
+        </button>
+      </div>
+
+      {banner && (
+        <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
+          {banner.text}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <button type="button" onClick={() => setActiveTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permission Groups</p>
+          <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Reusable module.action templates</p>
+        </button>
+        <button type="button" onClick={() => setActiveTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custom User Overrides</p>
+          <p className="mt-1.5 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Staff with explicit grant/deny rules</p>
+        </button>
+        <button type="button" onClick={() => setActiveTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Approvals</p>
+          <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.pendingApprovalsCount}</p>
+          <p className="mt-1 text-xs text-muted-foreground">Maker-checker queue awaiting decision</p>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
+        {(["GROUPS", "OVERRIDES", "APPROVALS"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setActiveTab(t)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
+          >
+            {t === "GROUPS" ? `Permission Groups (${data.groups.length})` : t === "OVERRIDES" ? `User Overrides (${data.members.length})` : `Approvals (${data.kpis.pendingApprovalsCount})`}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "GROUPS" && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {data.groups.map((g) => (
+            <div key={g.id} className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="text-sm font-bold text-foreground">{g.groupName}</h2>
+                  {g.isSystemDefault && (
+                    <span className="rounded-full border border-border bg-card-subtle px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">System</span>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{g.description ?? "Custom tenant permission template."}</p>
+                <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-muted-foreground">
+                  <span className="rounded-full bg-card-subtle px-2.5 py-0.5 text-foreground">{g.permissionSlugs.length} permissions</span>
+                  <span className="rounded-full bg-card-subtle px-2.5 py-0.5 text-foreground">{g.memberCount} members</span>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-end gap-2 border-t border-border-subtle pt-3">
+                {!g.isSystemDefault && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleDeleteGroup(g)}
+                    className="rounded-full border border-destructive-border bg-destructive-subtle px-3 py-1 text-xs font-semibold text-destructive disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setGroupDrawer({ open: true, editing: g })}
+                  className="rounded-full border border-border bg-background px-3.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
+                >
+                  Edit Matrix
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {activeTab === "OVERRIDES" && (
+        <UserOverridesPanel
+          members={data.members}
+          catalog={data.catalog}
+          groups={data.groups}
+          currentUserId={data.currentUserId}
+          busy={busy}
+          onSave={handleSaveOverrides}
+        />
+      )}
+
+      {activeTab === "APPROVALS" && (
+        <ApprovalsQueuePanel approvals={data.approvals} busy={busy} onResolve={handleResolveApproval} />
+      )}
+
+      {groupDrawer.open && (
+        <PermissionGroupDrawer
+          key={groupDrawer.editing?.id ?? "new"}
+          open={groupDrawer.open}
+          editing={groupDrawer.editing}
+          catalog={data.catalog}
+          busy={busy}
+          onClose={() => setGroupDrawer({ open: false, editing: null })}
+          onSubmit={handleSaveGroup}
+        />
+      )}
+    </section>
+  );
+}

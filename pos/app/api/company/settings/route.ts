@@ -1,0 +1,46 @@
+import type { NextRequest } from "next/server";
+import { readAdminJsonBody, withAdminApiSession } from "@/lib/company/admin/admin-route-helpers";
+import {
+  changeMyPassword,
+  createBrandDivision,
+  saveBranch,
+  updateBrandingAndRules,
+  updateCompanyProfile,
+  updateMyProfile,
+} from "@/lib/company/admin/settings-mutations";
+import { getSettingsWorkspaceData } from "@/lib/company/admin/settings-queries";
+
+export async function GET(request: NextRequest) {
+  return withAdminApiSession(request, async ({ session }) => {
+    return { data: await getSettingsWorkspaceData(session) };
+  });
+}
+
+export async function POST(request: NextRequest) {
+  return withAdminApiSession<unknown>(request, async ({ session, meta }) => {
+    const body = await readAdminJsonBody(request);
+    if (body.kind === "DIVISION") {
+      return { data: await createBrandDivision(session, body, meta), status: 201 };
+    }
+    return { data: await saveBranch(session, body, meta), status: 201 };
+  });
+}
+
+export async function PATCH(request: NextRequest) {
+  return withAdminApiSession<unknown>(request, async ({ session, meta }) => {
+    const body = await readAdminJsonBody(request);
+    if (body.kind === "PASSWORD") {
+      return { data: await changeMyPassword(session, body, meta) };
+    }
+    if (body.kind === "COMPANY_PROFILE") {
+      return { data: await updateCompanyProfile(session, body, meta) };
+    }
+    if (body.kind === "BRANCH") {
+      return { data: await saveBranch(session, body, meta) };
+    }
+    if (body.kind === "BRANDING_RULES") {
+      return { data: await updateBrandingAndRules(session, body, meta) };
+    }
+    return { data: await updateMyProfile(session, body, meta) };
+  });
+}

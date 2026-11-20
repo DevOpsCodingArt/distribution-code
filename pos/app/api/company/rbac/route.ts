@@ -1,0 +1,42 @@
+import type { NextRequest } from "next/server";
+import { readAdminJsonBody, withAdminApiSession } from "@/lib/company/admin/admin-route-helpers";
+import {
+  deletePermissionGroup,
+  resolveMakerCheckerApproval,
+  savePermissionGroup,
+  saveUserPermissionOverrides,
+} from "@/lib/company/admin/rbac-mutations";
+import { getRbacWorkspaceData } from "@/lib/company/admin/rbac-queries";
+
+export async function GET(request: NextRequest) {
+  return withAdminApiSession(request, async ({ session }) => {
+    return { data: await getRbacWorkspaceData(session) };
+  });
+}
+
+export async function POST(request: NextRequest) {
+  return withAdminApiSession(request, async ({ session, meta }) => {
+    const body = await readAdminJsonBody(request);
+    return { data: await savePermissionGroup(session, body, meta), status: 201 };
+  });
+}
+
+export async function PATCH(request: NextRequest) {
+  return withAdminApiSession<unknown>(request, async ({ session, meta }) => {
+    const body = await readAdminJsonBody(request);
+    if (body.kind === "USER_OVERRIDES") {
+      return { data: await saveUserPermissionOverrides(session, body, meta) };
+    }
+    if (body.kind === "APPROVAL_DECISION") {
+      return { data: await resolveMakerCheckerApproval(session, body, meta) };
+    }
+    return { data: await savePermissionGroup(session, body, meta) };
+  });
+}
+
+export async function DELETE(request: NextRequest) {
+  return withAdminApiSession(request, async ({ session, meta }) => {
+    const groupId = request.nextUrl.searchParams.get("groupId") ?? "";
+    return { data: await deletePermissionGroup(session, groupId, meta) };
+  });
+}

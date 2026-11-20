@@ -54,3 +54,13 @@ export function evictSessionCache(userId: string): void {
     }
   }
 }
+
+export function evictTenantSessionCache(tenantId: string): void {
+  const store = getCacheStore<unknown>();
+  const suffix = `:${tenantId}`;
+  for (const key of store.keys()) {
+    if (key.endsWith(suffix)) {
+      store.delete(key);
+    }
+  }
+}
