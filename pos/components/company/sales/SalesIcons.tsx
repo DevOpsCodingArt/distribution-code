@@ -24,7 +24,12 @@ export type SalesIconName =
   | "x"
   | "package"
   | "lock"
-  | "undo";
+  | "undo"
+  | "chevronDown"
+  | "tag"
+  | "mapPin"
+  | "phone"
+  | "layers";
 
 const PATHS: Record<SalesIconName, readonly string[]> = {
   search: ["M11 19a8 8 0 100-16 8 8 0 000 16z", "m21 21-4.35-4.35"],
@@ -60,6 +65,11 @@ const PATHS: Record<SalesIconName, readonly string[]> = {
   ],
   lock: ["M5 11h14v10H5z", "M8 11V7a4 4 0 018 0v4"],
   undo: ["M3 7v6h6", "M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13"],
+  chevronDown: ["m6 9 6 6 6-6"],
+  tag: ["M20.59 13.41l-7.17 7.17a2 2 0 01-2.83 0L2 12V2h10l8.59 8.59a2 2 0 010 2.82z", "M7 7h.01"],
+  mapPin: ["M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z", "M12 13a3 3 0 100-6 3 3 0 000 6z"],
+  phone: ["M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z"],
+  layers: ["M12 2L2 7l10 5 10-5-10-5z", "M2 17l10 5 10-5", "M2 12l10 5 10-5"],
 };
 
 export function SalesIcon({

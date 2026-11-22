@@ -9,11 +9,11 @@ import type {
 import type { CompletedSaleReceipt } from "./CheckoutTenderModal";
 import { DispatchFleetPanel } from "./DispatchFleetPanel";
 import { OrderQueuePanel } from "./OrderQueuePanel";
+import { PosRegisterView } from "./PosRegisterView";
 import { formatRs, loadShop360Payload, runSalesAction, salesApi } from "./sales-format";
 import { SalesIcon, type SalesIconName } from "./SalesIcons";
 import { PosShiftDrawer, StockTransferDrawer } from "./ShiftAndTransferDrawers";
 import { ShopSearchStage } from "./ShopSearchStage";
-import { ShopWorkspaceView } from "./ShopWorkspaceView";
 
 type HubMode = "DESK" | "QUEUE" | "DISPATCH";
 
@@ -42,7 +42,7 @@ function HubTopBar({
 }): ReactElement {
   const tabs: Array<{ id: HubMode; label: string; icon: SalesIconName; count: number | null; visible: boolean }> = [
     { id: "DESK", label: "Sell", icon: "store", count: null, visible: !data.permissions.isDriverOnly },
-    { id: "QUEUE", label: "Orders", icon: "receipt", count: data.kpis.readyToDispatchOrdersCount, visible: !data.permissions.isDriverOnly },
+    { id: "QUEUE", label: "Orders", icon: "layers", count: data.kpis.readyToDispatchOrdersCount, visible: !data.permissions.isDriverOnly },
     { id: "DISPATCH", label: "Dispatch", icon: "truck", count: data.loadSheets.length, visible: data.permissions.canDispatchFleet },
   ];
 
@@ -82,9 +82,7 @@ function HubTopBar({
             type="button"
             onClick={onOpenShift}
             className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-sm transition ${
-              data.activeShift
-                ? "border-success-border bg-success-subtle text-success"
-                : "border-border bg-card text-foreground hover:bg-card-subtle"
+              data.activeShift ? "border-success-border bg-success-subtle text-success" : "border-border bg-card text-foreground hover:bg-card-subtle"
             }`}
           >
             <span className={`h-2 w-2 rounded-full ${data.activeShift ? "bg-success" : "bg-muted-foreground"}`} />
@@ -204,11 +202,27 @@ export function SalesDispatchShell({
     });
   }
 
-  const inFocusRegister = hubMode === "DESK" && openedShop !== null;
+  async function handleCreateLoadSheet(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    return runSalesAction(setBusy, setBanner, async () => {
+      await salesApi("/api/company/sales/dispatch", { method: "POST", body: JSON.stringify(payload) });
+      await refreshAll();
+      return "Dispatch Load Sheet created and stock moved to In-Transit.";
+    });
+  }
+
+  async function handleDispatchAction(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
+    return runSalesAction(setBusy, setBanner, async () => {
+      const res = await salesApi<{ status: string }>("/api/company/sales/dispatch", { method: "PATCH", body: JSON.stringify(payload) });
+      await refreshAll();
+      return `Dispatch updated (${res.status.replaceAll("_", " ")}).`;
+    });
+  }
+
+  const inActiveRegister = hubMode === "DESK" && openedShop !== null;
 
   return (
-    <section className="space-y-4">
-      {!inFocusRegister && (
+    <section className="space-y-3.5">
+      {!inActiveRegister && (
         <HubTopBar
           data={data}
           hubMode={hubMode}
@@ -219,7 +233,7 @@ export function SalesDispatchShell({
       )}
 
       {banner && (
-        <div role={banner.isError ? "alert" : "status"} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
+        <div role={banner.isError ? "alert" : "status"} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
           <span>{banner.text}</span>
           <button type="button" aria-label="Dismiss message" onClick={() => setBanner(null)} className="rounded-md p-0.5 opacity-75 hover:opacity-100">
             <SalesIcon name="x" className="h-3.5 w-3.5" />
@@ -229,15 +243,14 @@ export function SalesDispatchShell({
 
       {hubMode === "DESK" && (
         openedShop ? (
-          <ShopWorkspaceView
+          <PosRegisterView
+            workspaceData={data}
             shopData={openedShop}
-            warehouses={data.warehouses}
-            permissions={data.permissions}
-            activeShift={data.activeShift}
             busy={busy}
             onSwitchShop={() => setOpenedShop(null)}
             onChangeWarehouse={handleChangeWarehouse}
             onOpenShift={() => setShiftOpen(true)}
+            onOpenTransfer={() => setTransferOpen(true)}
             onCheckout={handleCheckout}
             onOrderAction={handleOrderAction}
             onQuickCollection={(payload) =>
@@ -247,6 +260,8 @@ export function SalesDispatchShell({
                 return `Receipt ${out.result.receiptNumber} recorded.`;
               })
             }
+            onCreateLoadSheet={handleCreateLoadSheet}
+            onDispatchAction={handleDispatchAction}
           />
         ) : (
           <ShopSearchStage data={data} onOpenShop={handleOpenShop} onOpenWalkIn={handleOpenWalkIn} onNavigateTab={setHubMode} />
@@ -258,25 +273,7 @@ export function SalesDispatchShell({
       )}
 
       {hubMode === "DISPATCH" && (
-        <DispatchFleetPanel
-          data={data}
-          busy={busy}
-          onCreateLoadSheet={(payload) =>
-            runSalesAction(setBusy, setBanner, async () => {
-              await salesApi("/api/company/sales/dispatch", { method: "POST", body: JSON.stringify(payload) });
-              await refreshAll();
-              return "Dispatch Load Sheet created and stock moved to In-Transit.";
-            })
-          }
-          onDispatchAction={(payload) =>
-            runSalesAction(setBusy, setBanner, async () => {
-              const res = await salesApi<{ status: string }>("/api/company/sales/dispatch", { method: "PATCH", body: JSON.stringify(payload) });
-              await refreshAll();
-              return `Dispatch updated (${res.status.replaceAll("_", " ")}).`;
-            })
-          }
-          onOrderAction={handleOrderAction}
-        />
+        <DispatchFleetPanel data={data} busy={busy} onCreateLoadSheet={handleCreateLoadSheet} onDispatchAction={handleDispatchAction} onOrderAction={handleOrderAction} />
       )}
 
       <PosShiftDrawer

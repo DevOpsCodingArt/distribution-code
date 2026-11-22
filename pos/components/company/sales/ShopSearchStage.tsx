@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SalesWorkspacePayload, ShopCardDto } from "@/lib/company/sales/sales-types";
+import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { computeCreditPct, formatQty, formatRs, TIER_LABELS } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
 
@@ -10,147 +12,120 @@ function shopInitials(name: string): string {
   return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "SH";
 }
 
-function getShopStatus(shop: ShopCardDto): { label: string; dot: string; tone: string } {
-  if (shop.hasChequeBounceLock) {
-    return { label: "Bounce Locked", dot: "bg-destructive", tone: "text-destructive" };
-  }
-  if (shop.overdueBillsCount > 0) {
-    return { label: `${shop.overdueBillsCount} Overdue · ${shop.openUnpaidBillsCount} Open`, dot: "bg-warning", tone: "text-warning" };
-  }
-  if (shop.isAssignedToMe) {
-    return { label: "Your Route · Ready", dot: "bg-success", tone: "text-success" };
-  }
-  return { label: "Ready to Bill", dot: "bg-success", tone: "text-muted-foreground" };
+function getShopStatusMeta(shop: ShopCardDto): { label: string; dot: string; tone: string } {
+  if (shop.hasChequeBounceLock) return { label: "Bounce Locked", dot: "bg-destructive", tone: "text-destructive" };
+  if (shop.overdueBillsCount > 0) return { label: `${shop.overdueBillsCount} Overdue`, dot: "bg-warning", tone: "text-warning" };
+  if (shop.isAssignedToMe) return { label: "Your Route", dot: "bg-success", tone: "text-success" };
+  return { label: "Ready", dot: "bg-success", tone: "text-muted-foreground" };
 }
 
-function ShopDirectoryCard({ shop, onOpen }: { shop: ShopCardDto; onOpen: (shop: ShopCardDto) => void }): ReactElement {
+function ShopStreamRow({ shop, onOpen }: { shop: ShopCardDto; onOpen: (shop: ShopCardDto) => void }): ReactElement {
   const pct = computeCreditPct(shop.currentOutstandingBalance, shop.creditLimitAmount);
   const barTone = shop.hasChequeBounceLock || pct >= 90 ? "bg-destructive" : pct >= 70 ? "bg-warning" : "bg-primary";
-  const status = getShopStatus(shop);
+  const st = getShopStatusMeta(shop);
 
   return (
     <button
       type="button"
       onClick={() => onOpen(shop)}
-      className={`group flex w-full flex-col justify-between rounded-2xl border bg-card p-4 text-left shadow-sm transition-shadow duration-150 hover:border-primary/60 hover:shadow-md ${
-        shop.hasChequeBounceLock ? "border-destructive-border" : "border-border-subtle"
-      }`}
+      className="group flex w-full flex-col gap-3 border-b border-border-subtle px-4 py-3.5 text-left transition hover:bg-card-subtle/60 sm:flex-row sm:items-center sm:justify-between"
     >
-      <div className="space-y-3.5">
-        <div className="flex items-start gap-3">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-bold ${
-            shop.hasChequeBounceLock ? "bg-destructive-subtle text-destructive" : "bg-primary-subtle text-primary"
-          }`}>
-            {shopInitials(shop.shopOrBuyerName)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
-                {shop.shopOrBuyerName}
-              </h3>
-              <span className="shrink-0 rounded-full bg-card-subtle px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                {TIER_LABELS[shop.buyerTier]}
-              </span>
-            </div>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-              {shop.beatName ?? "Unassigned Beat"} · <span className="font-mono">{shop.phone}</span>
-            </p>
-          </div>
+      <div className="flex min-w-0 items-center gap-3">
+        <div className={`relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl font-mono text-xs font-bold ${
+          shop.hasChequeBounceLock ? "bg-destructive-subtle text-destructive" : "bg-primary-subtle text-primary"
+        }`}>
+          {shop.shopPhotoUrl ? (
+            <Image src={buildMediaViewUrl(shop.shopPhotoUrl)} alt={shop.shopOrBuyerName} fill unoptimized sizes="44px" className="object-cover" />
+          ) : (
+            shopInitials(shop.shopOrBuyerName)
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 border-t border-border-subtle pt-3">
-          <div>
-            <p className="text-[11px] text-muted-foreground">Khata Due</p>
-            <p className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${shop.hasChequeBounceLock ? "text-destructive" : "text-foreground"}`}>
-              {formatRs(shop.currentOutstandingBalance)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[11px] text-muted-foreground">Available Credit</p>
-            <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-primary">
-              {formatRs(shop.availableCreditRs)}
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div className={`h-full rounded-full ${barTone}`} style={{ width: `${pct}%` }} />
-          </div>
-          <div className="flex items-center justify-between text-[11px]">
-            <span className={`inline-flex items-center gap-1.5 font-medium ${status.tone}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-              {status.label}
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate text-sm font-bold text-foreground group-hover:text-primary">{shop.shopOrBuyerName}</span>
+            <span className="rounded-full bg-card-subtle px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+              {TIER_LABELS[shop.buyerTier]}
             </span>
-            <span className="font-mono text-muted-foreground">{pct}% used</span>
+            <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${st.tone}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
+              {st.label}
+            </span>
           </div>
+          <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
+            {shop.customerCode} · {shop.beatName ?? "Unassigned Beat"} · {shop.phone}
+          </p>
         </div>
       </div>
 
-      <div className="mt-3.5 flex items-center justify-between border-t border-border-subtle pt-2.5 text-xs">
-        <span className="font-mono text-[11px] text-muted-foreground">{shop.customerCode}</span>
-        <span className="font-semibold text-primary group-hover:underline">Open Register →</span>
+      <div className="flex shrink-0 items-center gap-5 sm:justify-end">
+        <div className="text-left sm:text-right">
+          <p className="text-[10px] uppercase text-muted-foreground">Khata Due</p>
+          <p className={`font-mono text-xs font-bold tabular-nums ${shop.hasChequeBounceLock ? "text-destructive" : "text-foreground"}`}>
+            {formatRs(shop.currentOutstandingBalance)}
+          </p>
+        </div>
+        <div className="w-28">
+          <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
+            <span>Avail</span>
+            <span className="font-bold text-primary">{formatRs(shop.availableCreditRs)}</span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div className={`h-full rounded-full ${barTone}`} style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+        <span className="hidden rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground md:inline-block">
+          Open →
+        </span>
       </div>
     </button>
   );
 }
 
-function ShopDirectoryTable({ shops, onOpen }: { shops: ShopCardDto[]; onOpen: (shop: ShopCardDto) => void }): ReactElement {
+function LauncherKpiBar({
+  data,
+  onNavigateTab,
+}: {
+  data: SalesWorkspacePayload;
+  onNavigateTab: (tab: "QUEUE" | "DISPATCH") => void;
+}): ReactElement {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-border-subtle bg-background/60 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-          <tr>
-            <th className="px-4 py-3">Shop &amp; Route</th>
-            <th className="px-4 py-3">Tier</th>
-            <th className="px-4 py-3 text-right">Khata Due</th>
-            <th className="px-4 py-3 text-right">Avail Credit</th>
-            <th className="px-4 py-3">Status</th>
-            <th className="px-4 py-3 text-right">Action</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border-subtle">
-          {shops.map((shop) => {
-            const st = getShopStatus(shop);
-            return (
-              <tr key={shop.id} className="hover:bg-background/50">
-                <td className="px-4 py-3">
-                  <div className="font-semibold text-foreground">{shop.shopOrBuyerName}</div>
-                  <div className="font-mono text-[11px] text-muted-foreground">
-                    {shop.customerCode} · {shop.beatName ?? "No Beat"} · {shop.phone}
-                  </div>
-                </td>
-                <td className="px-4 py-3">
-                  <span className="rounded-full bg-card-subtle px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                    {TIER_LABELS[shop.buyerTier]}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-foreground">
-                  {formatRs(shop.currentOutstandingBalance)}
-                </td>
-                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-primary">
-                  {formatRs(shop.availableCreditRs)}
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`inline-flex items-center gap-1.5 font-medium ${st.tone}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />
-                    {st.label}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(shop)}
-                    className="rounded-xl bg-primary-subtle px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
-                  >
-                    Open
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-card p-3.5 shadow-sm">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-subtle text-success"><SalesIcon name="cash" className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-muted-foreground">Today Counter Sales</p>
+          <p className="truncate font-mono text-base font-bold tabular-nums text-foreground">{formatRs(data.kpis.todayCounterSalesRs)}</p>
+          <p className="text-[10px] text-muted-foreground">{data.kpis.todayCounterBillsCount} bill(s)</p>
+        </div>
+      </div>
+
+      <button type="button" onClick={() => onNavigateTab("QUEUE")} className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-card p-3.5 text-left shadow-sm transition hover:border-primary/40">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-subtle text-primary"><SalesIcon name="layers" className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-muted-foreground">Ready to Dispatch</p>
+          <p className="font-mono text-base font-bold tabular-nums text-foreground">{data.kpis.readyToDispatchOrdersCount} Orders</p>
+          <p className="text-[10px] text-primary">View queue →</p>
+        </div>
+      </button>
+
+      <div className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-card p-3.5 shadow-sm">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-warning-subtle text-warning"><SalesIcon name="lock" className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-muted-foreground">Soft-Locked Stock</p>
+          <p className="font-mono text-base font-bold tabular-nums text-foreground">{formatQty(data.kpis.activeSoftLockUnits)} Units</p>
+          <p className="text-[10px] text-muted-foreground">Protected reservations</p>
+        </div>
+      </div>
+
+      <button type="button" disabled={!data.permissions.canDispatchFleet} onClick={() => onNavigateTab("DISPATCH")} className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-card p-3.5 text-left shadow-sm transition hover:border-primary/40 disabled:cursor-default">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground"><SalesIcon name="truck" className="h-5 w-5" /></div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium text-muted-foreground">In-Transit Fleet</p>
+          <p className="font-mono text-base font-bold tabular-nums text-foreground">{data.kpis.inTransitLoadSheetsCount} Active</p>
+          <p className="text-[10px] text-muted-foreground">{data.kpis.pendingEpodStopsCount} pending e-POD</p>
+        </div>
+      </button>
     </div>
   );
 }
@@ -168,7 +143,6 @@ export function ShopSearchStage({
 }): ReactElement {
   const [search, setSearch] = useState("");
   const [beatFilter, setBeatFilter] = useState("ALL");
-  const [viewMode, setViewMode] = useState<"GRID" | "LIST">("GRID");
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -196,7 +170,7 @@ export function ShopSearchStage({
     );
   });
 
-  function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
+  function handleEnter(e: React.KeyboardEvent<HTMLInputElement>): void {
     if (e.key === "Enter" && filteredShops.length > 0) {
       e.preventDefault();
       onOpenShop(filteredShops[0]);
@@ -204,134 +178,110 @@ export function ShopSearchStage({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Lightweight 4-Metric Bar */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex items-center gap-3.5 rounded-2xl border border-border-subtle bg-card p-3.5 shadow-sm">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-success-subtle text-success">
-            <SalesIcon name="cash" className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">Today Counter Sales</p>
-            <p className="truncate font-mono text-lg font-bold tabular-nums text-foreground">{formatRs(data.kpis.todayCounterSalesRs)}</p>
-            <p className="text-[11px] text-muted-foreground">{data.kpis.todayCounterBillsCount} desk bill(s)</p>
-          </div>
-        </div>
+    <div className="space-y-4">
+      <LauncherKpiBar data={data} onNavigateTab={onNavigateTab} />
 
-        <button type="button" onClick={() => onNavigateTab("QUEUE")} className="flex items-center gap-3.5 rounded-2xl border border-border-subtle bg-card p-3.5 text-left shadow-sm transition hover:border-primary/40">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-subtle text-primary">
-            <SalesIcon name="receipt" className="h-5 w-5" />
+      <div className="flex min-h-[460px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:flex-row">
+        {/* Left Route Beat Filter Rail */}
+        <aside className="flex shrink-0 flex-col border-b border-border bg-card-subtle/40 lg:w-56 lg:border-b-0 lg:border-r">
+          <div className="border-b border-border-subtle px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            Route Beats
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">Ready to Dispatch</p>
-            <p className="font-mono text-lg font-bold tabular-nums text-foreground">{data.kpis.readyToDispatchOrdersCount} Orders</p>
-            <p className="text-[11px] text-primary">Open queue →</p>
-          </div>
-        </button>
-
-        <div className="flex items-center gap-3.5 rounded-2xl border border-border-subtle bg-card p-3.5 shadow-sm">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-warning-subtle text-warning">
-            <SalesIcon name="lock" className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">Soft-Locked Stock</p>
-            <p className="font-mono text-lg font-bold tabular-nums text-foreground">{formatQty(data.kpis.activeSoftLockUnits)} Units</p>
-            <p className="text-[11px] text-muted-foreground">Reserved on active orders</p>
-          </div>
-        </div>
-
-        <button type="button" disabled={!data.permissions.canDispatchFleet} onClick={() => onNavigateTab("DISPATCH")} className="flex items-center gap-3.5 rounded-2xl border border-border-subtle bg-card p-3.5 text-left shadow-sm transition hover:border-primary/40 disabled:cursor-default">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-            <SalesIcon name="truck" className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">In-Transit Fleet</p>
-            <p className="font-mono text-lg font-bold tabular-nums text-foreground">{data.kpis.inTransitLoadSheetsCount} Active</p>
-            <p className="text-[11px] text-muted-foreground">{data.kpis.pendingEpodStopsCount} pending e-POD drop(s)</p>
-          </div>
-        </button>
-      </div>
-
-      {/* Primary Search + Quick Walk-In Launcher */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <SalesIcon name="search" className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            ref={searchRef}
-            aria-label="Search shop name, phone, code, or route beat"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Search shop name, phone, code, or beat — press Enter to open top match..."
-            className="w-full rounded-full border border-input bg-card py-3 pl-11 pr-16 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-          />
-          <kbd className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
-            ⌘K
-          </kbd>
-        </div>
-
-        {data.permissions.canDeskBill && (
-          <button
-            type="button"
-            onClick={onOpenWalkIn}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary-hover"
-          >
-            <SalesIcon name="cash" className="h-4 w-4" />
-            Walk-In Cash Desk (MRP)
-          </button>
-        )}
-      </div>
-
-      {/* Beat Chips + Grid/List Toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setBeatFilter("ALL")}
-            className={`rounded-full px-3.5 py-1.5 transition ${beatFilter === "ALL" ? "bg-foreground text-background shadow-sm" : "border border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
-          >
-            All Shops ({data.shops.length})
-          </button>
-          {data.beats.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => setBeatFilter(beatFilter === b.id ? "ALL" : b.id)}
-              className={`rounded-full px-3.5 py-1.5 transition ${beatFilter === b.id ? "bg-foreground text-background shadow-sm" : "border border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
-            >
-              {b.beatName}
-            </button>
-          ))}
-          {overdueCount > 0 && (
+          <div className="flex flex-row gap-1 overflow-x-auto p-2 lg:flex-1 lg:flex-col lg:gap-0 lg:divide-y lg:divide-border-subtle/50 lg:overflow-y-auto lg:p-0">
             <button
               type="button"
-              onClick={() => setBeatFilter(beatFilter === "OVERDUE" ? "ALL" : "OVERDUE")}
-              className={`rounded-full border px-3.5 py-1.5 transition ${beatFilter === "OVERDUE" ? "border-destructive bg-destructive text-destructive-foreground" : "border-destructive-border bg-destructive-subtle text-destructive"}`}
+              onClick={() => setBeatFilter("ALL")}
+              className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-xs font-semibold transition lg:rounded-none ${
+                beatFilter === "ALL" ? "bg-primary text-primary-foreground" : "text-foreground/85 hover:bg-card"
+              }`}
             >
-              Overdue / Locked ({overdueCount})
+              <span>All Shops</span>
+              <span className="font-mono text-[10px] opacity-80">{data.shops.length}</span>
             </button>
+            {data.beats.map((b) => {
+              const active = beatFilter === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setBeatFilter(b.id)}
+                  className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-xs font-semibold transition lg:rounded-none ${
+                    active ? "bg-primary text-primary-foreground" : "text-foreground/85 hover:bg-card"
+                  }`}
+                >
+                  <span className="truncate">{b.beatName}</span>
+                  <span className="font-mono text-[10px] opacity-80">{data.shops.filter((s) => s.beatId === b.id).length}</span>
+                </button>
+              );
+            })}
+            {overdueCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setBeatFilter("OVERDUE")}
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left text-xs font-semibold transition lg:rounded-none ${
+                  beatFilter === "OVERDUE" ? "bg-destructive text-destructive-foreground" : "text-destructive hover:bg-destructive-subtle"
+                }`}
+              >
+                <span>Overdue / Locked</span>
+                <span className="font-mono text-[10px]">{overdueCount}</span>
+              </button>
+            )}
+          </div>
+
+          {data.permissions.canDeskBill && (
+            <div className="border-t border-border-subtle p-3">
+              <button
+                type="button"
+                onClick={onOpenWalkIn}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 py-2.5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover"
+              >
+                <SalesIcon name="cash" className="h-4 w-4" />
+                Walk-In Cash Desk
+              </button>
+            </div>
           )}
-        </div>
+        </aside>
 
-        <div className="flex items-center rounded-xl border border-border-subtle bg-card p-1 shadow-sm">
-          <button type="button" aria-label="Grid view" onClick={() => setViewMode("GRID")} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${viewMode === "GRID" ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"}`}><SalesIcon name="grid" className="h-3.5 w-3.5" />Grid</button>
-          <button type="button" aria-label="List view" onClick={() => setViewMode("LIST")} className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${viewMode === "LIST" ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"}`}><SalesIcon name="list" className="h-3.5 w-3.5" />List</button>
+        {/* Right Shop Stream */}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card-subtle/20 px-4 py-2.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+              Select Shop to Open POS ({filteredShops.length})
+            </span>
+            <div className="relative w-full sm:w-80">
+              <SalesIcon name="search" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                ref={searchRef}
+                aria-label="Search shop name, phone, code, or beat"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={handleEnter}
+                placeholder="Search shop, phone, code (Enter opens #1)..."
+                className="w-full rounded-lg border border-input bg-input-background py-1.5 pl-9 pr-11 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+              />
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-kbd-border bg-kbd-bg px-1 py-0.2 font-mono text-[9px] text-kbd-foreground">
+                ⌘K
+              </kbd>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            {filteredShops.length === 0 ? (
+              <div className="p-12 text-center">
+                <p className="text-sm font-semibold text-foreground">No matching shops found</p>
+                <p className="mt-1 text-xs text-muted-foreground">Clear your search or register shops in Wholesale &amp; Retail Directory.</p>
+                {search && (
+                  <button type="button" onClick={() => { setSearch(""); setBeatFilter("ALL"); }} className="mt-3 rounded-lg border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredShops.map((shop) => <ShopStreamRow key={shop.id} shop={shop} onOpen={onOpenShop} />)
+            )}
+          </div>
         </div>
       </div>
-
-      {filteredShops.length === 0 ? (
-        <div className="rounded-2xl border border-border-subtle bg-card p-12 text-center shadow-sm">
-          <p className="text-sm font-semibold text-foreground">No matching shops found</p>
-          <p className="mt-1 text-xs text-muted-foreground">Try clearing your search or register shops in Wholesale &amp; Retail Directory.</p>
-          {search && <button type="button" onClick={() => { setSearch(""); setBeatFilter("ALL"); }} className="mt-4 rounded-full border border-border bg-background px-4 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle">Reset Filters</button>}
-        </div>
-      ) : viewMode === "LIST" ? (
-        <ShopDirectoryTable shops={filteredShops} onOpen={onOpenShop} />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filteredShops.map((shop) => <ShopDirectoryCard key={shop.id} shop={shop} onOpen={onOpenShop} />)}
-        </div>
-      )}
     </div>
   );
 }

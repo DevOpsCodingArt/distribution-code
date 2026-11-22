@@ -5,7 +5,21 @@ import type {
   OrderFulfillmentStatus,
   ShopCardDto,
   ShopWorkspacePayload,
+  UomLevel,
 } from "@/lib/company/sales/sales-types";
+
+export interface CartItemDraft {
+  productId: string;
+  productName: string;
+  skuCode: string;
+  orderedUom: UomLevel;
+  uomFactor: number;
+  orderedQty: number;
+  standardUnitPrice: number;
+  negotiatedUnitPrice: number;
+  floorPrice: number | null;
+  readyBaseQty: number;
+}
 
 export const TIER_LABELS: Record<BuyerTier, string> = {
   END_USER_MRP: "Walk-In MRP",
@@ -128,7 +142,7 @@ export function toKhataCustomer(shop: ShopCardDto): CustomerKhataRowDto {
     customerCode: shop.customerCode,
     shopOrBuyerName: shop.shopOrBuyerName,
     phone: shop.phone,
-    whatsappPhone: null,
+    whatsappPhone: shop.whatsappPhone,
     buyerTier: shop.buyerTier,
     allowCreditBilling: shop.allowCreditBilling,
     allowChequePayment: true,
@@ -141,4 +155,10 @@ export function toKhataCustomer(shop: ShopCardDto): CustomerKhataRowDto {
     hasChequeBounceLock: shop.hasChequeBounceLock,
     isVerifiedActive: true,
   };
+}
+
+export function triggerThermalReceiptPrint(): void {
+  document.body.classList.add("pos-printing-receipt");
+  window.print();
+  window.setTimeout(() => document.body.classList.remove("pos-printing-receipt"), 400);
 }

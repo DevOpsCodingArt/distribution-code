@@ -2,7 +2,7 @@
 
 import { useState, type ReactElement } from "react";
 import type { SalesPermissionsDto, SalesWarehouseDto, ShopCardDto } from "@/lib/company/sales/sales-types";
-import { formatRs } from "./sales-format";
+import { formatRs, triggerThermalReceiptPrint } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
 
 type TenderTab = "CASH" | "BANK" | "CREDIT" | "SPLIT";
@@ -67,29 +67,31 @@ function ReceiptConfirmationView({ receipt, onDone }: { receipt: CompletedSaleRe
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-subtle text-success">
         <SalesIcon name="check" className="h-7 w-7" />
       </div>
-      <div>
-        <h2 className="text-lg font-bold text-foreground">Sale Completed</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">
-          {receipt.shopName} · <span className="font-mono font-semibold text-foreground">{receipt.invoiceNumber ?? receipt.orderNumber}</span>
-        </p>
-      </div>
-      <div className="space-y-2 rounded-2xl border border-border-subtle bg-card-subtle/60 p-4 text-left text-xs">
-        <div className="flex justify-between"><span className="text-muted-foreground">Net Bill Total</span><span className="font-mono font-bold text-foreground">{formatRs(receipt.netPayableAmount)}</span></div>
-        <div className="flex justify-between"><span className="text-muted-foreground">Cash Received</span><span className="font-mono font-semibold text-foreground">{formatRs(receipt.cashPaidAmount)}</span></div>
-        {Number(receipt.cardOrQrPaidAmount) > 0 && (
-          <div className="flex justify-between"><span className="text-muted-foreground">Bank / QR Paid</span><span className="font-mono font-semibold text-foreground">{formatRs(receipt.cardOrQrPaidAmount)}</span></div>
-        )}
-        {receipt.changeDueRs > 0.005 && (
-          <div className="flex justify-between border-t border-border-subtle pt-2 text-sm">
-            <span className="font-semibold text-success">Change to Return</span>
-            <span className="font-mono font-bold text-success">{formatRs(receipt.changeDueRs)}</span>
-          </div>
-        )}
+      <div className="pos-receipt-print space-y-3 rounded-2xl border border-receipt-border bg-receipt-paper p-4 text-left text-xs text-receipt-ink">
+        <div className="border-b border-dashed border-receipt-border pb-2 text-center">
+          <p className="text-sm font-bold text-receipt-ink">Sale Completed</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
+            {receipt.shopName} · <span className="font-mono font-semibold text-receipt-ink">{receipt.invoiceNumber ?? receipt.orderNumber}</span>
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex justify-between"><span className="text-muted-foreground">Net Bill Total</span><span className="font-mono font-bold">{formatRs(receipt.netPayableAmount)}</span></div>
+          <div className="flex justify-between"><span className="text-muted-foreground">Cash Received</span><span className="font-mono font-semibold">{formatRs(receipt.cashPaidAmount)}</span></div>
+          {Number(receipt.cardOrQrPaidAmount) > 0 && (
+            <div className="flex justify-between"><span className="text-muted-foreground">Bank / QR Paid</span><span className="font-mono font-semibold">{formatRs(receipt.cardOrQrPaidAmount)}</span></div>
+          )}
+          {receipt.changeDueRs > 0.005 && (
+            <div className="flex justify-between border-t border-dashed border-receipt-border pt-2 text-sm">
+              <span className="font-semibold text-success">Change to Return</span>
+              <span className="font-mono font-bold text-success">{formatRs(receipt.changeDueRs)}</span>
+            </div>
+          )}
+        </div>
       </div>
       <div className="flex items-center gap-2.5">
-        <button type="button" onClick={() => window.print()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
+        <button type="button" onClick={triggerThermalReceiptPrint} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
           <SalesIcon name="printer" className="h-4 w-4" />
-          Print Receipt
+          Print 80mm Slip
         </button>
         <button type="button" onClick={onDone} className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover">
           Done · Next Sale

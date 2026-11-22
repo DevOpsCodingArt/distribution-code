@@ -74,7 +74,13 @@ export interface ShopCardDto {
   id: string;
   customerCode: string;
   shopOrBuyerName: string;
+  ownerContactName: string | null;
   phone: string;
+  whatsappPhone: string | null;
+  address: string | null;
+  channelType: string;
+  shopPhotoUrl: string | null;
+  lastOrderDate: string | null;
   buyerTier: BuyerTier;
   beatId: string | null;
   beatName: string | null;

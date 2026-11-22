@@ -456,3 +456,25 @@ input[type="number"],
     animation: none;
   }
 }
+
+/* 80mm Thermal Receipt Print Mode (POS Check & Confirmation Slip) */
+@media print {
+  body.pos-printing-receipt * {
+    visibility: hidden;
+  }
+  body.pos-printing-receipt .pos-receipt-print,
+  body.pos-printing-receipt .pos-receipt-print * {
+    visibility: visible;
+  }
+  body.pos-printing-receipt .pos-receipt-print {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    padding: 4mm;
+    background: var(--receipt-paper);
+    color: var(--receipt-ink);
+    box-shadow: none;
+    border: none;
+  }
+}
