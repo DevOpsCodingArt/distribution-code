@@ -1,0 +1,33 @@
+import type { NextRequest } from "next/server";
+import { handleOrderAction } from "@/lib/company/sales/order-lifecycle-mutations";
+import { createSaleOrOrder } from "@/lib/company/sales/pos-order-mutations";
+import { readSalesJsonBody, withSalesApiSession } from "@/lib/company/sales/sales-route-helpers";
+import { getShopWorkspaceData } from "@/lib/company/sales/shop-360-query";
+import { getSalesWorkspaceData } from "@/lib/company/sales/shop-workspace-queries";
+
+export async function GET(request: NextRequest) {
+  return withSalesApiSession<unknown>(request, async ({ session }) => {
+    const sp = request.nextUrl.searchParams;
+    const shopId = sp.get("shopId");
+    const isWalkIn = sp.get("walkIn") === "1";
+    const warehouseId = sp.get("warehouseId");
+    if (shopId || isWalkIn) {
+      return { data: await getShopWorkspaceData(session, { customerId: shopId, isWalkIn, warehouseId }) };
+    }
+    return { data: await getSalesWorkspaceData(session) };
+  });
+}
+
+export async function POST(request: NextRequest) {
+  return withSalesApiSession(request, async ({ session, meta }) => {
+    const body = await readSalesJsonBody(request);
+    return { data: await createSaleOrOrder(session, body, meta), status: 201 };
+  });
+}
+
+export async function PATCH(request: NextRequest) {
+  return withSalesApiSession(request, async ({ session, meta }) => {
+    const body = await readSalesJsonBody(request);
+    return { data: await handleOrderAction(session, body, meta) };
+  });
+}

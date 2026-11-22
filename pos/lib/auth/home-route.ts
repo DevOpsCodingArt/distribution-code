@@ -13,9 +13,9 @@ export const ROLE_PRIMARY_ROUTE: Record<
   SAAS_SUPER_ADMIN: { path: "/admin", permission: "admin.manage_tenants" },
   OWNER_CEO: { path: "/company", permission: "dashboard.view_kpi" },
   OPERATIONS_MANAGER: { path: "/company", permission: "dashboard.view_kpi" },
-  BILLING_OPERATOR_POS: { path: "/company/pos", permission: "pos.counter_bill" },
-  ORDER_TAKER_SFA: { path: "/company/orders", permission: "orders.soft_lock" },
-  VAN_SALESMAN: { path: "/company/orders", permission: "orders.soft_lock" },
+  BILLING_OPERATOR_POS: { path: "/company/sales", permission: "pos.counter_bill" },
+  ORDER_TAKER_SFA: { path: "/company/sales", permission: "orders.soft_lock" },
+  VAN_SALESMAN: { path: "/company/sales", permission: "orders.soft_lock" },
   WAREHOUSE_MANAGER: {
     path: "/company/inventory",
     permission: "inventory.blind_grn",
@@ -29,7 +29,7 @@ export const ROLE_PRIMARY_ROUTE: Record<
     permission: "inventory.blind_grn",
   },
   DELIVERY_DRIVER: {
-    path: "/company/dispatch",
+    path: "/company/sales",
     permission: "dispatch.manage_epod",
   },
   FINANCE_CASHIER: {

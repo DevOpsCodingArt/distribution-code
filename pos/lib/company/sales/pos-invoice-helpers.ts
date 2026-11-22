@@ -1,0 +1,184 @@
+import { and, asc, eq, sql } from "drizzle-orm";
+import type { DatabaseTransaction } from "@/db";
+import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
+import { customers, posShiftSessions, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
+import { paymentCollections } from "@/db/schema/08-finance-roznamcha-gl";
+import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
+import { fromCents, toCents, toScale4 } from "@/lib/core-engine/money";
+import { makeSalesCode } from "./sales-route-helpers";
+import { adjustStockBucketInTx } from "./stock-bucket-ops";
+
+const BI_ZERO = BigInt(0);
+
+export async function ensureWalkInCustomerInTx(tx: DatabaseTransaction, tenantId: string) {
+  const [existing] = await tx
+    .select()
+    .from(customers)
+    .where(and(eq(customers.tenantId, tenantId), eq(customers.customerCode, "WALKIN-COUNTER")))
+    .limit(1);
+  if (existing) return existing;
+  const [created] = await tx
+    .insert(customers)
+    .values({
+      tenantId,
+      customerCode: "WALKIN-COUNTER",
+      shopOrBuyerName: "Walk-In Cash Desk",
+      phone: "0000000000",
+      buyerTier: "END_USER_MRP",
+      channelType: "WALK_IN_END_USER",
+      allowCreditBilling: false,
+      allowChequePayment: false,
+      creditLimitAmount: "0.00",
+    })
+    .returning();
+  return created;
+}
+
+export async function preemptLocksForProductInTx(
+  tx: DatabaseTransaction,
+  params: { tenantId: string; warehouseId: string; productId: string; neededScale4: bigint; actorUserId: string; reason: string | null }
+): Promise<bigint> {
+  const activeLocks = await tx
+    .select({
+      id: stockReservations.id,
+      salesOrderId: stockReservations.salesOrderId,
+      batchId: stockReservations.batchId,
+      reservedBaseQty: stockReservations.reservedBaseQty,
+    })
+    .from(stockReservations)
+    .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
+    .where(
+      and(
+        eq(stockReservations.tenantId, params.tenantId),
+        eq(stockReservations.productId, params.productId),
+        eq(stockBalances.warehouseId, params.warehouseId),
+        eq(stockReservations.status, "ACTIVE_LOCK"),
+        sql`${stockReservations.softLockExpiresAt} > NOW()`
+      )
+    )
+    .orderBy(asc(stockReservations.reservedAt));
+
+  let freed = BI_ZERO;
+  const toPreempt: typeof activeLocks = [];
+  for (const lock of activeLocks) {
+    if (freed >= params.neededScale4) break;
+    toPreempt.push(lock);
+    freed += toScale4(lock.reservedBaseQty);
+  }
+
+  await Promise.all(
+    toPreempt.map(async (lock) => {
+      const q = toScale4(lock.reservedBaseQty);
+      await tx
+        .update(stockReservations)
+        .set({ status: "OVERRIDDEN_BY_POS_PRIORITY", overriddenByUserId: params.actorUserId, overrideNotes: params.reason ?? "Preempted by Counter POS" })
+        .where(eq(stockReservations.id, lock.id));
+      await tx.update(salesOrders).set({ fulfillmentStatus: "BACKORDERED_SHORT_STOCK" }).where(eq(salesOrders.id, lock.salesOrderId));
+      await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
+      await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
+    })
+  );
+  return freed;
+}
+
+export async function finalizeImmediateInvoiceInTx(
+  tx: DatabaseTransaction,
+  params: {
+    tenantId: string;
+    actorUserId: string;
+    mode: "DESK_SALE" | "VAN_SALE";
+    orderId: string;
+    customerId: string;
+    customerName: string;
+    customerBalance: string;
+    netTotalCents: bigint;
+    cashCents: bigint;
+    cardCents: bigint;
+    creditDeltaCents: bigint;
+    totalCogsCents: bigint;
+  }
+): Promise<{ invoiceId: string; invoiceNumber: string }> {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const invoiceNumber = makeSalesCode("INV");
+
+  const [activeShift] =
+    params.mode === "DESK_SALE"
+      ? await tx
+          .select()
+          .from(posShiftSessions)
+          .where(and(eq(posShiftSessions.tenantId, params.tenantId), eq(posShiftSessions.cashierUserId, params.actorUserId), eq(posShiftSessions.isClosed, false)))
+          .limit(1)
+      : [];
+
+  const [inv] = await tx
+    .insert(salesInvoices)
+    .values({
+      tenantId: params.tenantId,
+      salesOrderId: params.orderId,
+      customerId: params.customerId,
+      posShiftId: activeShift?.id ?? null,
+      invoiceNumber,
+      invoiceDate: todayIso,
+      grossAmount: fromCents(params.netTotalCents),
+      netPayableAmount: fromCents(params.netTotalCents),
+      cashPaidAmount: fromCents(params.cashCents),
+      cardOrQrPaidAmount: fromCents(params.cardCents),
+      balanceDueOnKhata: fromCents(params.creditDeltaCents),
+      epodStatus: "COUNTER_HANDOVER",
+      deliveredAt: new Date(),
+    })
+    .returning({ id: salesInvoices.id });
+
+  if (activeShift && params.cashCents > BI_ZERO) {
+    await tx
+      .update(posShiftSessions)
+      .set({ systemExpectedCash: fromCents(toCents(activeShift.systemExpectedCash) + params.cashCents) })
+      .where(eq(posShiftSessions.id, activeShift.id));
+  }
+
+  const arDeltaCents = params.mode === "VAN_SALE" ? params.cashCents + params.creditDeltaCents : params.creditDeltaCents;
+  if (arDeltaCents > BI_ZERO) {
+    await tx
+      .update(customers)
+      .set({ currentOutstandingBalance: fromCents(toCents(params.customerBalance) + arDeltaCents), lastOrderDate: todayIso })
+      .where(eq(customers.id, params.customerId));
+  } else {
+    await tx.update(customers).set({ lastOrderDate: todayIso }).where(eq(customers.id, params.customerId));
+  }
+
+  if (params.mode === "VAN_SALE" && params.cashCents > BI_ZERO) {
+    await tx.insert(paymentCollections).values({
+      tenantId: params.tenantId,
+      customerId: params.customerId,
+      collectedByUserId: params.actorUserId,
+      provisionalReceiptNumber: makeSalesCode("VRCP"),
+      paymentMode: "CASH",
+      amountCollected: fromCents(params.cashCents),
+      verificationStatus: "PROVISIONAL_COLLECTED_IN_FIELD",
+    });
+  }
+
+  const glLines: GlJournalLineInput[] = [];
+  if (params.mode === "DESK_SALE" && params.cashCents > BI_ZERO) glLines.push({ accountCode: SYSTEM_GL_CODES.CASH_ON_HAND, debitCents: params.cashCents });
+  if (params.mode === "VAN_SALE" && params.cashCents > BI_ZERO) glLines.push({ accountCode: SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE, debitCents: params.cashCents, partyCustomerId: params.customerId });
+  if (params.cardCents > BI_ZERO) glLines.push({ accountCode: SYSTEM_GL_CODES.BANK_MAIN, debitCents: params.cardCents });
+  if (params.creditDeltaCents > BI_ZERO) glLines.push({ accountCode: SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE, debitCents: params.creditDeltaCents, partyCustomerId: params.customerId });
+  glLines.push({ accountCode: SYSTEM_GL_CODES.SALES_REVENUE, creditCents: params.netTotalCents });
+  if (params.totalCogsCents > BI_ZERO) {
+    glLines.push({ accountCode: SYSTEM_GL_CODES.COGS_DISTRIBUTOR, debitCents: params.totalCogsCents });
+    glLines.push({ accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, creditCents: params.totalCogsCents });
+  }
+
+  await postBalancedJournalEntryInTx(tx, {
+    tenantId: params.tenantId,
+    actorUserId: params.actorUserId,
+    entryDate: todayIso,
+    sourceType: params.mode === "DESK_SALE" ? "POS_COUNTER_INVOICE" : "VAN_SALES_INVOICE",
+    sourceDocumentId: inv.id,
+    narration: `${params.mode === "DESK_SALE" ? "Desk POS" : "Van Spot"} ${invoiceNumber} · ${params.customerName}`,
+    roznamchaCashInCents: params.mode === "DESK_SALE" ? params.cashCents + params.cardCents : params.cardCents,
+    lines: glLines,
+  });
+
+  return { invoiceId: inv.id, invoiceNumber };
+}

@@ -1,0 +1,168 @@
+import { randomBytes } from "node:crypto";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import type { NextRequest, NextResponse } from "next/server";
+import type { DatabaseTransaction } from "@/db";
+import { tenantMemberships } from "@/db/schema/01-tenant-and-network";
+import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
+import { warehouses } from "@/db/schema/04-warehouse-fefo-depot";
+import { apiError, apiSuccess, type ApiEnvelope } from "@/lib/api-response";
+import { verifySecret } from "@/lib/auth/password";
+import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
+import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
+import { StorageDomainError } from "@/lib/storage/types";
+import { type SalesAuditMeta, SalesDomainError, type SalesPermissionsDto } from "./sales-types";
+
+export function makeSalesCode(prefix: string): string {
+  return `${prefix}-${randomBytes(4).toString("hex").toUpperCase()}`;
+}
+
+export function buildSalesPermissions(
+  session: HydratedSessionPayload,
+  lockedVanWarehouseId: string | null = null
+): SalesPermissionsDto {
+  const p = new Set(session.permissions);
+  const isAdmin = p.has("rbac.manage_users");
+  const canDeskBill = p.has("pos.counter_bill") || isAdmin;
+  const canBookOrder = p.has("orders.soft_lock") || p.has("orders.scope_any_customer") || isAdmin;
+  const canDispatchFleet = p.has("dispatch.manage_epod") || isAdmin;
+  const canManageAllFleet = isAdmin || p.has("inventory.blind_grn");
+  const isDriverOnly = !canDeskBill && !canBookOrder && canDispatchFleet;
+  return {
+    canDeskBill,
+    canBookOrder,
+    canDispatchFleet,
+    canManageAllFleet,
+    canPreemptSoftLock: p.has("orders.override_soft_lock") || isAdmin,
+    canOverrideFloor: p.has("pos.override_floor_price") || isAdmin,
+    canTransferStock: p.has("inventory.blind_grn") || canManageAllFleet || isAdmin,
+    canViewWholesale: p.has("pricing.view_wholesale") || isAdmin,
+    canViewFloor: p.has("pricing.view_floor") || isAdmin,
+    canCollectKhata: p.has("khata.manage_ledgers") || p.has("finance.roznamcha") || canDispatchFleet || isAdmin,
+    isDriverOnly,
+    lockedVanWarehouseId: session.roleType === "VAN_SALESMAN" ? lockedVanWarehouseId : null,
+  };
+}
+
+export function assertSalesWorkspaceAccess(session: HydratedSessionPayload): SalesPermissionsDto {
+  if (session.permissions.includes("orders.scope_self_only")) {
+    throw new AuthError("FORBIDDEN", 403, "Portal accounts cannot access company Sales & Dispatch.");
+  }
+  const perms = buildSalesPermissions(session);
+  if (!perms.canDeskBill && !perms.canBookOrder && !perms.canDispatchFleet) {
+    throw new AuthError("FORBIDDEN", 403, "Missing sales, POS, or dispatch permission.");
+  }
+  return perms;
+}
+
+export async function findAssignedVanWarehouseIdInTx(
+  tx: DatabaseTransaction,
+  tenantId: string,
+  userId: string
+): Promise<string | null> {
+  const [van] = await tx
+    .select({ id: warehouses.id })
+    .from(warehouses)
+    .where(
+      and(
+        eq(warehouses.tenantId, tenantId),
+        eq(warehouses.warehouseType, "VAN_VEHICLE"),
+        eq(warehouses.assignedVehicleUserId, userId),
+        eq(warehouses.isActive, true)
+      )
+    )
+    .limit(1);
+  return van?.id ?? null;
+}
+
+export async function verifyManagerOverridePinInTx(
+  tx: DatabaseTransaction,
+  tenantId: string,
+  pin: string | null | undefined
+): Promise<string | null> {
+  if (!pin || pin.trim().length < 4) return null;
+  const managers = await tx
+    .select({ userId: tenantMemberships.globalUserId, hash: tenantMemberships.managerOverridePinHash })
+    .from(tenantMemberships)
+    .where(
+      and(
+        eq(tenantMemberships.tenantId, tenantId),
+        eq(tenantMemberships.isActive, true),
+        inArray(tenantMemberships.roleType, ["OWNER_CEO", "OPERATIONS_MANAGER"]),
+        isNotNull(tenantMemberships.managerOverridePinHash)
+      )
+    );
+  for (const m of managers) {
+    if (verifySecret(pin.trim(), m.hash)) return m.userId;
+  }
+  return null;
+}
+
+export function sanitizeEpodPhotoKey(session: HydratedSessionPayload, rawKey: string | null): string | null {
+  if (!rawKey) return null;
+  const parsed = parseAndValidateObjectKey(rawKey);
+  if (parsed.categorySegment !== "epod") {
+    throw new SalesDomainError("VALIDATION_ERROR", "e-POD image must belong to epod media bucket.", 400);
+  }
+  assertObjectKeyAccess(session, parsed, "CONFIRM");
+  return parsed.rawKey;
+}
+
+export async function writeSalesAudit(
+  tx: DatabaseTransaction,
+  params: {
+    tenantId: string;
+    actorUserId: string;
+    actionType: string;
+    entityTable: string;
+    entityId: string;
+    oldValues?: Record<string, unknown>;
+    newValues: Record<string, unknown>;
+    reason?: string | null;
+    meta: SalesAuditMeta;
+  }
+): Promise<void> {
+  await tx.insert(immutableAuditLogs).values({
+    tenantId: params.tenantId,
+    actorUserId: params.actorUserId,
+    moduleName: "sales",
+    actionType: params.actionType,
+    entityTable: params.entityTable,
+    entityId: params.entityId,
+    oldValues: params.oldValues ?? {},
+    newValues: params.newValues,
+    reason: params.reason ?? null,
+    ipAddress: params.meta.ipAddress,
+    deviceInfo: params.meta.deviceInfo,
+  });
+}
+
+export async function withSalesApiSession<T>(
+  request: NextRequest,
+  handler: (ctx: { session: HydratedSessionPayload; meta: SalesAuditMeta }) => Promise<{ data: T; status?: number }>
+): Promise<NextResponse<ApiEnvelope<T | null>>> {
+  const fallbackSlug = request.headers.get("x-tenant-slug") ?? "al-meezan";
+  try {
+    const session = await getServerSession();
+    if (!session) return apiError("UNAUTHORIZED", "Authentication required.", 401, fallbackSlug);
+    const meta: SalesAuditMeta = {
+      ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null,
+      deviceInfo: request.headers.get("user-agent") ?? null,
+    };
+    const out = await handler({ session, meta });
+    return apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug);
+  } catch (err) {
+    if (err instanceof AuthError || err instanceof SalesDomainError || err instanceof StorageDomainError) {
+      return apiError(err.code, err.message, err.status, fallbackSlug);
+    }
+    console.error("[company/sales/api] Unhandled error:", err);
+    return apiError("INTERNAL_ERROR", "Unable to process sales or dispatch request.", 500, fallbackSlug);
+  }
+}
+
+export async function readSalesJsonBody(request: NextRequest): Promise<Record<string, unknown>> {
+  const parsed = await request.json().catch(() => null);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new SalesDomainError("VALIDATION_ERROR", "Invalid JSON request body.", 400);
+  }
+  return parsed as Record<string, unknown>;
+}

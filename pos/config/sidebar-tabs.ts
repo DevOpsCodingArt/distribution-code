@@ -85,9 +85,7 @@ export const ADMIN_SIDEBAR_TABS: readonly SidebarTabItem[] = [
 
 export const COMPANY_SIDEBAR_TABS: readonly SidebarTabItem[] = [
   toSidebarItem(requireRule("/company"), "overview", "Home", undefined, "Operations"),
-  toSidebarItem(requireRule("/company/pos"), "pos", "POS", "enablePosCounter", "Operations"),
-  toSidebarItem(requireRule("/company/orders"), "orders", "Orders", undefined, "Operations"),
-  toSidebarItem(requireRule("/company/dispatch"), "dispatch", "Dispatch", undefined, "Operations"),
+  toSidebarItem(requireRule("/company/sales"), "pos", "Sales", undefined, "Operations"),
   toSidebarItem(requireRule("/company/inventory"), "inventory", "Inventory", undefined, "Operations"),
   toSidebarItem(requireRule("/company/retailers"), "retailers", "Trade", undefined, "Directory"),
   toSidebarItem(requireRule("/company/end-users"), "endUsers", "Consumers", undefined, "Directory"),

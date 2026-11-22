@@ -6,6 +6,7 @@ export type ScreenId =
   | "ADMIN_AUDIT"
   | "ADMIN_NOTIFICATIONS"
   | "COMPANY_DASHBOARD"
+  | "COMPANY_SALES"
   | "COMPANY_POS"
   | "COMPANY_ORDERS"
   | "COMPANY_DISPATCH"
@@ -121,6 +122,21 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     path: "/company",
     requiredPermissions: ["dashboard.view_kpi", "rbac.manage_users"],
     description: "Sales velocity, cash & receivables summary, stock alerts, and operational overview.",
+  },
+  {
+    screenId: "COMPANY_SALES",
+    title: "Sales & Dispatch",
+    shortTitle: "Sales & Dispatch",
+    shortcutKey: "F2",
+    path: "/company/sales",
+    requiredPermissions: [
+      "pos.counter_bill",
+      "orders.soft_lock",
+      "orders.scope_any_customer",
+      "dispatch.manage_epod",
+      "rbac.manage_users",
+    ],
+    description: "Unified shop-first POS desk, field orders, stock soft-locks, load sheets, and e-POD dispatch.",
   },
   {
     screenId: "COMPANY_POS",

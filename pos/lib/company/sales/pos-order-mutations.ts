@@ -1,0 +1,255 @@
+import { and, eq, inArray } from "drizzle-orm";
+import { withTenantContext } from "@/db";
+import { tenants } from "@/db/schema/01-tenant-and-network";
+import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
+import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
+import { stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
+import { customers, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
+import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
+import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
+import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
+import {
+  ensureWalkInCustomerInTx,
+  finalizeImmediateInvoiceInTx,
+  preemptLocksForProductInTx,
+} from "./pos-invoice-helpers";
+import {
+  buildSalesPermissions,
+  findAssignedVanWarehouseIdInTx,
+  makeSalesCode,
+  verifyManagerOverridePinInTx,
+  writeSalesAudit,
+} from "./sales-route-helpers";
+import { createSaleOrOrderSchema, validateSalesSchema } from "./sales-schemas";
+import { type CreditGateStatus, type SalesAuditMeta, SalesDomainError } from "./sales-types";
+import {
+  adjustStockBucketInTx,
+  loadWarehouseFefoCandidatesInTx,
+  sweepExpiredSoftLocksInTx,
+} from "./stock-bucket-ops";
+
+const BI_ZERO = BigInt(0);
+const BI_SCALE4 = BigInt(10000);
+
+export async function createSaleOrOrder(
+  session: HydratedSessionPayload,
+  body: Record<string, unknown>,
+  meta: SalesAuditMeta
+): Promise<{
+  orderId: string;
+  orderNumber: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  creditGateStatus: CreditGateStatus;
+  netPayableAmount: string;
+}> {
+  const parsed = validateSalesSchema(createSaleOrOrderSchema, body);
+  if (!parsed.ok) throw new SalesDomainError("VALIDATION_ERROR", parsed.firstError, 400);
+  const v = parsed.data;
+
+  return withTenantContext(session.activeTenantId, async (tx) => {
+    const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, session.activeTenantId, session.userId);
+    const perms = buildSalesPermissions(session, lockedVanId);
+
+    if (v.mode === "DESK_SALE" && !perms.canDeskBill) {
+      throw new AuthError("FORBIDDEN", 403, "Requires pos.counter_bill permission for Desk Counter sales.");
+    }
+    if (v.mode === "BOOK_ORDER" && !perms.canBookOrder) {
+      throw new AuthError("FORBIDDEN", 403, "Requires orders.soft_lock permission to book orders.");
+    }
+    if (v.mode === "VAN_SALE" && (!perms.canDeskBill || !perms.canDispatchFleet)) {
+      throw new AuthError("FORBIDDEN", 403, "Van spot sales require counter billing and dispatch permissions.");
+    }
+    if (perms.lockedVanWarehouseId && v.warehouseId !== perms.lockedVanWarehouseId) {
+      throw new AuthError("FORBIDDEN", 403, "Van Salesman can only bill from their assigned vehicle warehouse.");
+    }
+
+    const [[tenantRow], [wh]] = await Promise.all([
+      tx.select({ rules: tenants.workflowRulesConfig }).from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
+      tx.select().from(warehouses).where(and(eq(warehouses.id, v.warehouseId), eq(warehouses.tenantId, session.activeTenantId))).limit(1),
+    ]);
+    if (!wh) throw new SalesDomainError("NOT_FOUND", "Selected source warehouse not found.", 404);
+    const rules = tenantRow?.rules;
+
+    const cust = v.isWalkIn
+      ? await ensureWalkInCustomerInTx(tx, session.activeTenantId)
+      : v.customerId
+        ? (await tx.select().from(customers).where(and(eq(customers.id, v.customerId), eq(customers.tenantId, session.activeTenantId))).limit(1))[0]
+        : undefined;
+    if (!cust) throw new SalesDomainError("NOT_FOUND", "Customer / Shop not found.", 404);
+
+    const productIds = [...new Set(v.lines.map((l) => l.productId))];
+    const [prodRows, uomRows, tierRows, openCustInvs] = await Promise.all([
+      tx.select().from(products).where(and(eq(products.tenantId, session.activeTenantId), inArray(products.id, productIds))),
+      tx.select().from(productUomConversions).where(and(eq(productUomConversions.tenantId, session.activeTenantId), inArray(productUomConversions.productId, productIds))),
+      tx.select().from(priceTierRules).where(and(eq(priceTierRules.tenantId, session.activeTenantId), inArray(priceTierRules.productId, productIds), eq(priceTierRules.isActive, true))),
+      tx.select({ invoiceDate: salesInvoices.invoiceDate, balanceDueOnKhata: salesInvoices.balanceDueOnKhata }).from(salesInvoices).where(and(eq(salesInvoices.tenantId, session.activeTenantId), eq(salesInvoices.customerId, cust.id))),
+    ]);
+
+    const prodMap = new Map(prodRows.map((p) => [p.id, p]));
+    const uomMap = new Map(uomRows.map((u) => [`${u.productId}|${u.uomName}`, u.conversionToBaseQty]));
+    const tierMap = new Map(tierRows.map((t) => [`${t.productId}|${t.buyerTier}`, t]));
+    const managerPinUserId = await verifyManagerOverridePinInTx(tx, session.activeTenantId, v.managerOverridePin);
+
+    let netTotalCents = BI_ZERO;
+    let totalCogsCents = BI_ZERO;
+    const preparedLines = v.lines.map((line) => {
+      const prod = prodMap.get(line.productId);
+      if (!prod) throw new SalesDomainError("NOT_FOUND", "Product in cart not found.", 404);
+      const factor = line.orderedUom === prod.baseUom ? "1.0000" : (uomMap.get(`${prod.id}|${line.orderedUom}`) ?? "1.0000");
+      const baseQtyStr = convertToBaseQty(line.orderedQty, factor);
+      const baseQtyScale4 = toScale4(baseQtyStr);
+
+      const directTier = tierMap.get(`${prod.id}|${cust.buyerTier}`) ?? tierMap.get(`${prod.id}|END_USER_MRP`);
+      const stdPrice = directTier?.standardTierUnitPrice ?? line.negotiatedUnitPrice;
+      const floorPrice = directTier?.minSellingFloorPrice ?? "0.00";
+      const negotiatedPrice = v.isWalkIn ? stdPrice : line.negotiatedUnitPrice;
+
+      if (!v.isWalkIn && toCents(negotiatedPrice) < toCents(floorPrice) && !perms.canOverrideFloor && !managerPinUserId) {
+        throw new SalesDomainError("FLOOR_PRICE_BLOCKED", `${prod.productName} rate Rs. ${negotiatedPrice} is below Floor MSP Rs. ${floorPrice}. Enter Manager Override PIN.`, 403);
+      }
+
+      const lineTotalCents = roundDivHalfUp(toCents(negotiatedPrice) * baseQtyScale4, BI_SCALE4);
+      netTotalCents += lineTotalCents;
+      return { productId: prod.id, productName: prod.productName, orderedUom: line.orderedUom, orderedQty: line.orderedQty, baseQtyStr, stdPrice, negotiatedPrice, floorPrice, lineTotalCents };
+    });
+
+    const cashCents = v.mode === "BOOK_ORDER" ? BI_ZERO : toCents(v.cashPaidAmount);
+    const cardCents = v.mode === "BOOK_ORDER" ? BI_ZERO : toCents(v.cardOrQrPaidAmount);
+    if (cashCents + cardCents > netTotalCents) throw new SalesDomainError("VALIDATION_ERROR", "Paid tender exceeds invoice net total.", 400);
+    const creditDeltaCents = netTotalCents - cashCents - cardCents;
+    if (v.isWalkIn && creditDeltaCents > BI_ZERO) throw new SalesDomainError("VALIDATION_ERROR", "Walk-In Cash Desk orders must be paid in full.", 400);
+
+    let creditGateStatus: CreditGateStatus = "PASSED";
+    if (creditDeltaCents > BI_ZERO) {
+      const openBills = openCustInvs.filter((i) => toCents(i.balanceDueOnKhata) > BI_ZERO);
+      const overdue = openBills.some((i) => Math.floor((Date.now() - new Date(`${i.invoiceDate}T00:00:00Z`).getTime()) / 86_400_000) > cust.creditAgingLimitDays);
+      const nextBal = toCents(cust.currentOutstandingBalance) + creditDeltaCents;
+      if (cust.hasChequeBounceLock) creditGateStatus = "HELD_CHEQUE_BOUNCE_LOCK";
+      else if (!cust.allowCreditBilling || nextBal > toCents(cust.creditLimitAmount)) creditGateStatus = "HELD_LIMIT_EXCEEDED";
+      else if (overdue) creditGateStatus = "HELD_OVERDUE_BILLS";
+      else if (openBills.length >= cust.maxOpenUnpaidBills) creditGateStatus = "HELD_MAX_OPEN_BILLS";
+
+      if (creditGateStatus !== "PASSED") {
+        if (managerPinUserId) creditGateStatus = "MANAGER_OVERRIDDEN";
+        else if (v.mode !== "BOOK_ORDER" || rules?.creditLimitHardBlock) {
+          throw new SalesDomainError("CREDIT_GATE_BLOCKED", `Credit gate triggered (${creditGateStatus.replaceAll("_", " ")}). Collect cash or enter Manager PIN.`, 403);
+        }
+      }
+    }
+
+    const orderChannel = v.mode === "DESK_SALE" ? "POS_COUNTER" : v.mode === "VAN_SALE" ? "VAN_SALES" : "ORDER_TAKER_APP";
+    const orderNumber = makeSalesCode(v.mode === "DESK_SALE" ? "POS" : v.mode === "VAN_SALE" ? "VAN" : "ORD");
+    const [order] = await tx
+      .insert(salesOrders)
+      .values({
+        tenantId: session.activeTenantId,
+        warehouseId: wh.id,
+        customerId: cust.id,
+        orderNumber,
+        orderChannel,
+        appliedBuyerTier: cust.buyerTier,
+        bookedByUserId: session.userId,
+        creditGateStatus,
+        creditOverrideByUserId: managerPinUserId,
+        fulfillmentStatus: v.mode === "BOOK_ORDER" ? "SOFT_LOCKED_PENDING" : "DELIVERED_FULL",
+        isFrozenByChequeBounce: cust.hasChequeBounceLock,
+        grossTotalAmount: fromCents(netTotalCents),
+        netPayableAmount: fromCents(netTotalCents),
+      })
+      .returning();
+
+    if (creditGateStatus.startsWith("HELD_")) {
+      await tx.insert(makerCheckerApprovals).values({
+        tenantId: session.activeTenantId,
+        actionType: "CREDIT_GATE_HOLD_OVERRIDE",
+        referenceEntityTable: "sales_orders",
+        referenceEntityId: order.id,
+        requestedByUserId: session.userId,
+        requestedAmountOrRate: fromCents(netTotalCents),
+        thresholdFloorOrLimit: cust.creditLimitAmount,
+        requestReason: v.overrideReason ?? `Credit gate ${creditGateStatus} on order ${orderNumber}`,
+      });
+    }
+
+    const lockExpiry = new Date(Date.now() + (rules?.softLockExpiryMinutes ?? 240) * 60_000);
+    await Promise.all(
+      preparedLines.map(async (line) => {
+        await sweepExpiredSoftLocksInTx(tx, session.activeTenantId, line.productId);
+        let candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, line.productId);
+        let alloc = allocateFefoBatches(candidates, line.baseQtyStr, rules?.strictFefoEnabled ?? true);
+
+        if (toScale4(alloc.shortfallBaseQty) > BI_ZERO && v.mode === "DESK_SALE" && v.allowPosPreempt && perms.canPreemptSoftLock) {
+          await preemptLocksForProductInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, neededScale4: toScale4(alloc.shortfallBaseQty), actorUserId: session.userId, reason: v.overrideReason });
+          candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, line.productId);
+          alloc = allocateFefoBatches(candidates, line.baseQtyStr, rules?.strictFefoEnabled ?? true);
+        }
+
+        if (toScale4(alloc.shortfallBaseQty) > BI_ZERO) {
+          throw new SalesDomainError("INSUFFICIENT_STOCK", `${line.productName}: only ${alloc.allocatedBaseQty} ready in ${wh.warehouseName}.`, 409);
+        }
+
+        const candMap = new Map(candidates.map((c) => [c.batchId, c]));
+        let primaryBatchId: string | null = null;
+        await Promise.all(
+          alloc.slices.map(async (slice) => {
+            if (!primaryBatchId) primaryBatchId = slice.batchId;
+            const takeScale4 = toScale4(slice.allocatedBaseQty);
+            totalCogsCents += roundDivHalfUp(toCents(candMap.get(slice.batchId)?.landedUnitCost ?? "0.0000") * takeScale4, BI_SCALE4);
+            await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, batchId: slice.batchId, bucket: "SALEABLE", deltaScale4: -takeScale4 });
+            if (v.mode === "BOOK_ORDER") {
+              const reservedBalId = await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, batchId: slice.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: takeScale4 });
+              await tx.insert(stockReservations).values({ tenantId: session.activeTenantId, stockBalanceId: reservedBalId, salesOrderId: order.id, productId: line.productId, batchId: slice.batchId, channelSource: orderChannel, reservedBaseQty: slice.allocatedBaseQty, softLockExpiresAt: lockExpiry, status: "ACTIVE_LOCK" });
+            }
+          })
+        );
+
+        await tx.insert(salesOrderLines).values({
+          tenantId: session.activeTenantId,
+          salesOrderId: order.id,
+          productId: line.productId,
+          allocatedBatchId: primaryBatchId,
+          orderedUom: line.orderedUom,
+          orderedQty: line.orderedQty,
+          orderedBaseQty: line.baseQtyStr,
+          standardTierUnitPrice: line.stdPrice,
+          negotiatedUnitPrice: line.negotiatedPrice,
+          minFloorPriceSnapshot: line.floorPrice,
+          effectiveNetUnitPriceAfterScheme: Number(line.negotiatedPrice).toFixed(4),
+          lineNetTotal: fromCents(line.lineTotalCents),
+        });
+      })
+    );
+
+    const invOut =
+      v.mode === "DESK_SALE" || v.mode === "VAN_SALE"
+        ? await finalizeImmediateInvoiceInTx(tx, {
+            tenantId: session.activeTenantId,
+            actorUserId: session.userId,
+            mode: v.mode,
+            orderId: order.id,
+            customerId: cust.id,
+            customerName: cust.shopOrBuyerName,
+            customerBalance: cust.currentOutstandingBalance,
+            netTotalCents,
+            cashCents,
+            cardCents,
+            creditDeltaCents,
+            totalCogsCents,
+          })
+        : null;
+
+    await writeSalesAudit(tx, {
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actionType: v.mode === "BOOK_ORDER" ? "BOOK_SALES_ORDER" : v.mode === "VAN_SALE" ? "COMPLETE_VAN_SALE" : "COMPLETE_DESK_SALE",
+      entityTable: "sales_orders",
+      entityId: order.id,
+      newValues: { orderNumber, invoiceNumber: invOut?.invoiceNumber ?? null, mode: v.mode, customerId: cust.id, warehouseId: wh.id, netPayableAmount: fromCents(netTotalCents), creditGateStatus },
+      meta,
+    });
+
+    return { orderId: order.id, orderNumber, invoiceId: invOut?.invoiceId ?? null, invoiceNumber: invOut?.invoiceNumber ?? null, creditGateStatus, netPayableAmount: fromCents(netTotalCents) };
+  });
+}

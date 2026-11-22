@@ -137,6 +137,7 @@ export function AppSidebarShell({
 
     if (
       pathname.startsWith("/company/pos") ||
+      pathname.startsWith("/company/sales") ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
