@@ -2,13 +2,16 @@
 
 import { useState, type ReactElement } from "react";
 import type { SalesPermissionsDto, SalesWarehouseDto, ShopCardDto } from "@/lib/company/sales/sales-types";
-import { formatRs, triggerThermalReceiptPrint } from "./sales-format";
+import { formatRs } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
+import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 
 type TenderTab = "CASH" | "BANK" | "CREDIT" | "SPLIT";
 
 export interface CompletedSaleReceipt {
+  orderId: string;
   orderNumber: string;
+  invoiceId: string | null;
   invoiceNumber: string | null;
   netPayableAmount: string;
   cashPaidAmount: string;
@@ -23,10 +26,13 @@ interface CheckoutTenderModalProps {
   shop: ShopCardDto | null;
   warehouse: SalesWarehouseDto | null;
   permissions: SalesPermissionsDto;
+  grossTotal?: number;
+  totalDiscount?: number;
   netTotal: number;
   hasFloorBreach: boolean;
   busy: boolean;
   onClose: () => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
   onConfirm: (payload: {
     mode: "DESK_SALE" | "VAN_SALE";
     cashPaidAmount: string;
@@ -61,13 +67,21 @@ function computeTenderBreakdown(tab: TenderTab, netTotal: number, cashInput: str
   return { bankVal, appliedCash, creditDue: Math.max(0, netTotal - bankVal - appliedCash), changeDue: Math.max(0, cashVal + bankVal - netTotal) };
 }
 
-function ReceiptConfirmationView({ receipt, onDone }: { receipt: CompletedSaleReceipt; onDone: () => void }): ReactElement {
+function ReceiptConfirmationView({
+  receipt,
+  onPrint,
+  onDone,
+}: {
+  receipt: CompletedSaleReceipt;
+  onPrint: (format: "A4" | "THERMAL_80MM") => void;
+  onDone: () => void;
+}): ReactElement {
   return (
     <div className="space-y-5 p-6 text-center">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success-subtle text-success">
         <SalesIcon name="check" className="h-7 w-7" />
       </div>
-      <div className="pos-receipt-print space-y-3 rounded-2xl border border-receipt-border bg-receipt-paper p-4 text-left text-xs text-receipt-ink">
+      <div className="space-y-3 rounded-2xl border border-receipt-border bg-receipt-paper p-4 text-left text-xs text-receipt-ink">
         <div className="border-b border-dashed border-receipt-border pb-2 text-center">
           <p className="text-sm font-bold text-receipt-ink">Sale Completed</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -88,15 +102,19 @@ function ReceiptConfirmationView({ receipt, onDone }: { receipt: CompletedSaleRe
           )}
         </div>
       </div>
-      <div className="flex items-center gap-2.5">
-        <button type="button" onClick={triggerThermalReceiptPrint} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
-          <SalesIcon name="printer" className="h-4 w-4" />
-          Print 80mm Slip
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => onPrint("THERMAL_80MM")} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-card-subtle">
+          <SalesIcon name="printer" className="h-3.5 w-3.5" />
+          80mm Slip
         </button>
-        <button type="button" onClick={onDone} className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover">
-          Done · Next Sale
+        <button type="button" onClick={() => onPrint("A4")} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-card-subtle">
+          <SalesIcon name="printer" className="h-3.5 w-3.5" />
+          A4 Challan
         </button>
       </div>
+      <button type="button" onClick={onDone} className="w-full rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover">
+        Done · Next Sale
+      </button>
     </div>
   );
 }
@@ -130,194 +148,189 @@ function TenderInputsSection({
     <div className="space-y-3.5">
       <div className="grid grid-cols-4 gap-1 rounded-xl border border-border-subtle bg-card-subtle p-1">
         {modes.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            onClick={() => onTabChange(m.id)}
-            className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${tab === m.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"} ${isWalkIn && m.id === "SPLIT" ? "col-span-2" : ""}`}
-          >
-            {m.label}
-          </button>
+            <button key={m.id} type="button" onClick={() => onTabChange(m.id)} className={`rounded-lg px-2 py-2 text-xs font-semibold transition ${tab === m.id ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"} ${isWalkIn && m.id === "SPLIT" ? "col-span-2" : ""}`}>
+              {m.label}
+            </button>
         ))}
-      </div>
+          </div>
 
       {(tab === "CASH" || tab === "SPLIT") && (
-        <div className="space-y-2">
-          <label htmlFor="tender-cash" className="block text-xs font-semibold text-foreground">Cash Tendered (Rs.)</label>
-          <input id="tender-cash" type="number" min="0" step="0.01" value={cashInput} placeholder={tab === "CASH" ? netTotal.toFixed(2) : "0.00"} onChange={(e) => onCashChange(e.target.value)} className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
-          {tab === "CASH" && (
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => onQuickCash("EXACT")} className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle">Exact</button>
-              {[500, 1000, 5000].map((amt) => (
-                <button key={amt} type="button" onClick={() => onQuickCash(amt)} className="rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:bg-card-subtle">+{amt}</button>
-              ))}
+            <div className="space-y-2">
+              <label htmlFor="tender-cash" className="block text-xs font-semibold text-foreground">Cash Tendered (Rs.)</label>
+              <input id="tender-cash" type="number" min="0" step="0.01" value={cashInput} placeholder={tab === "CASH" ? netTotal.toFixed(2) : "0.00"} onChange={(e) => onCashChange(e.target.value)} className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
+              {tab === "CASH" && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => onQuickCash("EXACT")} className="rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle">Exact</button>
+                  {[500, 1000, 5000].map((amt) => (
+                    <button key={amt} type="button" onClick={() => onQuickCash(amt)} className="rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:bg-card-subtle">+{amt}</button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {tab === "SPLIT" && (
-        <div>
-          <label htmlFor="tender-bank" className="block text-xs font-semibold text-foreground">Bank / QR Transfer (Rs.)</label>
-          <input id="tender-bank" type="number" min="0" step="0.01" value={bankInput} placeholder="0.00" onChange={(e) => onBankChange(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
-        </div>
-      )}
-    </div>
-  );
+        {tab === "SPLIT" && (
+          <div>
+            <label htmlFor="tender-bank" className="block text-xs font-semibold text-foreground">Bank / QR Transfer (Rs.)</label>
+            <input id="tender-bank" type="number" min="0" step="0.01" value={bankInput} placeholder="0.00" onChange={(e) => onBankChange(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
+          </div>
+        )}
+      </div>
+      );
 }
 
-function TenderGuardrails({
-  isWalkIn,
-  shop,
-  changeDue,
-  creditDue,
-  blocked,
-  needsPin,
-  canPreempt,
-  managerPin,
-  allowPreempt,
-  onPinChange,
-  onPreemptChange,
+      function TenderGuardrails({
+        isWalkIn,
+        shop,
+        changeDue,
+        creditDue,
+        blocked,
+        needsPin,
+        canPreempt,
+        managerPin,
+        allowPreempt,
+        onPinChange,
+        onPreemptChange,
 }: {
-  isWalkIn: boolean;
-  shop: ShopCardDto | null;
-  changeDue: number;
-  creditDue: number;
-  blocked: boolean;
-  needsPin: boolean;
-  canPreempt: boolean;
-  managerPin: string;
-  allowPreempt: boolean;
+        isWalkIn: boolean;
+      shop: ShopCardDto | null;
+      changeDue: number;
+      creditDue: number;
+      blocked: boolean;
+      needsPin: boolean;
+      canPreempt: boolean;
+      managerPin: string;
+      allowPreempt: boolean;
   onPinChange: (v: string) => void;
   onPreemptChange: (v: boolean) => void;
 }): ReactElement {
   const gateText = blocked
-    ? (shop?.hasChequeBounceLock ? "HOLD · Bounce Locked" : "HOLD · Limit / Aging")
-    : `PASSED · Avail ${formatRs(shop?.availableCreditRs)}`;
+      ? (shop?.hasChequeBounceLock ? "HOLD · Bounce Locked" : "HOLD · Limit / Aging")
+      : `PASSED · Avail ${formatRs(shop?.availableCreditRs)}`;
 
-  return (
-    <div className="space-y-3">
-      <div className="space-y-1.5 rounded-xl border border-border-subtle bg-card-subtle/60 px-3.5 py-3 text-xs">
-        {changeDue > 0.005 && (
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-success">Change Return</span>
-            <span className="font-mono text-base font-bold text-success">{formatRs(changeDue)}</span>
+      return (
+      <div className="space-y-3">
+        <div className="space-y-1.5 rounded-xl border border-border-subtle bg-card-subtle/60 px-3.5 py-3 text-xs">
+          {changeDue > 0.005 && <div className="flex items-center justify-between"><span className="font-semibold text-success">Change Return</span><span className="font-mono text-base font-bold text-success">{formatRs(changeDue)}</span></div>}
+          {!isWalkIn && <div className="flex items-center justify-between"><span className="text-muted-foreground">Remaining to Khata</span><span className="font-mono font-bold text-foreground">{formatRs(creditDue)}</span></div>}
+          {!isWalkIn && shop && <div className="flex items-center justify-between"><span className="text-muted-foreground">Credit Gate</span><span className={`font-semibold ${blocked ? "text-destructive" : "text-success"}`}>{gateText}</span></div>}
+        </div>
+
+        {needsPin && (
+          <div>
+            <label htmlFor="tender-pin" className="block text-xs font-semibold text-destructive">Manager Override PIN (Hold / Floor)</label>
+            <input id="tender-pin" type="password" inputMode="numeric" maxLength={6} value={managerPin} onChange={(e) => onPinChange(e.target.value)} placeholder="4–6 digit manager PIN" className="mt-1 w-full rounded-xl border border-destructive-border bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
           </div>
         )}
-        {!isWalkIn && (
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">Remaining to Khata</span>
-            <span className="font-mono font-bold text-foreground">{formatRs(creditDue)}</span>
-          </div>
-        )}
-        {!isWalkIn && shop && (
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">Credit Gate</span>
-            <span className={`font-semibold ${blocked ? "text-destructive" : "text-success"}`}>{gateText}</span>
-          </div>
+
+        {canPreempt && (
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+            <input type="checkbox" checked={allowPreempt} onChange={(e) => onPreemptChange(e.target.checked)} className="accent-primary" />
+            Allow POS priority preemption if stock is soft-locked
+          </label>
         )}
       </div>
-
-      {needsPin && (
-        <div>
-          <label htmlFor="tender-pin" className="block text-xs font-semibold text-destructive">Manager Override PIN (Hold / Floor)</label>
-          <input id="tender-pin" type="password" inputMode="numeric" maxLength={6} value={managerPin} onChange={(e) => onPinChange(e.target.value)} placeholder="4–6 digit manager PIN" className="mt-1 w-full rounded-xl border border-destructive-border bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
-        </div>
-      )}
-
-      {canPreempt && (
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-          <input type="checkbox" checked={allowPreempt} onChange={(e) => onPreemptChange(e.target.checked)} className="accent-primary" />
-          Allow POS priority preemption if stock is soft-locked
-        </label>
-      )}
-    </div>
-  );
+      );
 }
 
-export function CheckoutTenderModal({
-  open,
-  isWalkIn,
-  shop,
-  warehouse,
-  permissions,
-  netTotal,
-  hasFloorBreach,
-  busy,
-  onClose,
-  onConfirm,
+      export function CheckoutTenderModal({
+        open,
+        isWalkIn,
+        shop,
+        warehouse,
+        permissions,
+        grossTotal,
+        totalDiscount = 0,
+        netTotal,
+        hasFloorBreach,
+        busy,
+        onClose,
+        onPrintDoc,
+        onConfirm,
 }: CheckoutTenderModalProps): ReactElement | null {
   const [tab, setTab] = useState<TenderTab>("CASH");
-  const [cashInput, setCashInput] = useState("");
-  const [bankInput, setBankInput] = useState("");
-  const [managerPin, setManagerPin] = useState("");
-  const [allowPreempt, setAllowPreempt] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<CompletedSaleReceipt | null>(null);
+        const [cashInput, setCashInput] = useState("");
+        const [bankInput, setBankInput] = useState("");
+        const [managerPin, setManagerPin] = useState("");
+        const [allowPreempt, setAllowPreempt] = useState(false);
+        const [errorMsg, setErrorMsg] = useState<string | null>(null);
+        const [receipt, setReceipt] = useState<CompletedSaleReceipt | null>(null);
 
-  if (!open) return null;
+        if (!open) return null;
 
-  const t = computeTenderBreakdown(tab, netTotal, cashInput, bankInput);
-  const blocked = isCreditBlocked(shop, isWalkIn, t.creditDue);
-  const isVan = warehouse?.warehouseType === "VAN_VEHICLE";
-  const subtitle = `${isWalkIn ? "Walk-In Cash Desk" : (shop?.shopOrBuyerName ?? "Shop")} · ${warehouse?.warehouseName ?? "Counter"}`;
+        const t = computeTenderBreakdown(tab, netTotal, cashInput, bankInput);
+        const blocked = isCreditBlocked(shop, isWalkIn, t.creditDue);
+        const isVan = warehouse?.warehouseType === "VAN_VEHICLE";
+        const subtitle = `${isWalkIn ? "Walk-In Cash Desk" : (shop?.shopOrBuyerName ?? "Shop")} · ${warehouse?.warehouseName ?? "Counter"}`;
 
-  function handleQuickCash(deltaOrExact: "EXACT" | number): void {
+        function handleQuickCash(deltaOrExact: "EXACT" | number): void {
     const next = deltaOrExact === "EXACT" ? netTotal : (Number(cashInput) || 0) + deltaOrExact;
-    setCashInput(next.toFixed(2));
+        setCashInput(next.toFixed(2));
   }
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
-    e.preventDefault();
-    setErrorMsg(null);
+        async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
+          e.preventDefault();
+          setErrorMsg(null);
     if (isWalkIn && t.creditDue > 0.005) {
-      setErrorMsg("Walk-In cash sales must be settled in full (Cash or Bank/QR).");
-      return;
+            setErrorMsg("Walk-In cash sales must be settled in full (Cash or Bank/QR).");
+          return;
     }
-    const res = await onConfirm({
-      mode: isVan ? "VAN_SALE" : "DESK_SALE",
-      cashPaidAmount: t.appliedCash.toFixed(2),
-      cardOrQrPaidAmount: t.bankVal.toFixed(2),
-      managerOverridePin: managerPin,
-      allowPosPreempt: allowPreempt,
+          const res = await onConfirm({
+            mode: isVan ? "VAN_SALE" : "DESK_SALE",
+          cashPaidAmount: t.appliedCash.toFixed(2),
+          cardOrQrPaidAmount: t.bankVal.toFixed(2),
+          managerOverridePin: managerPin,
+          allowPosPreempt: allowPreempt,
     });
-    if (res.ok && res.receipt) setReceipt({ ...res.receipt, changeDueRs: t.changeDue });
-    else if (!res.ok) setErrorMsg(res.error ?? "Checkout failed.");
+          if (res.ok && res.receipt) setReceipt({...res.receipt, changeDueRs: t.changeDue });
+          else if (!res.ok) setErrorMsg(res.error ?? "Checkout failed.");
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <button type="button" aria-label="Close payment modal" disabled={busy} onClick={() => !busy && onClose()} className="fixed inset-0 bg-foreground/35" />
-      <dialog open aria-label="Checkout and Tender" className="relative z-10 m-0 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl">
-        {receipt ? (
-          <ReceiptConfirmationView receipt={receipt} onDone={onClose} />
-        ) : (
-          <form onSubmit={(e) => void handleSubmit(e)}>
-            <div className="flex items-start justify-between border-b border-border-subtle px-5 py-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">{subtitle}</p>
-                <p className="mt-0.5 font-mono text-2xl font-bold tabular-nums text-foreground">{formatRs(netTotal)}</p>
-              </div>
-              <button type="button" disabled={busy} onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted-foreground hover:bg-card-subtle hover:text-foreground">
-                <SalesIcon name="x" className="h-4 w-4" />
-              </button>
-            </div>
+          return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <button type="button" aria-label="Close payment modal" disabled={busy} onClick={() => !busy && onClose()} className="fixed inset-0 bg-foreground/35" />
+            <dialog open aria-label="Checkout and Tender" className="relative z-10 m-0 w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl">
+              {receipt ? (
+                <ReceiptConfirmationView
+                  receipt={receipt}
+                  onPrint={(fmt) => {
+                    onClose();
+                    onPrintDoc({ orderId: receipt.orderId, invoiceId: receipt.invoiceId ?? undefined, defaultFormat: fmt });
+                  }}
+                  onDone={onClose}
+                />
+              ) : (
+                <form onSubmit={(e) => void handleSubmit(e)}>
+                  <div className="flex items-start justify-between border-b border-border-subtle px-5 py-4">
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground">{subtitle}</p>
+                      <p className="mt-0.5 font-mono text-2xl font-bold tabular-nums text-foreground">{formatRs(netTotal)}</p>
+                      {totalDiscount > 0 && grossTotal !== undefined && (
+                        <p className="mt-0.5 font-mono text-[10px] font-semibold text-success">
+                          Gross {formatRs(grossTotal)} − Discount {formatRs(totalDiscount)}
+                        </p>
+                      )}
+                    </div>
+                    <button type="button" disabled={busy} onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-muted-foreground hover:bg-card-subtle hover:text-foreground">
+                      <SalesIcon name="x" className="h-4 w-4" />
+                    </button>
+                  </div>
 
-            <div className="space-y-4 p-5">
-              {errorMsg && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs font-medium text-destructive">{errorMsg}</p>}
-              <TenderInputsSection tab={tab} isWalkIn={isWalkIn} netTotal={netTotal} cashInput={cashInput} bankInput={bankInput} onTabChange={setTab} onCashChange={setCashInput} onBankChange={setBankInput} onQuickCash={handleQuickCash} />
-              <TenderGuardrails isWalkIn={isWalkIn} shop={shop} changeDue={t.changeDue} creditDue={t.creditDue} blocked={blocked} needsPin={hasFloorBreach || blocked} canPreempt={permissions.canPreemptSoftLock} managerPin={managerPin} allowPreempt={allowPreempt} onPinChange={setManagerPin} onPreemptChange={setAllowPreempt} />
-            </div>
+                  <div className="space-y-4 p-5">
+                    {errorMsg && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs font-medium text-destructive">{errorMsg}</p>}
+                    <TenderInputsSection tab={tab} isWalkIn={isWalkIn} netTotal={netTotal} cashInput={cashInput} bankInput={bankInput} onTabChange={setTab} onCashChange={setCashInput} onBankChange={setBankInput} onQuickCash={handleQuickCash} />
+                    <TenderGuardrails isWalkIn={isWalkIn} shop={shop} changeDue={t.changeDue} creditDue={t.creditDue} blocked={blocked} needsPin={hasFloorBreach || blocked} canPreempt={permissions.canPreemptSoftLock} managerPin={managerPin} allowPreempt={allowPreempt} onPinChange={setManagerPin} onPreemptChange={setAllowPreempt} />
+                  </div>
 
-            <div className="flex items-center gap-2.5 border-t border-border-subtle bg-card-subtle/40 px-5 py-3.5">
-              <button type="button" disabled={busy} onClick={onClose} className="rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle">Cancel</button>
-              <button type="submit" disabled={busy} className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
-                {isVan ? "Complete Van Sale" : "Confirm & Complete Sale"}
-              </button>
-            </div>
-          </form>
-        )}
-      </dialog>
-    </div>
-  );
+                  <div className="flex items-center gap-2.5 border-t border-border-subtle bg-card-subtle/40 px-5 py-3.5">
+                    <button type="button" disabled={busy} onClick={onClose} className="rounded-xl border border-border bg-background px-4 py-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle">Cancel</button>
+                    <button type="submit" disabled={busy} className="flex-1 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
+                      {isVan ? "Complete Van Sale" : "Confirm & Complete Sale"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </dialog>
+          </div>
+          );
 }

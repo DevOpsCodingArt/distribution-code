@@ -21,7 +21,6 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
     editing: null,
   });
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   const q = search.trim().toLowerCase();
   const filteredConsumers = data.consumers.filter((c) => {
@@ -46,7 +45,7 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
   }
 
   async function handleSubmit(payload: Record<string, unknown>, isEdit: boolean): Promise<void> {
-    const ok = await runDirectoryWithBusy(setBusy, setBanner, async () => {
+    const ok = await runDirectoryWithBusy(setBusy, async () => {
       const res = await directoryApiFetch<{ consumer: DirectConsumerDto }>(
         "/api/company/directory/consumers",
         { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) }
@@ -58,7 +57,7 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
   }
 
   async function toggleActive(consumer: DirectConsumerDto): Promise<void> {
-    await runDirectoryWithBusy(setBusy, setBanner, async () => {
+    await runDirectoryWithBusy(setBusy, async () => {
       await directoryApiFetch<{ consumer: DirectConsumerDto }>("/api/company/directory/consumers", {
         method: "PATCH",
         body: JSON.stringify({ id: consumer.id, isVerifiedActive: !consumer.isVerifiedActive }),
@@ -125,15 +124,6 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
           + Add Direct Consumer
         </button>
       </div>
-
-      {banner && (
-        <div
-          className={`rounded-lg border px-3 py-2 text-xs font-medium ${banner.isError ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success"
-            }`}
-        >
-          {banner.text}
-        </div>
-      )}
 
       <div className="overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-left text-xs">

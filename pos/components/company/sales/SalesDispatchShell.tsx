@@ -6,25 +6,26 @@ import type {
   ShopCardDto,
   ShopWorkspacePayload,
 } from "@/lib/company/sales/sales-types";
+import { toast } from "@/lib/ui/toast";
 import type { CompletedSaleReceipt } from "./CheckoutTenderModal";
-import { DispatchFleetPanel } from "./DispatchFleetPanel";
-import { OrderQueuePanel } from "./OrderQueuePanel";
+import { OrdersAndDispatchHub, type OrdersHubSubTab } from "./OrdersAndDispatchHub";
 import { PosRegisterView } from "./PosRegisterView";
 import { formatRs, loadShop360Payload, runSalesAction, salesApi } from "./sales-format";
 import { SalesIcon, type SalesIconName } from "./SalesIcons";
+import { type PrintDocumentTarget, SalesPrintPreviewModal } from "./SalesPrintPreviewModal";
 import { PosShiftDrawer, StockTransferDrawer } from "./ShiftAndTransferDrawers";
 import { ShopSearchStage } from "./ShopSearchStage";
 
-type HubMode = "DESK" | "QUEUE" | "DISPATCH";
+type HubMode = "DESK" | "ORDERS";
 
-function resolveInitialHubMode(
+function resolveInitialHubState(
   requestedView: string | undefined,
   perms: SalesWorkspacePayload["permissions"]
-): HubMode {
-  if (perms.isDriverOnly) return "DISPATCH";
-  if (requestedView === "dispatch" && perms.canDispatchFleet) return "DISPATCH";
-  if (requestedView === "queue") return "QUEUE";
-  return "DESK";
+): { mode: HubMode; subTab: OrdersHubSubTab } {
+  if (perms.isDriverOnly) return { mode: "ORDERS", subTab: "DISPATCH" };
+  if (requestedView === "dispatch" && perms.canDispatchFleet) return { mode: "ORDERS", subTab: "DISPATCH" };
+  if (requestedView === "queue" || requestedView === "orders") return { mode: "ORDERS", subTab: "QUEUE" };
+  return { mode: "DESK", subTab: "QUEUE" };
 }
 
 function HubTopBar({
@@ -42,8 +43,7 @@ function HubTopBar({
 }): ReactElement {
   const tabs: Array<{ id: HubMode; label: string; icon: SalesIconName; count: number | null; visible: boolean }> = [
     { id: "DESK", label: "Sell", icon: "store", count: null, visible: !data.permissions.isDriverOnly },
-    { id: "QUEUE", label: "Orders", icon: "layers", count: data.kpis.readyToDispatchOrdersCount, visible: !data.permissions.isDriverOnly },
-    { id: "DISPATCH", label: "Dispatch", icon: "truck", count: data.loadSheets.length, visible: data.permissions.canDispatchFleet },
+    { id: "ORDERS", label: "Orders & Dispatch", icon: "layers", count: data.kpis.readyToDispatchOrdersCount + data.loadSheets.length, visible: true },
   ];
 
   return (
@@ -60,9 +60,8 @@ function HubTopBar({
               key={t.id}
               type="button"
               onClick={() => onSelectMode(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                hubMode === t.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${hubMode === t.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+                }`}
             >
               <SalesIcon name={t.icon} className="h-3.5 w-3.5" />
               {t.label}
@@ -81,9 +80,8 @@ function HubTopBar({
           <button
             type="button"
             onClick={onOpenShift}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-sm transition ${
-              data.activeShift ? "border-success-border bg-success-subtle text-success" : "border-border bg-card text-foreground hover:bg-card-subtle"
-            }`}
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-sm transition ${data.activeShift ? "border-success-border bg-success-subtle text-success" : "border-border bg-card text-foreground hover:bg-card-subtle"
+              }`}
           >
             <span className={`h-2 w-2 rounded-full ${data.activeShift ? "bg-success" : "bg-muted-foreground"}`} />
             {data.activeShift ? `${data.activeShift.shiftNumber} · ${formatRs(data.activeShift.systemExpectedCash)}` : "Open POS Shift"}
@@ -111,13 +109,15 @@ export function SalesDispatchShell({
   initialData: SalesWorkspacePayload;
   initialView?: string;
 }): ReactElement {
+  const initState = resolveInitialHubState(initialView, initialData.permissions);
   const [data, setData] = useState<SalesWorkspacePayload>(() => initialData);
-  const [hubMode, setHubMode] = useState<HubMode>(() => resolveInitialHubMode(initialView, initialData.permissions));
+  const [hubMode, setHubMode] = useState<HubMode>(() => initState.mode);
+  const [ordersSubTab, setOrdersSubTab] = useState<OrdersHubSubTab>(() => initState.subTab);
   const [openedShop, setOpenedShop] = useState<ShopWorkspacePayload | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
+  const [printTarget, setPrintTarget] = useState<PrintDocumentTarget | null>(null);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   async function refreshAll(reloadShop?: { customerId: string | null; isWalkIn: boolean; warehouseId: string | null }): Promise<void> {
     const fresh = await salesApi<SalesWorkspacePayload>("/api/company/sales");
@@ -132,14 +132,14 @@ export function SalesDispatchShell({
   }
 
   function handleOpenShop(shop: ShopCardDto): void {
-    void runSalesAction(setBusy, setBanner, async () => {
+    void runSalesAction(setBusy, async () => {
       setOpenedShop(await loadShop360Payload({ customerId: shop.id, isWalkIn: false }));
       return `Opened ${shop.shopOrBuyerName} register.`;
     });
   }
 
   function handleOpenWalkIn(): void {
-    void runSalesAction(setBusy, setBanner, async () => {
+    void runSalesAction(setBusy, async () => {
       setOpenedShop(await loadShop360Payload({ customerId: null, isWalkIn: true }));
       return "Opened Walk-In Cash Desk (Strict MRP).";
     });
@@ -147,7 +147,7 @@ export function SalesDispatchShell({
 
   function handleChangeWarehouse(warehouseId: string): void {
     if (!openedShop) return;
-    void runSalesAction(setBusy, setBanner, async () => {
+    void runSalesAction(setBusy, async () => {
       setOpenedShop(await loadShop360Payload({ customerId: openedShop.shop?.id ?? null, isWalkIn: openedShop.isWalkIn, warehouseId }));
       return "Switched stock source warehouse.";
     });
@@ -155,25 +155,31 @@ export function SalesDispatchShell({
 
   async function handleCheckout(payload: Record<string, unknown>): Promise<{ ok: boolean; receipt?: CompletedSaleReceipt; error?: string }> {
     setBusy(true);
-    setBanner(null);
     let out: { ok: boolean; receipt?: CompletedSaleReceipt; error?: string } = { ok: false };
     try {
-      const res = await salesApi<{ orderNumber: string; invoiceNumber: string | null; netPayableAmount: string }>("/api/company/sales", {
+      const res = await salesApi<{ orderId: string; orderNumber: string; invoiceId: string | null; invoiceNumber: string | null; netPayableAmount: string }>("/api/company/sales", {
         method: "POST",
         body: JSON.stringify(payload),
       });
       const shopName = openedShop?.isWalkIn ? "Walk-In Customer" : (openedShop?.shop?.shopOrBuyerName ?? "Shop");
       await refreshAll(currentShopRef());
-      setBanner({
-        text: res.invoiceNumber
-          ? `Invoice ${res.invoiceNumber} completed (${formatRs(res.netPayableAmount)}).`
-          : `Order ${res.orderNumber} booked with stock soft-lock (${formatRs(res.netPayableAmount)}).`,
-        isError: false,
-      });
+      toast.success(
+        res.invoiceNumber ? `Invoice ${res.invoiceNumber} completed` : `Order ${res.orderNumber} booked`,
+        {
+          description: `${shopName} · ${formatRs(res.netPayableAmount)}`,
+          durationMs: 10000,
+          action: {
+            label: res.invoiceNumber ? "Print Invoice" : "Print Order Copy",
+            onClick: () => setPrintTarget({ orderId: res.orderId, invoiceId: res.invoiceId ?? undefined, defaultFormat: "A4" }),
+          },
+        }
+      );
       out = {
         ok: true,
         receipt: {
+          orderId: res.orderId,
           orderNumber: res.orderNumber,
+          invoiceId: res.invoiceId,
           invoiceNumber: res.invoiceNumber,
           netPayableAmount: res.netPayableAmount,
           cashPaidAmount: String(payload.cashPaidAmount ?? "0.00"),
@@ -184,7 +190,7 @@ export function SalesDispatchShell({
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Checkout failed.";
-      setBanner({ text: msg, isError: true });
+      toast.error(msg);
       out = { ok: false, error: msg };
     }
     setBusy(false);
@@ -192,26 +198,35 @@ export function SalesDispatchShell({
   }
 
   function handleOrderAction(orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK"): void {
-    void runSalesAction(setBusy, setBanner, async () => {
+    void runSalesAction(setBusy, async () => {
       const res = await salesApi<{ status: string; invoiceNumber?: string }>("/api/company/sales", {
         method: "PATCH",
         body: JSON.stringify({ orderId, action }),
       });
       await refreshAll(currentShopRef());
-      return res.invoiceNumber ? `Converted to Desk Invoice ${res.invoiceNumber}.` : `Order updated (${res.status.replaceAll("_", " ")}).`;
+      return res.invoiceNumber
+        ? {
+          title: `Converted to Desk Invoice ${res.invoiceNumber}`,
+          action: { label: "Print Invoice", onClick: () => setPrintTarget({ orderId, defaultFormat: "A4" }) },
+        }
+        : `Order updated (${res.status.replaceAll("_", " ")}).`;
     });
   }
 
   async function handleCreateLoadSheet(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    return runSalesAction(setBusy, setBanner, async () => {
-      await salesApi("/api/company/sales/dispatch", { method: "POST", body: JSON.stringify(payload) });
+    return runSalesAction(setBusy, async () => {
+      const res = await salesApi<{ loadSheetId: string; loadSheetNumber: string }>("/api/company/sales/dispatch", { method: "POST", body: JSON.stringify(payload) });
       await refreshAll();
-      return "Dispatch Load Sheet created and stock moved to In-Transit.";
+      return {
+        title: `Load Sheet ${res.loadSheetNumber} created`,
+        description: "Reserved stock moved to In-Transit.",
+        action: { label: "Print Load Sheet", onClick: () => setPrintTarget({ loadSheetId: res.loadSheetId, defaultFormat: "A4" }) },
+      };
     });
   }
 
   async function handleDispatchAction(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
-    return runSalesAction(setBusy, setBanner, async () => {
+    return runSalesAction(setBusy, async () => {
       const res = await salesApi<{ status: string }>("/api/company/sales/dispatch", { method: "PATCH", body: JSON.stringify(payload) });
       await refreshAll();
       return `Dispatch updated (${res.status.replaceAll("_", " ")}).`;
@@ -219,6 +234,9 @@ export function SalesDispatchShell({
   }
 
   const inActiveRegister = hubMode === "DESK" && openedShop !== null;
+  const printKey = printTarget
+    ? `${printTarget.orderId ?? ""}-${printTarget.invoiceId ?? ""}-${printTarget.loadSheetId ?? ""}-${printTarget.defaultFormat ?? "A4"}`
+    : "closed";
 
   return (
     <section className="space-y-3.5">
@@ -230,15 +248,6 @@ export function SalesDispatchShell({
           onOpenShift={() => setShiftOpen(true)}
           onOpenTransfer={() => setTransferOpen(true)}
         />
-      )}
-
-      {banner && (
-        <div role={banner.isError ? "alert" : "status"} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-2 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          <span>{banner.text}</span>
-          <button type="button" aria-label="Dismiss message" onClick={() => setBanner(null)} className="rounded-md p-0.5 opacity-75 hover:opacity-100">
-            <SalesIcon name="x" className="h-3.5 w-3.5" />
-          </button>
-        </div>
       )}
 
       {hubMode === "DESK" && (
@@ -254,7 +263,7 @@ export function SalesDispatchShell({
             onCheckout={handleCheckout}
             onOrderAction={handleOrderAction}
             onQuickCollection={(payload) =>
-              runSalesAction(setBusy, setBanner, async () => {
+              runSalesAction(setBusy, async () => {
                 const out = await salesApi<{ result: { receiptNumber: string } }>("/api/company/khata", { method: "POST", body: JSON.stringify(payload) });
                 await refreshAll(currentShopRef());
                 return `Receipt ${out.result.receiptNumber} recorded.`;
@@ -262,19 +271,35 @@ export function SalesDispatchShell({
             }
             onCreateLoadSheet={handleCreateLoadSheet}
             onDispatchAction={handleDispatchAction}
+            onPrintDoc={setPrintTarget}
           />
         ) : (
-          <ShopSearchStage data={data} onOpenShop={handleOpenShop} onOpenWalkIn={handleOpenWalkIn} onNavigateTab={setHubMode} />
+          <ShopSearchStage
+            data={data}
+            onOpenShop={handleOpenShop}
+            onOpenWalkIn={handleOpenWalkIn}
+            onOpenOrders={(sub) => {
+              setOrdersSubTab(sub);
+              setHubMode("ORDERS");
+            }}
+          />
         )
       )}
 
-      {hubMode === "QUEUE" && (
-        <OrderQueuePanel orders={data.orders} permissions={data.permissions} busy={busy} onOrderAction={handleOrderAction} />
+      {hubMode === "ORDERS" && (
+        <OrdersAndDispatchHub
+          key={ordersSubTab}
+          data={data}
+          initialSubTab={ordersSubTab}
+          busy={busy}
+          onOrderAction={handleOrderAction}
+          onCreateLoadSheet={handleCreateLoadSheet}
+          onDispatchAction={handleDispatchAction}
+          onPrintDoc={setPrintTarget}
+        />
       )}
 
-      {hubMode === "DISPATCH" && (
-        <DispatchFleetPanel data={data} busy={busy} onCreateLoadSheet={handleCreateLoadSheet} onDispatchAction={handleDispatchAction} onOrderAction={handleOrderAction} />
-      )}
+      <SalesPrintPreviewModal key={printKey} target={printTarget} onClose={() => setPrintTarget(null)} />
 
       <PosShiftDrawer
         open={shiftOpen}
@@ -283,14 +308,14 @@ export function SalesDispatchShell({
         busy={busy}
         onClose={() => setShiftOpen(false)}
         onOpenShift={(payload) =>
-          runSalesAction(setBusy, setBanner, async () => {
+          runSalesAction(setBusy, async () => {
             const out = await salesApi<{ shiftNumber: string }>("/api/company/sales/shifts", { method: "POST", body: JSON.stringify(payload) });
             await refreshAll();
             return `Shift ${out.shiftNumber} opened.`;
           })
         }
         onCloseShift={(payload) =>
-          runSalesAction(setBusy, setBanner, async () => {
+          runSalesAction(setBusy, async () => {
             const out = await salesApi<{ varianceRs: string }>("/api/company/sales/shifts", { method: "PATCH", body: JSON.stringify(payload) });
             await refreshAll();
             return `Shift closed (Variance: ${formatRs(out.varianceRs)}).`;
@@ -304,7 +329,7 @@ export function SalesDispatchShell({
         busy={busy}
         onClose={() => setTransferOpen(false)}
         onSubmit={(payload) =>
-          runSalesAction(setBusy, setBanner, async () => {
+          runSalesAction(setBusy, async () => {
             await salesApi("/api/company/sales/dispatch", { method: "POST", body: JSON.stringify(payload) });
             await refreshAll(currentShopRef());
             return "FEFO stock transferred between warehouses.";

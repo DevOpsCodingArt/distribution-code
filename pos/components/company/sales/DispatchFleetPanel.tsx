@@ -6,6 +6,7 @@ import type { LoadSheetRowDto, SalesWorkspacePayload } from "@/lib/company/sales
 import { CreateLoadSheetDrawer } from "./CreateLoadSheetDrawer";
 import { EPOD_STATUS_META, formatLockCountdown, formatQty, formatRs } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
+import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 
 function LoadSheetInspector({
   sheet,
@@ -13,12 +14,14 @@ function LoadSheetInspector({
   busy,
   onGateDispatch,
   onConfirmEpod,
+  onPrintDoc,
 }: {
   sheet: LoadSheetRowDto | null;
   canManageAllFleet: boolean;
   busy: boolean;
   onGateDispatch: (loadSheetId: string) => void;
   onConfirmEpod: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [epodInvId, setEpodInvId] = useState<string | null>(null);
   const [epodMode, setEpodMode] = useState<"DELIVERED_OTP_VERIFIED" | "DELIVERED_SIGNATURE_VERIFIED" | "REJECTED_AT_DOORSTEP">("DELIVERED_OTP_VERIFIED");
@@ -72,11 +75,21 @@ function LoadSheetInspector({
           </p>
         </div>
 
-        {!sheet.isDispatchedFromGate && canManageAllFleet && (
-          <button type="button" disabled={busy} onClick={() => onGateDispatch(sheet.id)} className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-            Finalize Gate Departure
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onPrintDoc({ loadSheetId: sheet.id, defaultFormat: "A4" })}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground hover:bg-card-subtle"
+          >
+            <SalesIcon name="printer" className="h-3.5 w-3.5" />
+            Print Load Sheet
           </button>
-        )}
+          {!sheet.isDispatchedFromGate && canManageAllFleet && (
+            <button type="button" disabled={busy} onClick={() => onGateDispatch(sheet.id)} className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+              Finalize Gate Departure
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="space-y-2.5">
@@ -94,6 +107,14 @@ function LoadSheetInspector({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${ep.tone}`}>{ep.label}</span>
+                  <button
+                    type="button"
+                    onClick={() => onPrintDoc({ invoiceId: st.invoiceId, defaultFormat: "A4" })}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle"
+                  >
+                    <SalesIcon name="printer" className="h-3 w-3" />
+                    Slip
+                  </button>
                   {st.epodStatus === "IN_TRANSIT" && (
                     <button type="button" onClick={() => { setEpodInvId(st.invoiceId); setCodRs(st.balanceDueOnKhata); }} className="rounded-xl bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover">
                       Confirm e-POD
@@ -134,12 +155,14 @@ export function DispatchFleetPanel({
   onCreateLoadSheet,
   onDispatchAction,
   onOrderAction,
+  onPrintDoc,
 }: {
   data: SalesWorkspacePayload;
   busy: boolean;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [sheetDrawerOpen, setSheetDrawerOpen] = useState(false);
   const [leftTab, setLeftTab] = useState<"SHEETS" | "LOCKS">("SHEETS");
@@ -242,6 +265,7 @@ export function DispatchFleetPanel({
           busy={busy}
           onGateDispatch={(loadSheetId) => void onDispatchAction({ action: "GATE_DISPATCH", loadSheetId })}
           onConfirmEpod={onDispatchAction}
+          onPrintDoc={onPrintDoc}
         />
       </div>
 

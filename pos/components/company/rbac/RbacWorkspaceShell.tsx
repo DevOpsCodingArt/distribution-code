@@ -14,14 +14,13 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   const [activeTab, setActiveTab] = useState<RbacTab>("GROUPS");
   const [groupDrawer, setGroupDrawer] = useState<{ open: boolean; editing: PermissionGroupDto | null }>({ open: false, editing: null });
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   async function refresh(): Promise<void> {
     setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac"));
   }
 
   async function handleSaveGroup(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
-    const res = await runAdminAction(setBusy, setBanner, async () => {
+    const res = await runAdminAction(setBusy, async () => {
       await adminApi("/api/company/rbac", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
       await refresh();
       return isEdit ? "Permission group updated." : "Permission group created.";
@@ -31,7 +30,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   }
 
   function handleDeleteGroup(g: PermissionGroupDto): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       await adminApi(`/api/company/rbac?groupId=${encodeURIComponent(g.id)}`, { method: "DELETE" });
       await refresh();
       return `Permission group '${g.groupName}' deleted.`;
@@ -39,7 +38,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   }
 
   async function handleSaveOverrides(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
-    return runAdminAction(setBusy, setBanner, async () => {
+    return runAdminAction(setBusy, async () => {
       await adminApi("/api/company/rbac", { method: "PATCH", body: JSON.stringify(payload) });
       await refresh();
       return "User permission overrides saved and active sessions refreshed.";
@@ -47,7 +46,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   }
 
   function handleResolveApproval(approvalId: string, decision: "APPROVED" | "REJECTED"): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       await adminApi("/api/company/rbac", {
         method: "PATCH",
         body: JSON.stringify({ kind: "APPROVAL_DECISION", approvalId, decision }),
@@ -72,12 +71,6 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
           + New Permission Group
         </button>
       </div>
-
-      {banner && (
-        <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          {banner.text}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <button type="button" onClick={() => setActiveTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">

@@ -9,48 +9,38 @@ import type {
   UomLevel,
 } from "@/lib/company/sales/sales-types";
 import { CheckoutTenderModal, type CompletedSaleReceipt } from "./CheckoutTenderModal";
-import { DispatchFleetPanel } from "./DispatchFleetPanel";
-import { OrderQueuePanel } from "./OrderQueuePanel";
+import { OrdersAndDispatchHub } from "./OrdersAndDispatchHub";
 import { PosCategoryAndProductPanes } from "./PosCategoryAndProductPanes";
-import { PosItemConfiguratorPane } from "./PosItemConfiguratorPane";
 import { PosReceiptCheckPane } from "./PosReceiptCheckPane";
 import { PosRegisterTopBar, type WorkspaceSection, WorkspaceSideRail } from "./PosRegisterTopBar";
-import { type CartItemDraft, toKhataCustomer } from "./sales-format";
+import {
+  buildCartLine,
+  calcCartTotals,
+  type CartItemDraft,
+  type DiscountMode,
+  toKhataCustomer,
+  upsertQuickCart,
+} from "./sales-format";
+import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 import { ShopDetailsAndInvoicesView } from "./ShopDetailsAndInvoicesView";
-
-function upsertQuickCart(prev: CartItemDraft[], product: SalesCatalogProductDto, uom: UomLevel, factor: number): CartItemDraft[] {
-  const ex = prev.find((i) => i.productId === product.id);
-  if (ex) return prev.map((i) => (i.productId === product.id ? { ...i, orderedQty: i.orderedQty + 1 } : i));
-  return [
-    ...prev,
-    {
-      productId: product.id,
-      productName: product.productName,
-      skuCode: product.skuCode,
-      orderedUom: uom,
-      uomFactor: factor,
-      orderedQty: 1,
-      standardUnitPrice: Number(product.tierUnitPrice),
-      negotiatedUnitPrice: Number(product.tierUnitPrice),
-      floorPrice: product.floorPrice ? Number(product.floorPrice) : null,
-      readyBaseQty: Number(product.readyBaseQty),
-    },
-  ];
-}
 
 function RegisterActiveBody({
   section,
   workspaceData,
   shopData,
-  selectedProduct,
-  existingLine,
+  expandedProductId,
   cart,
   lastClearedCart,
+  billDiscountType,
+  billDiscountValue,
   busy,
-  onSelectProduct,
+  onPickCatalogProduct,
   onQuickAdd,
-  onApplyLine,
+  onToggleExpandLine,
+  onUpdateLine,
   onRemoveLine,
+  onBillDiscountTypeChange,
+  onBillDiscountValueChange,
   onUndoClear,
   onOpenCharge,
   onBookOrder,
@@ -58,19 +48,24 @@ function RegisterActiveBody({
   onOrderAction,
   onCreateLoadSheet,
   onDispatchAction,
+  onPrintDoc,
 }: {
   section: WorkspaceSection;
   workspaceData: SalesWorkspacePayload;
   shopData: ShopWorkspacePayload;
-  selectedProduct: SalesCatalogProductDto | null;
-  existingLine: CartItemDraft | null;
+  expandedProductId: string | null;
   cart: CartItemDraft[];
   lastClearedCart: CartItemDraft[] | null;
+  billDiscountType: DiscountMode;
+  billDiscountValue: string;
   busy: boolean;
-  onSelectProduct: (id: string) => void;
+  onPickCatalogProduct: (product: SalesCatalogProductDto) => void;
   onQuickAdd: (product: SalesCatalogProductDto, uom: UomLevel, factor: number) => void;
-  onApplyLine: (draft: CartItemDraft) => void;
+  onToggleExpandLine: (id: string) => void;
+  onUpdateLine: (id: string, patch: Partial<CartItemDraft>) => void;
   onRemoveLine: (id: string) => void;
+  onBillDiscountTypeChange: (m: DiscountMode) => void;
+  onBillDiscountValueChange: (v: string) => void;
   onUndoClear: () => void;
   onOpenCharge: () => void;
   onBookOrder: () => void;
@@ -78,6 +73,7 @@ function RegisterActiveBody({
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const permissions = workspaceData.permissions;
   const activeWh = workspaceData.warehouses.find((w) => w.id === shopData.selectedWarehouseId) ?? workspaceData.warehouses[0] ?? null;
@@ -92,38 +88,37 @@ function RegisterActiveBody({
         busy={busy}
         onOrderAction={onOrderAction}
         onOpenPay={onOpenPay}
+        onPrintDoc={onPrintDoc}
       />
     );
   }
-  if (section === "QUEUE") {
+  if (section === "ORDERS") {
     return (
       <div className="flex min-h-0 flex-1 overflow-y-auto p-3.5">
-        <OrderQueuePanel orders={workspaceData.orders} permissions={permissions} busy={busy} onOrderAction={onOrderAction} />
-      </div>
-    );
-  }
-  if (section === "DISPATCH") {
-    return (
-      <div className="flex min-h-0 flex-1 overflow-y-auto p-3.5">
-        <DispatchFleetPanel data={workspaceData} busy={busy} onCreateLoadSheet={onCreateLoadSheet} onDispatchAction={onDispatchAction} onOrderAction={onOrderAction} />
+        <OrdersAndDispatchHub
+          data={workspaceData}
+          busy={busy}
+          onOrderAction={onOrderAction}
+          onCreateLoadSheet={onCreateLoadSheet}
+          onDispatchAction={onDispatchAction}
+          onPrintDoc={onPrintDoc}
+        />
       </div>
     );
   }
 
   const cartByProductId = new Map(cart.map((c) => [c.productId, c.orderedQty]));
-  const cfgKey = `${selectedProduct?.id ?? "none"}-${existingLine?.orderedUom ?? "base"}-${existingLine?.orderedQty ?? 1}-${existingLine?.negotiatedUnitPrice ?? "std"}`;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
       <PosCategoryAndProductPanes
         products={shopData.products}
-        selectedProductId={selectedProduct?.id ?? null}
+        selectedProductId={expandedProductId}
         cartByProductId={cartByProductId}
         isWalkIn={shopData.isWalkIn}
-        onSelectProduct={(p) => onSelectProduct(p.id)}
+        onSelectProduct={onPickCatalogProduct}
         onQuickAddProduct={onQuickAdd}
       />
-      <PosItemConfiguratorPane key={cfgKey} product={selectedProduct} existingLine={existingLine} isWalkIn={shopData.isWalkIn} onApplyLine={onApplyLine} />
       <PosReceiptCheckPane
         isWalkIn={shopData.isWalkIn}
         shop={shopData.shop}
@@ -131,10 +126,15 @@ function RegisterActiveBody({
         permissions={permissions}
         cart={cart}
         lastClearedCart={lastClearedCart}
-        selectedProductId={selectedProduct?.id ?? null}
+        expandedProductId={expandedProductId}
+        billDiscountType={billDiscountType}
+        billDiscountValue={billDiscountValue}
         busy={busy}
-        onSelectLine={onSelectProduct}
+        onToggleExpandLine={onToggleExpandLine}
+        onUpdateLine={onUpdateLine}
         onRemoveLine={onRemoveLine}
+        onBillDiscountTypeChange={onBillDiscountTypeChange}
+        onBillDiscountValueChange={onBillDiscountValueChange}
         onUndoClear={onUndoClear}
         onOpenCharge={onOpenCharge}
         onBookOrder={onBookOrder}
@@ -156,6 +156,7 @@ export function PosRegisterView({
   onQuickCollection,
   onCreateLoadSheet,
   onDispatchAction,
+  onPrintDoc,
 }: {
   workspaceData: SalesWorkspacePayload;
   shopData: ShopWorkspacePayload;
@@ -169,20 +170,20 @@ export function PosRegisterView({
   onQuickCollection: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [section, setSection] = useState<WorkspaceSection>("POS_ORDER");
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
   const [cart, setCart] = useState<CartItemDraft[]>([]);
   const [lastClearedCart, setLastClearedCart] = useState<CartItemDraft[] | null>(null);
+  const [billDiscountType, setBillDiscountType] = useState<DiscountMode>("NONE");
+  const [billDiscountValue, setBillDiscountValue] = useState("");
   const [chargeOpen, setChargeOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(false);
 
   const permissions = workspaceData.permissions;
   const activeWh = workspaceData.warehouses.find((w) => w.id === shopData.selectedWarehouseId) ?? workspaceData.warehouses[0] ?? null;
-  const selectedProduct = shopData.products.find((p) => p.id === selectedProductId) ?? shopData.products[0] ?? null;
-  const existingLine = selectedProduct ? (cart.find((l) => l.productId === selectedProduct.id) ?? null) : null;
-  const netTotal = cart.reduce((acc, l) => acc + l.negotiatedUnitPrice * l.orderedQty * l.uomFactor, 0);
-  const hasFloorBreach = !shopData.isWalkIn && cart.some((l) => l.floorPrice !== null && l.negotiatedUnitPrice < l.floorPrice);
+  const totals = calcCartTotals(cart, billDiscountType, billDiscountValue, shopData.isWalkIn);
 
   const onKeyHotkey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -191,7 +192,7 @@ export function PosRegisterView({
       else onSwitchShop();
       return;
     }
-    if (e.key === "F4" && permissions.canDeskBill && cart.length > 0 && section === "POS_ORDER") {
+    if (e.key === "F4" && permissions.canDeskBill && cart.length > 0 && !totals.hasInvalidDiscount && section === "POS_ORDER") {
       e.preventDefault();
       setChargeOpen(true);
     }
@@ -202,9 +203,28 @@ export function PosRegisterView({
     return () => window.removeEventListener("keydown", onKeyHotkey);
   }, []);
 
-  function applyLine(draft: CartItemDraft): void {
+  function handlePickCatalogProduct(product: SalesCatalogProductDto): void {
     setLastClearedCart(null);
-    setCart((prev) => (prev.some((l) => l.productId === draft.productId) ? prev.map((l) => (l.productId === draft.productId ? draft : l)) : [...prev, draft]));
+    const exists = cart.some((l) => l.productId === product.id);
+    if (!exists) {
+      setCart((prev) => [...prev, buildCartLine(product, product.baseUom, 1)]);
+    }
+    setExpandedProductId(product.id);
+  }
+
+  function handleQuickAdd(product: SalesCatalogProductDto, uom: UomLevel, factor: number): void {
+    setLastClearedCart(null);
+    setCart((prev) => upsertQuickCart(prev, product, uom, factor));
+    setExpandedProductId(product.id);
+  }
+
+  function handleUpdateLine(productId: string, patch: Partial<CartItemDraft>): void {
+    setCart((prev) => prev.map((l) => (l.productId === productId ? { ...l, ...patch } : l)));
+  }
+
+  function handleRemoveLine(productId: string): void {
+    setCart((prev) => prev.filter((l) => l.productId !== productId));
+    if (expandedProductId === productId) setExpandedProductId(null);
   }
 
   async function submitCheckout(opts: {
@@ -221,11 +241,24 @@ export function PosRegisterView({
       warehouseId: shopData.selectedWarehouseId,
       cashPaidAmount: opts.cashPaidAmount,
       cardOrQrPaidAmount: opts.cardOrQrPaidAmount,
+      billDiscountType: billDiscountValue ? billDiscountType : "NONE",
+      billDiscountValue: billDiscountValue ? Number(billDiscountValue || 0).toFixed(2) : "0.00",
       managerOverridePin: opts.managerOverridePin || null,
       allowPosPreempt: opts.allowPosPreempt,
-      lines: cart.map((l) => ({ productId: l.productId, orderedUom: l.orderedUom, orderedQty: l.orderedQty, negotiatedUnitPrice: l.negotiatedUnitPrice.toFixed(2) })),
+      lines: cart.map((l) => ({
+        productId: l.productId,
+        orderedUom: l.orderedUom,
+        orderedQty: l.orderedQty,
+        lineDiscountType: l.discountValue ? l.discountType : "NONE",
+        lineDiscountValue: l.discountValue ? Number(l.discountValue || 0).toFixed(2) : "0.00",
+      })),
     });
-    if (res.ok) setCart([]);
+    if (res.ok) {
+      setCart([]);
+      setExpandedProductId(null);
+      setBillDiscountType("NONE");
+      setBillDiscountValue("");
+    }
     return res;
   }
 
@@ -241,7 +274,13 @@ export function PosRegisterView({
         onChangeWarehouse={onChangeWarehouse}
         onOpenShift={onOpenShift}
         onOpenTransfer={onOpenTransfer}
-        onClearCart={() => { setLastClearedCart(cart); setCart([]); }}
+        onClearCart={() => {
+          setLastClearedCart(cart);
+          setCart([]);
+          setExpandedProductId(null);
+          setBillDiscountType("NONE");
+          setBillDiscountValue("");
+        }}
       />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
@@ -250,22 +289,25 @@ export function PosRegisterView({
           isWalkIn={shopData.isWalkIn}
           permissions={permissions}
           ordersCount={workspaceData.kpis.readyToDispatchOrdersCount}
-          loadSheetsCount={workspaceData.loadSheets.length}
           onSelect={setSection}
         />
         <RegisterActiveBody
           section={section}
           workspaceData={workspaceData}
           shopData={shopData}
-          selectedProduct={selectedProduct}
-          existingLine={existingLine}
+          expandedProductId={expandedProductId}
           cart={cart}
           lastClearedCart={lastClearedCart}
+          billDiscountType={billDiscountType}
+          billDiscountValue={billDiscountValue}
           busy={busy}
-          onSelectProduct={setSelectedProductId}
-          onQuickAdd={(p, u, f) => { setLastClearedCart(null); setCart((prev) => upsertQuickCart(prev, p, u, f)); }}
-          onApplyLine={applyLine}
-          onRemoveLine={(id) => setCart((prev) => prev.filter((l) => l.productId !== id))}
+          onPickCatalogProduct={handlePickCatalogProduct}
+          onQuickAdd={handleQuickAdd}
+          onToggleExpandLine={(id) => setExpandedProductId((cur) => (cur === id ? null : id))}
+          onUpdateLine={handleUpdateLine}
+          onRemoveLine={handleRemoveLine}
+          onBillDiscountTypeChange={setBillDiscountType}
+          onBillDiscountValueChange={setBillDiscountValue}
           onUndoClear={() => { if (lastClearedCart) { setCart(lastClearedCart); setLastClearedCart(null); } }}
           onOpenCharge={() => setChargeOpen(true)}
           onBookOrder={() => void submitCheckout({ mode: "BOOK_ORDER", cashPaidAmount: "0.00", cardOrQrPaidAmount: "0.00", managerOverridePin: "", allowPosPreempt: false })}
@@ -273,11 +315,26 @@ export function PosRegisterView({
           onOrderAction={onOrderAction}
           onCreateLoadSheet={onCreateLoadSheet}
           onDispatchAction={onDispatchAction}
+          onPrintDoc={onPrintDoc}
         />
       </div>
 
       {chargeOpen && (
-        <CheckoutTenderModal open={chargeOpen} isWalkIn={shopData.isWalkIn} shop={shopData.shop} warehouse={activeWh} permissions={permissions} netTotal={netTotal} hasFloorBreach={hasFloorBreach} busy={busy} onClose={() => setChargeOpen(false)} onConfirm={submitCheckout} />
+        <CheckoutTenderModal
+          open={chargeOpen}
+          isWalkIn={shopData.isWalkIn}
+          shop={shopData.shop}
+          warehouse={activeWh}
+          permissions={permissions}
+          grossTotal={totals.grossTotal}
+          totalDiscount={totals.totalDiscount}
+          netTotal={totals.netTotal}
+          hasFloorBreach={totals.hasFloorBreach}
+          busy={busy}
+          onClose={() => setChargeOpen(false)}
+          onPrintDoc={onPrintDoc}
+          onConfirm={submitCheckout}
+        />
       )}
 
       {payOpen && shopData.shop && (

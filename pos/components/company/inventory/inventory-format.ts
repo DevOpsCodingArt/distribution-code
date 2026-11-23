@@ -1,4 +1,5 @@
 import type { BuyerTier, ExpiryTier, UomLevel } from "@/lib/company/inventory/inventory-types";
+import { toast } from "@/lib/ui/toast";
 
 export const UOM_OPTIONS: Array<{ value: UomLevel; label: string }> = [
   { value: "PIECE", label: "Piece (Pc)" },
@@ -64,19 +65,17 @@ export async function storefrontApi<T>(url: string, init?: RequestInit): Promise
 
 export async function runStorefrontAction(
   setBusy: (v: boolean) => void,
-  setBanner: (b: { text: string; isError: boolean } | null) => void,
   action: () => Promise<string>
 ): Promise<{ ok: boolean; error?: string }> {
   setBusy(true);
-  setBanner(null);
   let out: { ok: boolean; error?: string } = { ok: false };
   try {
     const message = await action();
-    setBanner({ text: message, isError: false });
+    toast.success(message);
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";
-    setBanner({ text: msg, isError: true });
+    toast.error(msg);
     out = { ok: false, error: msg };
   }
   setBusy(false);

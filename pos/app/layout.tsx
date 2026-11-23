@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Agentation } from "agentation";
+import { ToastViewport } from "@/components/ui/ToastViewport";
 import "./globals.css";
 
 const saasSans = Inter({
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         {children}
+        <ToastViewport />
         {process.env.NODE_ENV === "development" && <Agentation />}
       </body>
     </html>

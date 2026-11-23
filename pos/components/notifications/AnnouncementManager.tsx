@@ -7,9 +7,43 @@ import type {
   AnnouncementItemDto,
   NotificationSeverity,
 } from "@/lib/notifications/types";
+import { toast } from "@/lib/ui/toast";
 
 interface AnnouncementManagerProps {
   initialAnnouncements: AnnouncementItemDto[];
+}
+
+async function publishAnnouncementApi(payload: {
+  title: string;
+  message: string;
+  severity: NotificationSeverity;
+  audience: AnnouncementAudience;
+  isDismissible: boolean;
+}): Promise<{ ok: true; item: AnnouncementItemDto } | { ok: false; error: string }> {
+  try {
+    const response = await fetch("/api/announcements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      const errJson = (await response.json().catch(() => null)) as {
+        error?: { message?: string } | null;
+      } | null;
+      return { ok: false, error: errJson?.error?.message ?? "Failed to publish ticker." };
+    }
+    const json = (await response.json().catch(() => null)) as {
+      success?: boolean;
+      data?: AnnouncementItemDto | null;
+      error?: { message?: string } | null;
+    } | null;
+    if (!json?.success || !json.data) {
+      return { ok: false, error: json?.error?.message ?? "Failed to publish ticker." };
+    }
+    return { ok: true, item: json.data };
+  } catch {
+    return { ok: false, error: "Network error while publishing announcement." };
+  }
 }
 
 export function AnnouncementManager({
@@ -26,7 +60,6 @@ export function AnnouncementManager({
   const [audience, setAudience] = useState<AnnouncementAudience>("ALL_USERS");
   const [isDismissible, setIsDismissible] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   async function handlePublish(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
@@ -34,51 +67,26 @@ export function AnnouncementManager({
       return;
     }
 
-    setFeedbackError(null);
     setIsSubmitting(true);
+    const result = await publishAnnouncementApi({
+      title,
+      message,
+      severity,
+      audience,
+      isDismissible,
+    });
+    setIsSubmitting(false);
 
-    try {
-      const response = await fetch("/api/announcements", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          message,
-          severity,
-          audience,
-          isDismissible,
-        }),
-      });
-      if (!response.ok) {
-        const errJson = (await response.json().catch(() => null)) as {
-          error?: { message?: string } | null;
-        } | null;
-        setFeedbackError(errJson?.error?.message ?? "Failed to publish ticker.");
-        setIsSubmitting(false);
-        return;
-      }
-
-      const json = (await response.json()) as {
-        success: boolean;
-        data: AnnouncementItemDto | null;
-        error: { message: string } | null;
-      };
-
-      if (!json.success || !json.data) {
-        setFeedbackError(json.error?.message ?? "Failed to publish ticker.");
-        setIsSubmitting(false);
-        return;
-      }
-
-      setItems((prev) => [json.data!, ...prev]);
-      setTitle("");
-      setMessage("");
-      setIsSubmitting(false);
-      router.refresh();
-    } catch {
-      setFeedbackError("Network error while publishing announcement.");
-      setIsSubmitting(false);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
     }
+
+    setItems((prev) => [result.item, ...prev]);
+    setTitle("");
+    setMessage("");
+    toast.success("Ticker announcement published.");
+    router.refresh();
   }
 
   async function handleToggleActive(item: AnnouncementItemDto): Promise<void> {
@@ -90,6 +98,7 @@ export function AnnouncementManager({
         body: JSON.stringify({ isActive: nextActive }),
       });
       if (!res.ok) {
+        toast.error("Failed to update announcement status.");
         return;
       }
       setItems((prev) =>
@@ -97,9 +106,10 @@ export function AnnouncementManager({
           row.id === item.id ? { ...row, isActive: nextActive } : row
         )
       );
+      toast.success(nextActive ? "Ticker announcement activated." : "Ticker announcement paused.");
       router.refresh();
     } catch {
-      // Ignore network toggle errors cleanly
+      toast.error("Network error while updating announcement.");
     }
   }
 
@@ -115,12 +125,6 @@ export function AnnouncementManager({
         <p className="text-xs text-muted-foreground">
           Displays in the right-to-left top marquee bar across selected users.
         </p>
-
-        {feedbackError ? (
-          <div className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs">
-            {feedbackError}
-          </div>
-        ) : null}
 
         <div>
           <label

@@ -7,7 +7,7 @@ import { stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-dep
 import { customers, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
-import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, fromScale4, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
 import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
 import {
   ensureWalkInCustomerInTx,
@@ -31,6 +31,23 @@ import {
 
 const BI_ZERO = BigInt(0);
 const BI_SCALE4 = BigInt(10000);
+const BI_MILLION = BigInt(1000000);
+
+function computeDiscountCents(
+  baseCents: bigint,
+  mode: "NONE" | "FLAT_RS" | "PERCENT",
+  valueStr: string,
+  label: string
+): bigint {
+  if (mode === "NONE") return BI_ZERO;
+  const valCents = toCents(valueStr);
+  if (valCents <= BI_ZERO) return BI_ZERO;
+  if (mode === "PERCENT") {
+    if (valCents > BI_SCALE4) throw new SalesDomainError("VALIDATION_ERROR", `${label} % cannot exceed 100%.`, 400);
+    return roundDivHalfUp(baseCents * valCents, BI_SCALE4);
+  }
+  return valCents;
+}
 
 export async function createSaleOrOrder(
   session: HydratedSessionPayload,
@@ -92,9 +109,12 @@ export async function createSaleOrOrder(
     const tierMap = new Map(tierRows.map((t) => [`${t.productId}|${t.buyerTier}`, t]));
     const managerPinUserId = await verifyManagerOverridePinInTx(tx, session.activeTenantId, v.managerOverridePin);
 
-    let netTotalCents = BI_ZERO;
+    let grossTotalCents = BI_ZERO;
+    let itemDiscountTotalCents = BI_ZERO;
+    let subtotalAfterLineDiscCents = BI_ZERO;
     let totalCogsCents = BI_ZERO;
-    const preparedLines = v.lines.map((line) => {
+
+    const draftLines = v.lines.map((line) => {
       const prod = prodMap.get(line.productId);
       if (!prod) throw new SalesDomainError("NOT_FOUND", "Product in cart not found.", 404);
       const factor = line.orderedUom === prod.baseUom ? "1.0000" : (uomMap.get(`${prod.id}|${line.orderedUom}`) ?? "1.0000");
@@ -102,17 +122,50 @@ export async function createSaleOrOrder(
       const baseQtyScale4 = toScale4(baseQtyStr);
 
       const directTier = tierMap.get(`${prod.id}|${cust.buyerTier}`) ?? tierMap.get(`${prod.id}|END_USER_MRP`);
-      const stdPrice = directTier?.standardTierUnitPrice ?? line.negotiatedUnitPrice;
+      const stdPrice = directTier?.standardTierUnitPrice ?? line.negotiatedUnitPrice ?? "0.00";
+      const stdPriceCents = toCents(stdPrice);
+      if (stdPriceCents <= BI_ZERO) throw new SalesDomainError("VALIDATION_ERROR", `${prod.productName} has no configured base price.`, 400);
       const floorPrice = directTier?.minSellingFloorPrice ?? "0.00";
-      const negotiatedPrice = v.isWalkIn ? stdPrice : line.negotiatedUnitPrice;
 
-      if (!v.isWalkIn && toCents(negotiatedPrice) < toCents(floorPrice) && !perms.canOverrideFloor && !managerPinUserId) {
-        throw new SalesDomainError("FLOOR_PRICE_BLOCKED", `${prod.productName} rate Rs. ${negotiatedPrice} is below Floor MSP Rs. ${floorPrice}. Enter Manager Override PIN.`, 403);
+      const lineGrossCents = roundDivHalfUp(stdPriceCents * baseQtyScale4, BI_SCALE4);
+      let lineDiscountCents = computeDiscountCents(lineGrossCents, line.lineDiscountType, line.lineDiscountValue, `${prod.productName} discount`);
+      if (line.lineDiscountType === "NONE" && !v.isWalkIn && line.negotiatedUnitPrice) {
+        const legacyNetCents = roundDivHalfUp(toCents(line.negotiatedUnitPrice) * baseQtyScale4, BI_SCALE4);
+        if (legacyNetCents < lineGrossCents) lineDiscountCents = lineGrossCents - legacyNetCents;
+      }
+      if (lineDiscountCents >= lineGrossCents) {
+        throw new SalesDomainError("VALIDATION_ERROR", `${prod.productName} discount must be less than line gross amount.`, 400);
       }
 
-      const lineTotalCents = roundDivHalfUp(toCents(negotiatedPrice) * baseQtyScale4, BI_SCALE4);
-      netTotalCents += lineTotalCents;
-      return { productId: prod.id, productName: prod.productName, orderedUom: line.orderedUom, orderedQty: line.orderedQty, baseQtyStr, stdPrice, negotiatedPrice, floorPrice, lineTotalCents };
+      const lineNetCents = lineGrossCents - lineDiscountCents;
+      grossTotalCents += lineGrossCents;
+      itemDiscountTotalCents += lineDiscountCents;
+      subtotalAfterLineDiscCents += lineNetCents;
+      return { productId: prod.id, productName: prod.productName, orderedUom: line.orderedUom, orderedQty: line.orderedQty, baseQtyStr, baseQtyScale4, stdPrice, floorPrice, lineGrossCents, lineDiscountCents, lineNetCents };
+    });
+
+    const billDiscountCents = computeDiscountCents(subtotalAfterLineDiscCents, v.billDiscountType, v.billDiscountValue, "Bill discount");
+    if (billDiscountCents >= subtotalAfterLineDiscCents) {
+      throw new SalesDomainError("VALIDATION_ERROR", "Total bill discount must be less than bill subtotal.", 400);
+    }
+    const totalDiscountCents = itemDiscountTotalCents + billDiscountCents;
+    const netTotalCents = grossTotalCents - totalDiscountCents;
+
+    const preparedLines = draftLines.map((line) => {
+      const proRataBillDisc = subtotalAfterLineDiscCents > BI_ZERO ? roundDivHalfUp(billDiscountCents * line.lineNetCents, subtotalAfterLineDiscCents) : BI_ZERO;
+      const effectiveLineNetCents = line.lineNetCents - proRataBillDisc;
+      const floorLineCents = roundDivHalfUp(toCents(line.floorPrice) * line.baseQtyScale4, BI_SCALE4);
+      const effectiveUnitScale4 = roundDivHalfUp(effectiveLineNetCents * BI_MILLION, line.baseQtyScale4);
+      const effectiveUnitStr = fromScale4(effectiveUnitScale4);
+
+      if (!v.isWalkIn && floorLineCents > BI_ZERO && effectiveLineNetCents < floorLineCents && !perms.canOverrideFloor && !managerPinUserId) {
+        throw new SalesDomainError(
+          "FLOOR_PRICE_BLOCKED",
+          `${line.productName} net rate Rs. ${Number(effectiveUnitStr).toFixed(2)} is below Floor MSP Rs. ${line.floorPrice}. Reduce discount or enter Manager Override PIN.`,
+          403
+        );
+      }
+      return { ...line, effectiveUnitStr };
     });
 
     const cashCents = v.mode === "BOOK_ORDER" ? BI_ZERO : toCents(v.cashPaidAmount);
@@ -155,7 +208,8 @@ export async function createSaleOrOrder(
         creditOverrideByUserId: managerPinUserId,
         fulfillmentStatus: v.mode === "BOOK_ORDER" ? "SOFT_LOCKED_PENDING" : "DELIVERED_FULL",
         isFrozenByChequeBounce: cust.hasChequeBounceLock,
-        grossTotalAmount: fromCents(netTotalCents),
+        grossTotalAmount: fromCents(grossTotalCents),
+        bargainDiscountTotal: fromCents(totalDiscountCents),
         netPayableAmount: fromCents(netTotalCents),
       })
       .returning();
@@ -214,10 +268,11 @@ export async function createSaleOrOrder(
           orderedQty: line.orderedQty,
           orderedBaseQty: line.baseQtyStr,
           standardTierUnitPrice: line.stdPrice,
-          negotiatedUnitPrice: line.negotiatedPrice,
+          negotiatedUnitPrice: line.stdPrice,
           minFloorPriceSnapshot: line.floorPrice,
-          effectiveNetUnitPriceAfterScheme: Number(line.negotiatedPrice).toFixed(4),
-          lineNetTotal: fromCents(line.lineTotalCents),
+          effectiveNetUnitPriceAfterScheme: line.effectiveUnitStr,
+          distributorFundedDiscountAmount: fromCents(line.lineDiscountCents),
+          lineNetTotal: fromCents(line.lineNetCents),
         });
       })
     );
@@ -232,6 +287,8 @@ export async function createSaleOrOrder(
             customerId: cust.id,
             customerName: cust.shopOrBuyerName,
             customerBalance: cust.currentOutstandingBalance,
+            grossTotalCents,
+            totalDiscountCents,
             netTotalCents,
             cashCents,
             cardCents,

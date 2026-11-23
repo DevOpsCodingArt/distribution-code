@@ -54,7 +54,6 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   const [search, setSearch] = useState("");
   const [drawer, setDrawer] = useState<{ open: boolean; editing: StaffMemberRowDto | null }>({ open: false, editing: null });
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -91,7 +90,7 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   });
 
   async function handleSaveStaff(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
-    const res = await runAdminAction(setBusy, setBanner, async () => {
+    const res = await runAdminAction(setBusy, async () => {
       await adminApi("/api/company/staff", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
       await refresh();
       return isEdit ? "Staff member updated." : "Team member onboarded.";
@@ -101,7 +100,7 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   }
 
   function handleToggleStatus(m: StaffMemberRowDto): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       await adminApi("/api/company/staff", {
         method: "PATCH",
         body: JSON.stringify({ kind: "TOGGLE_STATUS", membershipId: m.membershipId, isActive: !m.isActive }),
@@ -112,7 +111,7 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   }
 
   function handleAssign(targetType: "BEAT_ORDER_TAKER" | "BEAT_DRIVER" | "VEHICLE_DRIVER", targetId: string, userId: string | null): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       await adminApi("/api/company/staff", {
         method: "PATCH",
         body: JSON.stringify({ kind: "FIELD_ASSIGNMENT", targetType, targetId, userId }),
@@ -152,12 +151,6 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
           + Onboard Staff
         </button>
       </div>
-
-      {banner && (
-        <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          {banner.text}
-        </div>
-      )}
 
       <StaffKpiStrip
         kpis={data.kpis}

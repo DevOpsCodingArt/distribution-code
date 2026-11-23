@@ -23,6 +23,7 @@ import { createDispatchLoadSheet, handleDispatchAction } from "@/lib/company/sal
 import { handleOrderAction } from "@/lib/company/sales/order-lifecycle-mutations";
 import { createSaleOrOrder } from "@/lib/company/sales/pos-order-mutations";
 import { closePosShift, openPosShift } from "@/lib/company/sales/pos-shift-service";
+import { getPrintableDocumentData } from "@/lib/company/sales/print-document-query";
 import { SalesDomainError } from "@/lib/company/sales/sales-types";
 import { getShopWorkspaceData } from "@/lib/company/sales/shop-360-query";
 import { getSalesWorkspaceData } from "@/lib/company/sales/shop-workspace-queries";
@@ -30,41 +31,14 @@ import { transferStockBetweenWarehouses } from "@/lib/company/sales/stock-bucket
 
 const META = { ipAddress: "127.0.0.1", deviceInfo: "verify-sales-dispatch" };
 
-function makeSession(p: {
-  userId: string;
-  tenantId: string;
-  tenantSlug: string;
-  branchId: string;
-  roleType: PersonaRoleType;
-}): HydratedSessionPayload {
+function makeSession(p: { userId: string; tenantId: string; tenantSlug: string; branchId: string; roleType: PersonaRoleType }): HydratedSessionPayload {
   return {
-    userId: p.userId,
-    fullName: p.roleType,
-    email: null,
-    phone: "+923000000000",
-    isPlatformSuperAdmin: false,
-    membershipId: p.userId,
-    activeTenantId: p.tenantId,
-    activeTenantSlug: p.tenantSlug,
-    activeTenantTradeName: p.tenantSlug,
-    activeBranchId: p.branchId,
-    activeBranchName: "Head Office",
-    roleType: p.roleType,
-    employeeCode: "EMP-1",
-    linkedCustomerId: null,
-    linkedSupplierId: null,
-    orderScope: "ANY_CUSTOMER",
-    permissions: [...ROLE_DEFAULT_PERMISSIONS[p.roleType]],
-    homeRoute: "/company/sales",
-    brandConfig: {
-      displayBrandName: p.tenantSlug,
-      themePrimaryHex: "#2563EB",
-      themeSecondaryHex: "#0F172A",
-      enablePosCounter: true,
-      enableOrderTakerSfa: true,
-      enableB2bRetailerPortal: true,
-      enableB2cEndUserPortal: true,
-    },
+    userId: p.userId, fullName: p.roleType, email: null, phone: "+923000000000", isPlatformSuperAdmin: false,
+    membershipId: p.userId, activeTenantId: p.tenantId, activeTenantSlug: p.tenantSlug, activeTenantTradeName: p.tenantSlug,
+    activeBranchId: p.branchId, activeBranchName: "Head Office", roleType: p.roleType, employeeCode: "EMP-1",
+    linkedCustomerId: null, linkedSupplierId: null, orderScope: "ANY_CUSTOMER",
+    permissions: [...ROLE_DEFAULT_PERMISSIONS[p.roleType]], homeRoute: "/company/sales",
+    brandConfig: { displayBrandName: p.tenantSlug, themePrimaryHex: "#2563EB", themeSecondaryHex: "#0F172A", enablePosCounter: true, enableOrderTakerSfa: true, enableB2bRetailerPortal: true, enableB2cEndUserPortal: true },
     availableTenants: [],
   };
 }
@@ -204,6 +178,25 @@ async function runVerification(): Promise<void> {
     );
     assert.equal(pinSale.netPayableAmount, "150.00");
 
+    // 3b. Locked Base Price + Individual Item Discount + Total Bill Discount + Floor Guard
+    await expectErrorCode(
+      () => createSaleOrOrder(cashierSession, { mode: "DESK_SALE", customerId: shopOk.id, warehouseId: counterWh.id, cashPaidAmount: "153.00", billDiscountType: "PERCENT", billDiscountValue: "10.00", lines: [{ productId: prod.id, orderedUom: "PIECE", orderedQty: "2" }] }, META),
+      "FLOOR_PRICE_BLOCKED"
+    );
+    const discSale = await createSaleOrOrder(
+      ownerSession,
+      { mode: "DESK_SALE", customerId: shopOk.id, warehouseId: counterWh.id, cashPaidAmount: "162.00", billDiscountType: "FLAT_RS", billDiscountValue: "4.00", lines: [{ productId: prod.id, orderedUom: "PIECE", orderedQty: "2", lineDiscountType: "FLAT_RS", lineDiscountValue: "4.00" }] },
+      META
+    );
+    assert.equal(discSale.netPayableAmount, "162.00");
+    const discDoc = await getPrintableDocumentData(ownerSession, { orderId: discSale.orderId });
+    assert.equal(discDoc.kind, "ORDER_OR_INVOICE");
+    assert.equal(discDoc.lines[0].standardUnitPrice, "85.00");
+    assert.equal(discDoc.totals.grossAmount, "170.00");
+    assert.equal(discDoc.totals.itemDiscountAmount, "4.00");
+    assert.equal(discDoc.totals.billDiscountAmount, "4.00");
+    assert.equal(discDoc.totals.discountAmount, "8.00");
+
     // 4. Order Taker RBAC + Soft-Lock Booking + Bounce Lock Hold + POS Priority Preemption
     await expectErrorCode(
       () => createSaleOrOrder(bookerSession, { mode: "DESK_SALE", customerId: shopOk.id, warehouseId: godown.id, cashPaidAmount: "85.00", lines: [{ productId: prod.id, orderedUom: "PIECE", orderedQty: "1", negotiatedUnitPrice: "85.00" }] }, META),
@@ -266,6 +259,20 @@ async function runVerification(): Promise<void> {
     const shop360 = await getShopWorkspaceData(ownerSession, { customerId: shopOk.id, isWalkIn: false, warehouseId: counterWh.id });
     assert.equal(shop360.shop?.id, shopOk.id);
     assert.ok(shop360.shopInvoices.length >= 3);
+
+    // 7b. Printable Order, Invoice, Load Sheet + Driver & Tenant Guards
+    const printOrder = await getPrintableDocumentData(ownerSession, { orderId: book2.orderId });
+    assert.equal(printOrder.kind, "ORDER_OR_INVOICE");
+    assert.equal(printOrder.lines.length, 1);
+    const printInv = await getPrintableDocumentData(ownerSession, { invoiceId: stopInvId });
+    assert.equal(printInv.kind, "ORDER_OR_INVOICE");
+    assert.ok(printInv.invoiceNumber);
+    const printLs = await getPrintableDocumentData(driverSession, { loadSheetId: ls.loadSheetId });
+    assert.equal(printLs.kind, "LOAD_SHEET");
+    assert.equal(printLs.stops.length, 1);
+    assert.equal(printLs.pickingSummary.length, 1);
+    await expectErrorCode(() => getPrintableDocumentData(driverSession, { orderId: walkInSale.orderId }), "FORBIDDEN");
+    await expectErrorCode(() => getPrintableDocumentData(rivalSession, { orderId: book2.orderId }), "NOT_FOUND");
 
     const finData = await getFinanceWorkspaceData(ownerSession);
     assert.equal(finData.trialBalance?.isBalanced, true);

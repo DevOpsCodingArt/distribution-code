@@ -11,6 +11,7 @@ import type {
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { computeCreditPct, EPOD_STATUS_META, formatRs, ORDER_STATUS_META, TIER_LABELS } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
+import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 
 type InvoiceFilter = "ALL" | "UNPAID" | "IN_TRANSIT" | "DELIVERED";
 
@@ -70,11 +71,13 @@ function ShopOpenOrdersCard({
   canDeskBill,
   busy,
   onOrderAction,
+  onPrintDoc,
 }: {
   activeOrders: SalesOrderRowDto[];
   canDeskBill: boolean;
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE") => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   return (
     <div className="flex flex-col rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
@@ -100,6 +103,10 @@ function ShopOpenOrdersCard({
                   <p className="font-mono text-[11px] text-muted-foreground">{o.createdAt.slice(0, 10)} · {formatRs(o.netPayableAmount)}</p>
                 </div>
                 <div className="flex items-center gap-1.5">
+                  <button type="button" onClick={() => onPrintDoc({ orderId: o.id, defaultFormat: "A4" })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
+                    <SalesIcon name="printer" className="h-3 w-3" />
+                    Print
+                  </button>
                   {canDeskBill && !isHeld && (
                     <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CONVERT_TO_DESK_INVOICE")} className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">Bill Now</button>
                   )}
@@ -121,6 +128,7 @@ function ShopProfileBento({
   busy,
   onOrderAction,
   onOpenPay,
+  onPrintDoc,
 }: {
   shop: ShopCardDto;
   activeOrders: SalesOrderRowDto[];
@@ -128,6 +136,7 @@ function ShopProfileBento({
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE") => void;
   onOpenPay: () => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -167,7 +176,7 @@ function ShopProfileBento({
       </div>
 
       <ShopCreditCard shop={shop} canCollectKhata={permissions.canCollectKhata} onOpenPay={onOpenPay} />
-      <ShopOpenOrdersCard activeOrders={activeOrders} canDeskBill={permissions.canDeskBill} busy={busy} onOrderAction={onOrderAction} />
+      <ShopOpenOrdersCard activeOrders={activeOrders} canDeskBill={permissions.canDeskBill} busy={busy} onOrderAction={onOrderAction} onPrintDoc={onPrintDoc} />
     </div>
   );
 }
@@ -180,6 +189,7 @@ export function ShopDetailsAndInvoicesView({
   busy,
   onOrderAction,
   onOpenPay,
+  onPrintDoc,
 }: {
   shop: ShopCardDto | null;
   invoices: ShopInvoiceRowDto[];
@@ -188,6 +198,7 @@ export function ShopDetailsAndInvoicesView({
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE") => void;
   onOpenPay: () => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [filter, setFilter] = useState<InvoiceFilter>("ALL");
   const activeOrders = orders.filter(
@@ -210,6 +221,7 @@ export function ShopDetailsAndInvoicesView({
           busy={busy}
           onOrderAction={onOrderAction}
           onOpenPay={onOpenPay}
+          onPrintDoc={onPrintDoc}
         />
       )}
 
@@ -245,6 +257,7 @@ export function ShopDetailsAndInvoicesView({
                 <th className="px-4 py-2.5 text-right">Net Total</th>
                 <th className="px-4 py-2.5 text-right">Paid</th>
                 <th className="px-4 py-2.5 text-right">Khata Due</th>
+                <th className="px-4 py-2.5 text-right">Print</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
@@ -260,6 +273,12 @@ export function ShopDetailsAndInvoicesView({
                     <td className="px-4 py-2.5 text-right font-mono font-bold tabular-nums text-foreground">{formatRs(inv.netPayableAmount)}</td>
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums text-success">{formatRs(paid)}</td>
                     <td className={`px-4 py-2.5 text-right font-mono font-bold tabular-nums ${due > 0 ? "text-warning" : "text-muted-foreground"}`}>{formatRs(due)}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button type="button" onClick={() => onPrintDoc({ invoiceId: inv.id, defaultFormat: "A4" })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
+                        <SalesIcon name="printer" className="h-3 w-3" />
+                        Print
+                      </button>
+                    </td>
                   </tr>
                 );
               })}

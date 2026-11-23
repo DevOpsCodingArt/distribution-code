@@ -4,19 +4,73 @@ import { useState, type ReactElement } from "react";
 import type { SalesOrderRowDto, SalesPermissionsDto } from "@/lib/company/sales/sales-types";
 import { formatLockCountdown, formatQty, formatRs, ORDER_STATUS_META } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
+import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 
 type QueueFilter = "ACTIVE" | "CREDIT_HOLD" | "ALL";
+
+function OrderDetailActions({
+  order,
+  permissions,
+  busy,
+  onOrderAction,
+  onPrintDoc,
+}: {
+  order: SalesOrderRowDto;
+  permissions: SalesPermissionsDto;
+  busy: boolean;
+  onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
+}): ReactElement {
+  const isHeld = order.creditGateStatus.startsWith("HELD_");
+  const canAct = order.fulfillmentStatus === "SOFT_LOCKED_PENDING" || order.fulfillmentStatus === "APPROVED_FOR_PICKING";
+
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
+      <button
+        type="button"
+        onClick={() => onPrintDoc({ orderId: order.id, defaultFormat: "A4" })}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-card-subtle"
+      >
+        <SalesIcon name="printer" className="h-3.5 w-3.5" />
+        Print Order / Challan
+      </button>
+
+      {canAct && isHeld && permissions.canManageAllFleet && (
+        <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "APPROVE_CREDIT_HOLD")} className="rounded-xl bg-success px-4 py-2 text-xs font-semibold text-success-foreground disabled:opacity-50">
+          Approve Credit Hold
+        </button>
+      )}
+      {canAct && !isHeld && permissions.canDeskBill && (
+        <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "CONVERT_TO_DESK_INVOICE")} className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+          Convert to Desk Invoice
+        </button>
+      )}
+      {canAct && permissions.canPreemptSoftLock && (
+        <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "PREEMPT_SOFT_LOCK")} className="rounded-xl border border-warning-border bg-warning-subtle px-4 py-2 text-xs font-semibold text-warning disabled:opacity-50">
+          POS Priority Preempt
+        </button>
+      )}
+      {canAct && (
+        <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "CANCEL_RELEASE")} className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-2 text-xs font-semibold text-destructive disabled:opacity-50">
+          Cancel &amp; Release Lock
+        </button>
+      )}
+    </div>
+  );
+}
 
 function OrderDetailInspector({
   order,
   permissions,
   busy,
   onOrderAction,
+  onPrintDoc,
 }: {
   order: SalesOrderRowDto | null;
   permissions: SalesPermissionsDto;
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   if (!order) {
     return (
@@ -30,7 +84,6 @@ function OrderDetailInspector({
 
   const meta = ORDER_STATUS_META[order.fulfillmentStatus];
   const isHeld = order.creditGateStatus.startsWith("HELD_");
-  const canAct = order.fulfillmentStatus === "SOFT_LOCKED_PENDING" || order.fulfillmentStatus === "APPROVED_FOR_PICKING";
 
   return (
     <div className="flex flex-1 flex-col justify-between p-5">
@@ -86,28 +139,13 @@ function OrderDetailInspector({
         </div>
       </div>
 
-      {canAct && (
-        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
-          {isHeld && permissions.canManageAllFleet && (
-            <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "APPROVE_CREDIT_HOLD")} className="rounded-xl bg-success px-4 py-2 text-xs font-semibold text-success-foreground disabled:opacity-50">
-              Approve Credit Hold
-            </button>
-          )}
-          {!isHeld && permissions.canDeskBill && (
-            <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "CONVERT_TO_DESK_INVOICE")} className="rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-              Convert to Desk Invoice
-            </button>
-          )}
-          {permissions.canPreemptSoftLock && (
-            <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "PREEMPT_SOFT_LOCK")} className="rounded-xl border border-warning-border bg-warning-subtle px-4 py-2 text-xs font-semibold text-warning disabled:opacity-50">
-              POS Priority Preempt
-            </button>
-          )}
-          <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "CANCEL_RELEASE")} className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-2 text-xs font-semibold text-destructive disabled:opacity-50">
-            Cancel &amp; Release Lock
-          </button>
-        </div>
-      )}
+      <OrderDetailActions
+        order={order}
+        permissions={permissions}
+        busy={busy}
+        onOrderAction={onOrderAction}
+        onPrintDoc={onPrintDoc}
+      />
     </div>
   );
 }
@@ -117,11 +155,13 @@ export function OrderQueuePanel({
   permissions,
   busy,
   onOrderAction,
+  onPrintDoc,
 }: {
   orders: SalesOrderRowDto[];
   permissions: SalesPermissionsDto;
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
+  onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [filter, setFilter] = useState<QueueFilter>("ACTIVE");
   const [search, setSearch] = useState("");
@@ -187,7 +227,7 @@ export function OrderQueuePanel({
 
       {/* Right Detail Inspector */}
       <div className="flex min-w-0 flex-1 overflow-y-auto">
-        <OrderDetailInspector order={activeOrder} permissions={permissions} busy={busy} onOrderAction={onOrderAction} />
+        <OrderDetailInspector order={activeOrder} permissions={permissions} busy={busy} onOrderAction={onOrderAction} onPrintDoc={onPrintDoc} />
       </div>
     </div>
   );

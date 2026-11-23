@@ -10,28 +10,25 @@ import type {
 import { formatRs, TIER_LABELS } from "./sales-format";
 import { SalesIcon, type SalesIconName } from "./SalesIcons";
 
-export type WorkspaceSection = "POS_ORDER" | "SHOP_360" | "QUEUE" | "DISPATCH";
+export type WorkspaceSection = "POS_ORDER" | "SHOP_360" | "ORDERS";
 
 export function WorkspaceSideRail({
   activeSection,
   isWalkIn,
   permissions,
   ordersCount,
-  loadSheetsCount,
   onSelect,
 }: {
   activeSection: WorkspaceSection;
   isWalkIn: boolean;
   permissions: SalesPermissionsDto;
   ordersCount: number;
-  loadSheetsCount: number;
   onSelect: (s: WorkspaceSection) => void;
 }): ReactElement {
   const items: Array<{ id: WorkspaceSection; label: string; icon: SalesIconName; badge: number | null; show: boolean }> = [
     { id: "POS_ORDER", label: "Order", icon: "receipt", badge: null, show: !permissions.isDriverOnly },
     { id: "SHOP_360", label: "Shop", icon: "store", badge: null, show: !permissions.isDriverOnly && !isWalkIn },
-    { id: "QUEUE", label: "Queue", icon: "layers", badge: ordersCount > 0 ? ordersCount : null, show: !permissions.isDriverOnly },
-    { id: "DISPATCH", label: "Fleet", icon: "truck", badge: loadSheetsCount > 0 ? loadSheetsCount : null, show: permissions.canDispatchFleet },
+    { id: "ORDERS", label: "Orders", icon: "layers", badge: ordersCount > 0 ? ordersCount : null, show: !permissions.isDriverOnly || permissions.canDispatchFleet },
   ];
 
   return (

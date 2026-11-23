@@ -148,10 +148,6 @@ export function PosCategoryAndProductPanes({
 
   function pickCategory(next: string): void {
     setCategory(next);
-    const first = products.find((p) =>
-      next === "ALL" ? true : next === "SHORT_EXP" ? Boolean(p.clearancePrice) || p.shortExpiryDaysLeft !== null : p.categoryName === next
-    );
-    if (first) onSelectProduct(first);
   }
 
   function handleSearchEnter(e: React.KeyboardEvent<HTMLInputElement>): void {

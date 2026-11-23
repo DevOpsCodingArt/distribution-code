@@ -23,7 +23,6 @@ export function SettingsWorkspaceShell({
   const [data, setData] = useState<SettingsWorkspacePayload>(() => initialData);
   const [activeTab, setActiveTab] = useState<SettingsTab>("PROFILE");
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   async function refresh(): Promise<void> {
     setData(await adminApi<SettingsWorkspacePayload>("/api/company/settings"));
@@ -31,7 +30,7 @@ export function SettingsWorkspaceShell({
   }
 
   async function patchSettings(payload: Record<string, unknown>, successMsg: string): Promise<{ ok: boolean; error?: string }> {
-    return runAdminAction(setBusy, setBanner, async () => {
+    return runAdminAction(setBusy, async () => {
       await adminApi("/api/company/settings", { method: "PATCH", body: JSON.stringify(payload) });
       await refresh();
       return successMsg;
@@ -39,7 +38,7 @@ export function SettingsWorkspaceShell({
   }
 
   async function postSettings(payload: Record<string, unknown>, successMsg: string): Promise<{ ok: boolean; error?: string }> {
-    return runAdminAction(setBusy, setBanner, async () => {
+    return runAdminAction(setBusy, async () => {
       await adminApi("/api/company/settings", { method: "POST", body: JSON.stringify(payload) });
       await refresh();
       return successMsg;
@@ -47,7 +46,7 @@ export function SettingsWorkspaceShell({
   }
 
   function handleRevokeMySession(sessionId: string): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       await adminApi("/api/company/logs", { method: "PATCH", body: JSON.stringify({ sessionId }) });
       await refresh();
       return "Device session revoked.";
@@ -67,12 +66,6 @@ export function SettingsWorkspaceShell({
         <h1 className="typo-h1 text-foreground">Account & Organization Settings</h1>
         <p className="text-xs text-muted-foreground">Personal security, multi-branch organization setup, white-label branding, and operational rules.</p>
       </div>
-
-      {banner && (
-        <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          {banner.text}
-        </div>
-      )}
 
       <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
         {tabs.filter((t) => t.visible).map((t) => (

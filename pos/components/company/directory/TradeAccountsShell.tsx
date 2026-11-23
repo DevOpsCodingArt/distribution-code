@@ -35,7 +35,6 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
     editing: null,
   });
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   const q = search.trim().toLowerCase();
   const filteredAccounts = data.accounts.filter((a) => {
@@ -65,7 +64,7 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
   }
 
   async function handleAccountSubmit(payload: Record<string, unknown>, isEdit: boolean): Promise<void> {
-    const ok = await runDirectoryWithBusy(setBusy, setBanner, async () => {
+    const ok = await runDirectoryWithBusy(setBusy, async () => {
       const res = await directoryApiFetch<{ account: TradeAccountDto }>(
         "/api/company/directory/trade-accounts",
         { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) }
@@ -77,7 +76,7 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
   }
 
   async function handleBeatSubmit(payload: Record<string, unknown>, isEdit: boolean): Promise<void> {
-    const ok = await runDirectoryWithBusy(setBusy, setBanner, async () => {
+    const ok = await runDirectoryWithBusy(setBusy, async () => {
       const res = await directoryApiFetch<{ beat: RouteBeatDto }>("/api/company/directory/beats", {
         method: isEdit ? "PATCH" : "POST",
         body: JSON.stringify(payload),
@@ -89,7 +88,7 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
   }
 
   async function toggleAccountActive(acc: TradeAccountDto): Promise<void> {
-    await runDirectoryWithBusy(setBusy, setBanner, async () => {
+    await runDirectoryWithBusy(setBusy, async () => {
       await directoryApiFetch<{ account: TradeAccountDto }>("/api/company/directory/trade-accounts", {
         method: "PATCH",
         body: JSON.stringify({ id: acc.id, isVerifiedActive: !acc.isVerifiedActive }),
@@ -163,16 +162,6 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
           )}
         </div>
       </div>
-
-      {banner && (
-        <div
-          className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-            banner.isError ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-success/30 bg-success/10 text-success"
-          }`}
-        >
-          {banner.text}
-        </div>
-      )}
 
       {activeTab === "ACCOUNTS" ? (
         <div className="space-y-3">

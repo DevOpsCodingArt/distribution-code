@@ -111,7 +111,6 @@ export function StorefrontInventoryShell({
   const [batchDrawer, setBatchDrawer] = useState<{ open: boolean; productId: string | null }>({ open: false, productId: null });
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   async function refreshStorefront(): Promise<void> {
     const fresh = await storefrontApi<StorefrontPayloadDto>("/api/company/inventory/storefront");
@@ -119,7 +118,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleSaveProduct(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
-    const res = await runStorefrontAction(setBusy, setBanner, async () => {
+    const res = await runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/products", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
       await refreshStorefront();
       return isEdit ? "Product updated cleanly." : "Product created & added to catalog.";
@@ -129,7 +128,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleSaveBatch(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    const res = await runStorefrontAction(setBusy, setBanner, async () => {
+    const res = await runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/batches", { method: "POST", body: JSON.stringify(payload) });
       await refreshStorefront();
       return "Supply batch logged & live stock updated.";
@@ -139,7 +138,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleQuickWarehouse(warehouseName: string): Promise<{ ok: boolean; error?: string }> {
-    return runStorefrontAction(setBusy, setBanner, async () => {
+    return runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/batches", { method: "POST", body: JSON.stringify({ kind: "QUICK_WAREHOUSE", warehouseName }) });
       await refreshStorefront();
       return `Warehouse "${warehouseName}" created.`;
@@ -147,7 +146,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleBlockExpiredBatch(batchId: string): Promise<void> {
-    await runStorefrontAction(setBusy, setBanner, async () => {
+    await runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/batches", { method: "PATCH", body: JSON.stringify({ batchId, action: "BLOCK_EXPIRED" }) });
       await refreshStorefront();
       return "Expired batch moved to Quarantine.";
@@ -155,7 +154,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleUpdateBatchClearance(batchId: string, clearanceRate: string | null): Promise<void> {
-    await runStorefrontAction(setBusy, setBanner, async () => {
+    await runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/batches", {
         method: "PATCH",
         body: JSON.stringify({ batchId, action: "UPDATE_CLEARANCE_RATE", clearanceRate }),
@@ -166,7 +165,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleSaveUomOrPrice(payload: Record<string, unknown>, label: string): Promise<{ ok: boolean; error?: string }> {
-    return runStorefrontAction(setBusy, setBanner, async () => {
+    return runStorefrontAction(setBusy, async () => {
       await storefrontApi("/api/company/inventory/products", { method: "POST", body: JSON.stringify(payload) });
       await refreshStorefront();
       return label;
@@ -174,7 +173,7 @@ export function StorefrontInventoryShell({
   }
 
   async function handleDeleteUom(uomId: string): Promise<void> {
-    await runStorefrontAction(setBusy, setBanner, async () => {
+    await runStorefrontAction(setBusy, async () => {
       await storefrontApi(`/api/company/inventory/products?uomId=${encodeURIComponent(uomId)}`, { method: "DELETE" });
       await refreshStorefront();
       return "Removed pack conversion.";
@@ -211,12 +210,6 @@ export function StorefrontInventoryShell({
         onAddProduct={() => setProductDrawer({ open: true, editing: null })}
         onReceiveBatch={() => setBatchDrawer({ open: true, productId: null })}
       />
-
-      {banner && (
-        <div role={banner.isError ? "alert" : "status"} className={`rounded-2xl border px-4 py-3 text-xs font-semibold shadow-sm ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          {banner.text}
-        </div>
-      )}
 
       <StorefrontCatalogContent
         filteredCount={filtered.length}

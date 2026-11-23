@@ -66,7 +66,6 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   const [collectDrawer, setCollectDrawer] = useState<{ open: boolean; customerId: string | null }>({ open: false, customerId: null });
   const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -106,7 +105,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   );
 
   async function handleRecordCollection(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    const res = await runFinanceAction(setBusy, setBanner, async () => {
+    const res = await runFinanceAction(setBusy, async () => {
       const out = await financeApi<{ result: { receiptNumber: string; mode: string; verificationStatus: string } }>("/api/company/khata", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -119,7 +118,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   }
 
   async function handleSupplierPayment(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    const res = await runFinanceAction(setBusy, setBanner, async () => {
+    const res = await runFinanceAction(setBusy, async () => {
       const out = await financeApi<{ result: { journalEntryId: string; newPayableBalance: string } }>("/api/company/khata", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -132,7 +131,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   }
 
   async function handleLiftBounceLock(customerId: string): Promise<{ ok: boolean }> {
-    return runFinanceAction(setBusy, setBanner, async () => {
+    return runFinanceAction(setBusy, async () => {
       await financeApi("/api/company/khata", { method: "PATCH", body: JSON.stringify({ customerId }) });
       await refreshWorkspace();
       return "Customer cheque bounce lock lifted.";
@@ -187,18 +186,6 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
           </button>
         </div>
       </div>
-
-      {banner && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
-            banner.isError
-              ? "border-destructive-border bg-destructive-subtle text-destructive"
-              : "border-success-border bg-success-subtle text-success"
-          }`}
-        >
-          {banner.text}
-        </div>
-      )}
 
       <KhataKpiRow
         data={data}

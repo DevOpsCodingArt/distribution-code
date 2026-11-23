@@ -37,7 +37,6 @@ export function AuditLogsShell({ initialData }: { initialData: AuditLogsWorkspac
   const [actorFilter, setActorFilter] = useState("ALL");
   const [selectedLog, setSelectedLog] = useState<AuditLogRowDto | null>(null);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -56,7 +55,7 @@ export function AuditLogsShell({ initialData }: { initialData: AuditLogsWorkspac
   }
 
   function handleRevoke(payload: { sessionId?: string; revokeAllForUserId?: string }): void {
-    void runAdminAction(setBusy, setBanner, async () => {
+    void runAdminAction(setBusy, async () => {
       const res = await adminApi<{ revokedCount: number }>("/api/company/logs", {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -121,12 +120,6 @@ export function AuditLogsShell({ initialData }: { initialData: AuditLogsWorkspac
           ))}
         </div>
       </div>
-
-      {banner && (
-        <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${banner.isError ? "border-destructive-border bg-destructive-subtle text-destructive" : "border-success-border bg-success-subtle text-success"}`}>
-          {banner.text}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">

@@ -3,22 +3,135 @@ import type {
   BuyerTier,
   EpodStatus,
   OrderFulfillmentStatus,
+  SalesCatalogProductDto,
+  SalesProductUomDto,
   ShopCardDto,
   ShopWorkspacePayload,
   UomLevel,
 } from "@/lib/company/sales/sales-types";
+import { toast, type ToastAction } from "@/lib/ui/toast";
+
+export type DiscountMode = "NONE" | "FLAT_RS" | "PERCENT";
 
 export interface CartItemDraft {
   productId: string;
   productName: string;
   skuCode: string;
+  uoms: SalesProductUomDto[];
   orderedUom: UomLevel;
   uomFactor: number;
   orderedQty: number;
   standardUnitPrice: number;
-  negotiatedUnitPrice: number;
+  discountType: DiscountMode;
+  discountValue: string;
   floorPrice: number | null;
   readyBaseQty: number;
+  lockedBaseQty: number;
+}
+
+function roundMoney2(val: number): number {
+  return Math.round((val + Number.EPSILON) * 100) / 100;
+}
+
+export function calcLinePricing(line: CartItemDraft): {
+  baseUnits: number;
+  lineGross: number;
+  lineDiscount: number;
+  lineNet: number;
+  effectiveUnitRate: number;
+  exceedsStock: boolean;
+  invalidDiscount: boolean;
+} {
+  const baseUnits = line.orderedQty * line.uomFactor;
+  const lineGross = roundMoney2(line.standardUnitPrice * baseUnits);
+  const rawVal = Math.max(0, Number(line.discountValue) || 0);
+  const rawDisc =
+    line.discountType === "PERCENT"
+      ? roundMoney2((lineGross * Math.min(100, rawVal)) / 100)
+      : line.discountType === "FLAT_RS"
+        ? roundMoney2(rawVal)
+        : 0;
+  const invalidDiscount = rawDisc >= lineGross && lineGross > 0;
+  const lineDiscount = invalidDiscount ? Math.max(0, roundMoney2(lineGross - 0.01)) : rawDisc;
+  const lineNet = roundMoney2(lineGross - lineDiscount);
+  const effectiveUnitRate = baseUnits > 0 ? lineNet / baseUnits : line.standardUnitPrice;
+  return {
+    baseUnits,
+    lineGross,
+    lineDiscount,
+    lineNet,
+    effectiveUnitRate,
+    exceedsStock: baseUnits > line.readyBaseQty,
+    invalidDiscount,
+  };
+}
+
+export function calcCartTotals(
+  cart: CartItemDraft[],
+  billDiscountType: DiscountMode,
+  billDiscountValue: string,
+  isWalkIn: boolean
+): {
+  baseUnits: number;
+  grossTotal: number;
+  itemDiscountTotal: number;
+  subtotalAfterItems: number;
+  billDiscount: number;
+  totalDiscount: number;
+  netTotal: number;
+  hasFloorBreach: boolean;
+  hasInvalidDiscount: boolean;
+} {
+  let baseUnits = 0;
+  let grossTotal = 0;
+  let itemDiscountTotal = 0;
+  let subtotalAfterItems = 0;
+  let hasInvalidDiscount = false;
+
+  const lines = cart.map((l) => {
+    const p = calcLinePricing(l);
+    baseUnits += p.baseUnits;
+    grossTotal = roundMoney2(grossTotal + p.lineGross);
+    itemDiscountTotal = roundMoney2(itemDiscountTotal + p.lineDiscount);
+    subtotalAfterItems = roundMoney2(subtotalAfterItems + p.lineNet);
+    if (p.invalidDiscount) hasInvalidDiscount = true;
+    return { line: l, pricing: p };
+  });
+
+  const rawBillVal = Math.max(0, Number(billDiscountValue) || 0);
+  const rawBillDisc =
+    billDiscountType === "PERCENT"
+      ? roundMoney2((subtotalAfterItems * Math.min(100, rawBillVal)) / 100)
+      : billDiscountType === "FLAT_RS"
+        ? roundMoney2(rawBillVal)
+        : 0;
+  const billInvalid = subtotalAfterItems > 0 && rawBillDisc >= subtotalAfterItems;
+  if (billInvalid) hasInvalidDiscount = true;
+  const billDiscount = billInvalid ? Math.max(0, roundMoney2(subtotalAfterItems - 0.01)) : rawBillDisc;
+  const totalDiscount = roundMoney2(itemDiscountTotal + billDiscount);
+  const netTotal = roundMoney2(grossTotal - totalDiscount);
+
+  const hasFloorBreach =
+    !isWalkIn &&
+    lines.some(({ line, pricing }) => {
+      if (line.floorPrice === null || pricing.baseUnits <= 0) return false;
+      const proRataBill = subtotalAfterItems > 0 ? roundMoney2((billDiscount * pricing.lineNet) / subtotalAfterItems) : 0;
+      const effNet = pricing.lineNet - proRataBill;
+      const effUnit = effNet / pricing.baseUnits;
+      return effUnit < line.floorPrice - 0.0001;
+    });
+
+  return {
+    baseUnits,
+    grossTotal,
+    itemDiscountTotal,
+    subtotalAfterItems,
+    billDiscount,
+    totalDiscount,
+    netTotal,
+    hasFloorBreach,
+    hasInvalidDiscount,
+  };
 }
 
 export const TIER_LABELS: Record<BuyerTier, string> = {
@@ -105,19 +218,18 @@ export async function salesApi<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function runSalesAction(
   setBusy: (v: boolean) => void,
-  setBanner: (b: { text: string; isError: boolean } | null) => void,
-  action: () => Promise<string>
+  action: () => Promise<string | { title: string; description?: string; action?: ToastAction }>
 ): Promise<{ ok: boolean; error?: string }> {
   setBusy(true);
-  setBanner(null);
   let out: { ok: boolean; error?: string } = { ok: false };
   try {
-    const message = await action();
-    setBanner({ text: message, isError: false });
+    const res = await action();
+    if (typeof res === "string") toast.success(res);
+    else toast.success(res.title, { description: res.description, action: res.action });
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";
-    setBanner({ text: msg, isError: true });
+    toast.error(msg);
     out = { ok: false, error: msg };
   }
   setBusy(false);
@@ -157,8 +269,31 @@ export function toKhataCustomer(shop: ShopCardDto): CustomerKhataRowDto {
   };
 }
 
-export function triggerThermalReceiptPrint(): void {
-  document.body.classList.add("pos-printing-receipt");
-  window.print();
-  window.setTimeout(() => document.body.classList.remove("pos-printing-receipt"), 400);
+export function buildCartLine(product: SalesCatalogProductDto, uom: UomLevel, factor: number): CartItemDraft {
+  return {
+    productId: product.id,
+    productName: product.productName,
+    skuCode: product.skuCode,
+    uoms: product.uoms,
+    orderedUom: uom,
+    uomFactor: factor,
+    orderedQty: 1,
+    standardUnitPrice: Number(product.tierUnitPrice),
+    discountType: "NONE",
+    discountValue: "",
+    floorPrice: product.floorPrice ? Number(product.floorPrice) : null,
+    readyBaseQty: Number(product.readyBaseQty),
+    lockedBaseQty: Number(product.lockedBaseQty),
+  };
+}
+
+export function upsertQuickCart(
+  prev: CartItemDraft[],
+  product: SalesCatalogProductDto,
+  uom: UomLevel,
+  factor: number
+): CartItemDraft[] {
+  const ex = prev.find((i) => i.productId === product.id);
+  if (ex) return prev.map((i) => (i.productId === product.id ? { ...i, orderedQty: i.orderedQty + 1 } : i));
+  return [...prev, buildCartLine(product, uom, factor)];
 }

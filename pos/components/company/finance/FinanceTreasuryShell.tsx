@@ -75,14 +75,13 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   const [selectedJournal, setSelectedJournal] = useState<RoznamchaEntryDto | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<{ text: string; isError: boolean } | null>(null);
 
   async function refreshWorkspace(): Promise<void> {
     setData(await financeApi<FinanceWorkspacePayload>("/api/company/finance"));
   }
 
   async function handleRecordExpense(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    const res = await runFinanceAction(setBusy, setBanner, async () => {
+    const res = await runFinanceAction(setBusy, async () => {
       await financeApi<{ result: { journalEntryId: string } }>("/api/company/finance", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -95,7 +94,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   }
 
   async function handlePdcTransition(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
-    return runFinanceAction(setBusy, setBanner, async () => {
+    return runFinanceAction(setBusy, async () => {
       const out = await financeApi<{ chequeId: string; status: string }>("/api/company/finance", {
         method: "PATCH",
         body: JSON.stringify(payload),
@@ -106,7 +105,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   }
 
   async function handleEodHandover(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    return runFinanceAction(setBusy, setBanner, async () => {
+    return runFinanceAction(setBusy, async () => {
       const out = await financeApi<{ result: { handoverNumber: string; shortageRs: string } }>("/api/company/finance", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -117,7 +116,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   }
 
   async function handleManualJournal(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
-    return runFinanceAction(setBusy, setBanner, async () => {
+    return runFinanceAction(setBusy, async () => {
       await financeApi<{ result: { journalEntryId: string } }>("/api/company/finance", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -184,18 +183,6 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
           )}
         </div>
       </div>
-
-      {banner && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
-            banner.isError
-              ? "border-destructive-border bg-destructive-subtle text-destructive"
-              : "border-success-border bg-success-subtle text-success"
-          }`}
-        >
-          {banner.text}
-        </div>
-      )}
 
       <FinanceKpiStrip data={data} onOpenPdc={() => setActiveTab("PDC")} />
 

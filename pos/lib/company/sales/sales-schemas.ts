@@ -27,11 +27,11 @@ const reqPosDec4 = (label: string) =>
     .refine((v) => DEC4_RE.test(v) && Number(v) > 0, `${label} must be > 0.`)
     .transform((v) => Number(v).toFixed(4));
 
-const reqPosDec2 = (label: string) =>
+const optPosDec2 = (label: string) =>
   optAny()
-    .transform((v) => (v === undefined || v === null ? "" : String(v).trim()))
-    .refine((v) => DEC2_RE.test(v) && Number(v) > 0, `${label} must be > Rs. 0.`)
-    .transform((v) => Number(v).toFixed(2));
+    .transform((v) => (v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim()))
+    .refine((v) => v === null || (DEC2_RE.test(v) && Number(v) > 0), `${label} must be > Rs. 0.`)
+    .transform((v) => (v === null ? null : Number(v).toFixed(2)));
 
 const optNonNegDec2 = (label: string) =>
   optAny()
@@ -40,6 +40,7 @@ const optNonNegDec2 = (label: string) =>
     .transform((v) => Number(v).toFixed(2));
 
 const UOM_LIST = ["PIECE", "DOZEN", "INNER_BOX", "MASTER_CARTON", "PALLET", "KG", "LITER", "METER"] as const;
+const DISCOUNT_MODES = ["NONE", "FLAT_RS", "PERCENT"] as const;
 
 export const createSaleOrOrderSchema = z.object({
   mode: z.enum(["DESK_SALE", "BOOK_ORDER", "VAN_SALE"]),
@@ -48,6 +49,8 @@ export const createSaleOrOrderSchema = z.object({
   warehouseId: reqUuid("Source Warehouse"),
   cashPaidAmount: optNonNegDec2("Cash Paid"),
   cardOrQrPaidAmount: optNonNegDec2("Bank / QR Paid"),
+  billDiscountType: z.enum(DISCOUNT_MODES).default("NONE"),
+  billDiscountValue: optNonNegDec2("Bill Discount"),
   managerOverridePin: optTrimmed(12, "Manager PIN"),
   overrideReason: optTrimmed(240, "Override Reason"),
   allowPosPreempt: z.boolean().default(false),
@@ -57,7 +60,9 @@ export const createSaleOrOrderSchema = z.object({
         productId: reqUuid("Product"),
         orderedUom: z.enum(UOM_LIST).default("PIECE"),
         orderedQty: reqPosDec4("Quantity"),
-        negotiatedUnitPrice: reqPosDec2("Unit Price"),
+        negotiatedUnitPrice: optPosDec2("Unit Price"),
+        lineDiscountType: z.enum(DISCOUNT_MODES).default("NONE"),
+        lineDiscountValue: optNonNegDec2("Line Discount"),
       })
     )
     .min(1, "Add at least one item to the cart."),

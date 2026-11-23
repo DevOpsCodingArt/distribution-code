@@ -1,4 +1,5 @@
 import type { B2bBuyerTier, B2cBuyerTier, CustomerChannelType } from "@/lib/company/directory/types";
+import { toast } from "@/lib/ui/toast";
 
 export class DirectoryClientError extends Error {
   readonly code: string;
@@ -48,18 +49,16 @@ export async function directoryApiFetch<T>(url: string, init?: RequestInit): Pro
 
 export async function runDirectoryWithBusy(
   setBusy: (v: boolean) => void,
-  setBanner: (v: { text: string; isError: boolean } | null) => void,
   actionFn: () => Promise<string>
 ): Promise<boolean> {
   setBusy(true);
-  setBanner(null);
   try {
     const msg = await actionFn();
-    setBanner({ text: msg, isError: false });
+    toast.success(msg);
     return true;
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Operation failed.";
-    setBanner({ text: msg, isError: true });
+    toast.error(msg);
     return false;
   } finally {
     setBusy(false);

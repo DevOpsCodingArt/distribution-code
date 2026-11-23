@@ -2,8 +2,14 @@
 
 import type { ReactElement } from "react";
 import type { SalesPermissionsDto, SalesWarehouseDto, ShopCardDto } from "@/lib/company/sales/sales-types";
-import { shortUomLabel } from "@/lib/core-engine/uom-engine";
-import { type CartItemDraft, formatRs } from "./sales-format";
+import { PosCheckLineItem } from "./PosCheckLineItem";
+import {
+  calcCartTotals,
+  type CartItemDraft,
+  type DiscountMode,
+  formatRs,
+  TIER_LABELS,
+} from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
 
 function ReceiptSawtoothEdge(): ReactElement {
@@ -17,36 +23,74 @@ function ReceiptSawtoothEdge(): ReactElement {
   );
 }
 
-function CheckTicketLine({
-  line,
-  active,
-  isWalkIn,
-  onEdit,
-  onRemove,
+function BillDiscountRow({
+  mode,
+  value,
+  computedAmount,
+  onChangeMode,
+  onChangeValue,
 }: {
-  line: CartItemDraft;
-  active: boolean;
-  isWalkIn: boolean;
-  onEdit: () => void;
-  onRemove: () => void;
+  mode: DiscountMode;
+  value: string;
+  computedAmount: number;
+  onChangeMode: (m: DiscountMode) => void;
+  onChangeValue: (v: string) => void;
 }): ReactElement {
-  const lineTotal = line.negotiatedUnitPrice * line.orderedQty * line.uomFactor;
-  const belowFloor = !isWalkIn && line.floorPrice !== null && line.negotiatedUnitPrice < line.floorPrice;
-
+  const activeMode = mode === "NONE" ? "FLAT_RS" : mode;
   return (
-    <div className={`group flex items-start justify-between gap-2 rounded-lg px-2 py-1.5 transition ${active ? "bg-primary-subtle/70" : "hover:bg-card-subtle/60"}`}>
-      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left">
-        <p className="truncate text-xs font-semibold text-receipt-ink">{line.productName}</p>
-        <p className="font-mono text-[10px] text-muted-foreground">
-          {line.orderedQty} {shortUomLabel(line.orderedUom)} @ {formatRs(line.negotiatedUnitPrice)}
-          {belowFloor ? " · PIN req" : ""}
-        </p>
-      </button>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <span className="font-mono text-xs font-bold tabular-nums text-receipt-ink">{formatRs(lineTotal)}</span>
-        <button type="button" aria-label={`Remove ${line.productName}`} onClick={onRemove} className="rounded p-0.5 text-muted-foreground opacity-70 hover:bg-destructive-subtle hover:text-destructive hover:opacity-100">
-          <SalesIcon name="x" className="h-3 w-3" />
-        </button>
+    <div className="space-y-1.5 rounded-xl border border-border-subtle bg-background/80 p-2">
+      <div className="flex items-center justify-between text-[10px]">
+        <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-muted-foreground">
+          <SalesIcon name="tag" className="h-3 w-3 text-primary" />
+          Total Bill Discount
+        </span>
+        {computedAmount > 0 && (
+          <span className="font-mono font-bold text-success">-{formatRs(computedAmount)}</span>
+        )}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 rounded-lg border border-border bg-card p-0.5 text-[10px] font-bold">
+          {(["FLAT_RS", "PERCENT"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => onChangeMode(m)}
+              className={`rounded-md px-2 py-1 transition ${activeMode === m && (mode !== "NONE" || value !== "")
+                ? "bg-primary text-primary-foreground"
+                : activeMode === m
+                  ? "bg-primary-subtle text-primary"
+                  : "text-muted-foreground hover:text-foreground"
+                }`}
+            >
+              {m === "FLAT_RS" ? "Rs." : "%"}
+            </button>
+          ))}
+        </div>
+        <input
+          type="number"
+          min="0"
+          max={activeMode === "PERCENT" ? "99.99" : undefined}
+          step="0.01"
+          aria-label="Total bill discount"
+          value={value}
+          onChange={(e) => {
+            const next = e.target.value;
+            onChangeMode(next ? activeMode : "NONE");
+            onChangeValue(next);
+          }}
+          placeholder={activeMode === "PERCENT" ? "Bill % off" : "Bill Rs. off"}
+          className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+        />
+        {value !== "" && (
+          <button
+            type="button"
+            aria-label="Clear bill discount"
+            onClick={() => { onChangeMode("NONE"); onChangeValue(""); }}
+            className="rounded-md p-1 text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+          >
+            <SalesIcon name="x" className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -90,15 +134,94 @@ function CheckActionFooter({
           type="button"
           disabled={disabled}
           onClick={onBookOrder}
-          className={`w-full rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-45 ${
-            bookOnly
-              ? "h-11 bg-primary font-bold text-primary-foreground shadow-sm hover:bg-primary-hover"
-              : "border border-receipt-border bg-background text-receipt-ink hover:bg-card-subtle"
-          }`}
+          className={`w-full rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-45 ${bookOnly
+            ? "h-11 bg-primary font-bold text-primary-foreground shadow-sm hover:bg-primary-hover"
+            : "border border-receipt-border bg-background text-receipt-ink hover:bg-card-subtle"
+            }`}
         >
           Book Order (Soft-Lock Stock)
         </button>
       )}
+    </div>
+  );
+}
+
+function CheckHeader({
+  cartCount,
+  isWalkIn,
+  shop,
+}: {
+  cartCount: number;
+  isWalkIn: boolean;
+  shop: ShopCardDto | null;
+}): ReactElement {
+  const creditLocked = Boolean(shop && (shop.hasChequeBounceLock || !shop.allowCreditBilling));
+  const tierText = isWalkIn ? "MRP Locked" : shop ? TIER_LABELS[shop.buyerTier] : "Locked";
+
+  return (
+    <div className="border-b border-dashed border-receipt-border px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-xs font-bold uppercase tracking-widest text-receipt-ink">Check / Bill</span>
+          <span className="rounded-full bg-primary-subtle px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+            {cartCount} item(s)
+          </span>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-card-subtle px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
+          <SalesIcon name="lock" className="h-2.5 w-2.5 text-primary" />
+          {tierText}
+        </span>
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="truncate text-xs font-semibold text-receipt-ink">
+          {isWalkIn ? "Walk-In Cash Desk" : shop?.shopOrBuyerName}
+        </p>
+        {!isWalkIn && shop && (
+          <span className={`shrink-0 font-mono text-[10px] font-semibold ${creditLocked ? "text-destructive" : "text-muted-foreground"}`}>
+            {shop.hasChequeBounceLock ? "Bounce Locked" : `Credit: ${formatRs(shop.availableCreditRs)}`}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CheckTotalsBreakdown({
+  totals,
+  billDiscountType,
+  billDiscountValue,
+}: {
+  totals: ReturnType<typeof calcCartTotals>;
+  billDiscountType: DiscountMode;
+  billDiscountValue: string;
+}): ReactElement {
+  return (
+    <div className="space-y-1 text-xs">
+      <div className="flex justify-between text-[11px] text-muted-foreground">
+        <span>Gross Subtotal ({totals.baseUnits} base)</span>
+        <span className="font-mono tabular-nums">{formatRs(totals.grossTotal)}</span>
+      </div>
+      {totals.itemDiscountTotal > 0 && (
+        <div className="flex justify-between text-[11px] text-success">
+          <span>Item Discounts</span>
+          <span className="font-mono font-semibold tabular-nums">-{formatRs(totals.itemDiscountTotal)}</span>
+        </div>
+      )}
+      {totals.billDiscount > 0 && (
+        <div className="flex justify-between text-[11px] text-success">
+          <span>Bill Discount{billDiscountType === "PERCENT" ? ` (${billDiscountValue || 0}%)` : ""}</span>
+          <span className="font-mono font-semibold tabular-nums">-{formatRs(totals.billDiscount)}</span>
+        </div>
+      )}
+      <div className="flex items-baseline justify-between border-t border-dashed border-receipt-border pt-1.5">
+        <div>
+          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Net Payable</p>
+          {totals.totalDiscount > 0 && (
+            <p className="font-mono text-[10px] font-semibold text-success">Saved {formatRs(totals.totalDiscount)}</p>
+          )}
+        </div>
+        <p className="font-mono text-xl font-bold tabular-nums text-receipt-ink">{formatRs(totals.netTotal)}</p>
+      </div>
     </div>
   );
 }
@@ -110,10 +233,15 @@ export function PosReceiptCheckPane({
   permissions,
   cart,
   lastClearedCart,
-  selectedProductId,
+  expandedProductId,
+  billDiscountType,
+  billDiscountValue,
   busy,
-  onSelectLine,
+  onToggleExpandLine,
+  onUpdateLine,
   onRemoveLine,
+  onBillDiscountTypeChange,
+  onBillDiscountValueChange,
   onUndoClear,
   onOpenCharge,
   onBookOrder,
@@ -124,51 +252,37 @@ export function PosReceiptCheckPane({
   permissions: SalesPermissionsDto;
   cart: CartItemDraft[];
   lastClearedCart: CartItemDraft[] | null;
-  selectedProductId: string | null;
+  expandedProductId: string | null;
+  billDiscountType: DiscountMode;
+  billDiscountValue: string;
   busy: boolean;
-  onSelectLine: (productId: string) => void;
+  onToggleExpandLine: (productId: string) => void;
+  onUpdateLine: (productId: string, patch: Partial<CartItemDraft>) => void;
   onRemoveLine: (productId: string) => void;
+  onBillDiscountTypeChange: (m: DiscountMode) => void;
+  onBillDiscountValueChange: (v: string) => void;
   onUndoClear: () => void;
   onOpenCharge: () => void;
   onBookOrder: () => void;
 }): ReactElement {
-  const netTotal = cart.reduce((acc, l) => acc + l.negotiatedUnitPrice * l.orderedQty * l.uomFactor, 0);
-  const baseUnits = cart.reduce((acc, l) => acc + l.orderedQty * l.uomFactor, 0);
+  const totals = calcCartTotals(cart, billDiscountType, billDiscountValue, isWalkIn);
   const isVan = warehouse?.warehouseType === "VAN_VEHICLE";
-  const creditLocked = Boolean(shop && (shop.hasChequeBounceLock || !shop.allowCreditBilling));
 
   return (
-    <aside className="flex min-h-0 w-full shrink-0 flex-col bg-card-subtle/60 p-3 lg:w-[300px]">
+    <aside className="flex min-h-0 w-full shrink-0 flex-col bg-card-subtle/60 p-3 lg:w-[410px] xl:w-[445px]">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-b-0 border-receipt-border bg-receipt-paper text-receipt-ink shadow-sm">
-        <div className="border-b border-dashed border-receipt-border px-3.5 py-3">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-receipt-ink">Check</span>
-            <span className="rounded-full bg-primary-subtle px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
-              {cart.length} item(s)
-            </span>
-          </div>
-          <p className="mt-1 truncate text-xs font-semibold text-receipt-ink">
-            {isWalkIn ? "Walk-In Cash Desk (MRP)" : shop?.shopOrBuyerName}
-          </p>
-          {!isWalkIn && shop && (
-            <p className={`mt-0.5 font-mono text-[10px] font-semibold ${creditLocked ? "text-destructive" : "text-muted-foreground"}`}>
-              {shop.hasChequeBounceLock ? "Bounce Locked · Cash Only" : `Avail Credit: ${formatRs(shop.availableCreditRs)}`}
-            </p>
-          )}
-        </div>
+        <CheckHeader cartCount={cart.length} isWalkIn={isWalkIn} shop={shop} />
 
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5">
           {cart.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center py-8 text-center">
-              <SalesIcon name="receipt" className="h-6 w-6 text-muted-foreground/50" />
+              <SalesIcon name="receipt" className="h-7 w-7 text-muted-foreground/50" />
               <p className="mt-2 text-xs font-semibold text-receipt-ink">Check is empty</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Select items on left or scan barcode.</p>
+              <p className="mt-0.5 max-w-[240px] text-[11px] text-muted-foreground">
+                Click any product on the left or scan a barcode to add it straight to the bill.
+              </p>
               {lastClearedCart && lastClearedCart.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onUndoClear}
-                  className="mt-3 inline-flex items-center gap-1 rounded-full border border-receipt-border bg-background px-3 py-1 text-[11px] font-semibold text-receipt-ink hover:bg-card-subtle"
-                >
+                <button type="button" onClick={onUndoClear} className="mt-3 inline-flex items-center gap-1 rounded-full border border-receipt-border bg-background px-3 py-1 text-[11px] font-semibold text-receipt-ink hover:bg-card-subtle">
                   <SalesIcon name="undo" className="h-3 w-3" />
                   Undo ({lastClearedCart.length})
                 </button>
@@ -176,33 +290,36 @@ export function PosReceiptCheckPane({
             </div>
           ) : (
             cart.map((line) => (
-              <CheckTicketLine
+              <PosCheckLineItem
                 key={line.productId}
                 line={line}
-                active={selectedProductId === line.productId}
+                expanded={expandedProductId === line.productId}
                 isWalkIn={isWalkIn}
-                onEdit={() => onSelectLine(line.productId)}
+                onToggleExpand={() => onToggleExpandLine(line.productId)}
+                onUpdate={(patch) => onUpdateLine(line.productId, patch)}
                 onRemove={() => onRemoveLine(line.productId)}
               />
             ))
           )}
         </div>
 
-        <div className="border-t border-dashed border-receipt-border px-3.5 py-3">
-          <div className="flex items-baseline justify-between">
-            <div>
-              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Total</p>
-              <p className="font-mono text-[10px] text-muted-foreground">{baseUnits} base units</p>
-            </div>
-            <p className="font-mono text-xl font-bold tabular-nums text-receipt-ink">{formatRs(netTotal)}</p>
-          </div>
-
+        <div className="space-y-2.5 border-t border-dashed border-receipt-border bg-card-subtle/25 px-3.5 py-3">
+          {cart.length > 0 && (
+            <BillDiscountRow
+              mode={billDiscountType}
+              value={billDiscountValue}
+              computedAmount={totals.billDiscount}
+              onChangeMode={onBillDiscountTypeChange}
+              onChangeValue={onBillDiscountValueChange}
+            />
+          )}
+          <CheckTotalsBreakdown totals={totals} billDiscountType={billDiscountType} billDiscountValue={billDiscountValue} />
           <CheckActionFooter
             permissions={permissions}
             isWalkIn={isWalkIn}
             isVan={isVan}
-            netTotal={netTotal}
-            disabled={busy || cart.length === 0}
+            netTotal={totals.netTotal}
+            disabled={busy || cart.length === 0 || totals.hasInvalidDiscount}
             onOpenCharge={onOpenCharge}
             onBookOrder={onBookOrder}
           />

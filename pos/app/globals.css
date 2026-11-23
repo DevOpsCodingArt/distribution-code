@@ -457,24 +457,90 @@ input[type="number"],
   }
 }
 
-/* 80mm Thermal Receipt Print Mode (POS Check & Confirmation Slip) */
-@media print {
-  body.pos-printing-receipt * {
-    visibility: hidden;
+/* Global Floating Toast Animations */
+@keyframes nexa-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
   }
-  body.pos-printing-receipt .pos-receipt-print,
-  body.pos-printing-receipt .pos-receipt-print * {
-    visibility: visible;
-  }
-  body.pos-printing-receipt .pos-receipt-print {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    padding: 4mm;
-    background: var(--receipt-paper);
-    color: var(--receipt-ink);
-    box-shadow: none;
-    border: none;
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
+
+@keyframes nexa-toast-shrink {
+  from {
+    transform: scaleX(1);
+  }
+
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.nexa-toast-enter {
+  animation: nexa-toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.nexa-toast-progress {
+  animation-name: nexa-toast-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.nexa-toast-enter:hover .nexa-toast-progress {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .nexa-toast-enter,
+  .nexa-toast-progress {
+    animation: none;
+  }
+}
+
+/* Dedicated Isolated Print Iframe Light-Paper Surface Rules */
+.nexa-print-doc {
+  color-scheme: light;
+  --background: #FFFFFF;
+  --card: #FFFFFF;
+  --card-subtle: #F1F5F9;
+  --receipt-paper: #FFFFFF;
+  --receipt-ink: #0F172A;
+  --receipt-border: #0F172A;
+  --muted-foreground: #475569;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.nexa-print-body {
+  margin: 0;
+  padding: 0;
+  background: var(--receipt-paper);
+  color: var(--receipt-ink);
+}
+
+@media print {
+    .nexa-print-doc,
+    .nexa-print-body {
+      background: var(--receipt-paper) !important;
+      color: var(--receipt-ink) !important;
+      overflow: visible !important;
+      height: auto !important;
+    }
+
+
+      .pos-print-2up,
+      .pos-print-a4,
+      .pos-print-80mm {
+        break-inside: avoid;
+      }
+
+        .pos-print-break-before {
+          break-before: page;
+          page-break-before: always;
+        }
+      }

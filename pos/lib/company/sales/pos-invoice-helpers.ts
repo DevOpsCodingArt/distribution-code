@@ -91,6 +91,8 @@ export async function finalizeImmediateInvoiceInTx(
     customerId: string;
     customerName: string;
     customerBalance: string;
+    grossTotalCents: bigint;
+    totalDiscountCents: bigint;
     netTotalCents: bigint;
     cashCents: bigint;
     cardCents: bigint;
@@ -119,7 +121,8 @@ export async function finalizeImmediateInvoiceInTx(
       posShiftId: activeShift?.id ?? null,
       invoiceNumber,
       invoiceDate: todayIso,
-      grossAmount: fromCents(params.netTotalCents),
+      grossAmount: fromCents(params.grossTotalCents),
+      totalDiscountAmount: fromCents(params.totalDiscountCents),
       netPayableAmount: fromCents(params.netTotalCents),
       cashPaidAmount: fromCents(params.cashCents),
       cardOrQrPaidAmount: fromCents(params.cardCents),
