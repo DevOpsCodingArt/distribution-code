@@ -109,8 +109,21 @@ export function StorefrontInventoryShell({
   const [page, setPage] = useState(1);
   const [productDrawer, setProductDrawer] = useState<{ open: boolean; editing: StorefrontProductDto | null }>({ open: false, editing: null });
   const [batchDrawer, setBatchDrawer] = useState<{ open: boolean; productId: string | null }>({ open: false, productId: null });
+  const [pickersLoaded, setPickersLoaded] = useState<boolean>(() => initialData.suppliers.length > 0);
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  function openReceiveBatchDrawer(productId: string | null): void {
+    setBatchDrawer({ open: true, productId });
+    if (!pickersLoaded) {
+      setPickersLoaded(true);
+      void storefrontApi<StorefrontPayloadDto>("/api/company/inventory/storefront?tab=PICKERS")
+        .then((slice) => {
+          setData((prev) => ({ ...prev, warehouses: slice.warehouses, suppliers: slice.suppliers }));
+        })
+        .catch(() => {});
+    }
+  }
 
   async function refreshStorefront(): Promise<void> {
     const fresh = await storefrontApi<StorefrontPayloadDto>("/api/company/inventory/storefront");
@@ -208,7 +221,7 @@ export function StorefrontInventoryShell({
         viewMode={viewMode}
         setViewMode={setViewMode}
         onAddProduct={() => setProductDrawer({ open: true, editing: null })}
-        onReceiveBatch={() => setBatchDrawer({ open: true, productId: null })}
+        onReceiveBatch={() => openReceiveBatchDrawer(null)}
       />
 
       <StorefrontCatalogContent
@@ -222,7 +235,7 @@ export function StorefrontInventoryShell({
         onAddProduct={() => setProductDrawer({ open: true, editing: null })}
         onOpenProduct={(item) => setQuickViewProductId(item.id)}
         onEditProduct={(item) => setProductDrawer({ open: true, editing: item })}
-        onAddBatch={(item) => setBatchDrawer({ open: true, productId: item.id })}
+        onAddBatch={(item) => openReceiveBatchDrawer(item.id)}
       />
 
       {filtered.length > PAGE_SIZE && (
@@ -245,7 +258,7 @@ export function StorefrontInventoryShell({
       )}
 
       {inspectedProduct && (
-        <ProductQuickViewDrawer key={inspectedProduct.id} product={inspectedProduct} canManage={data.permissions.canManage} canViewCost={data.permissions.canViewCost} canViewFloor={data.permissions.canViewFloor} canViewWholesale={data.permissions.canViewWholesale} busy={busy} onClose={() => setQuickViewProductId(null)} onEditProduct={(p) => { setQuickViewProductId(null); setProductDrawer({ open: true, editing: p }); }} onReceiveBatch={(p) => { setQuickViewProductId(null); setBatchDrawer({ open: true, productId: p.id }); }} onBlockExpiredBatch={handleBlockExpiredBatch} onUpdateClearanceRate={handleUpdateBatchClearance} onSaveUomOrPrice={handleSaveUomOrPrice} onDeleteUom={handleDeleteUom} />
+        <ProductQuickViewDrawer key={inspectedProduct.id} product={inspectedProduct} canManage={data.permissions.canManage} canViewCost={data.permissions.canViewCost} canViewFloor={data.permissions.canViewFloor} canViewWholesale={data.permissions.canViewWholesale} busy={busy} onClose={() => setQuickViewProductId(null)} onEditProduct={(p) => { setQuickViewProductId(null); setProductDrawer({ open: true, editing: p }); }} onReceiveBatch={(p) => { setQuickViewProductId(null); openReceiveBatchDrawer(p.id); }} onBlockExpiredBatch={handleBlockExpiredBatch} onUpdateClearanceRate={handleUpdateBatchClearance} onSaveUomOrPrice={handleSaveUomOrPrice} onDeleteUom={handleDeleteUom} />
       )}
     </div>
   );

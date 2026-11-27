@@ -1,4 +1,5 @@
 import { pgClient } from "@/db/client";
+import { pgText, pgUuid } from "@/db/single-rtt";
 import {
   ROLE_DEFAULT_PERMISSIONS,
   type PersonaRoleType,
@@ -220,8 +221,9 @@ export async function fetchFullSessionInSingleQuery(params: {
   const sid = params.sessionTokenId ?? null;
 
   const [row] = await pgClient<SingleRttSessionRow[]>`
+    /*typed_1rtt*/
     WITH _u_rls AS MATERIALIZED (
-      SELECT set_config('app.current_user_id', ${params.globalUserId}, true) AS ok
+      SELECT set_config('app.current_user_id', ${pgText(params.globalUserId)}, true) AS ok
     ),
     u AS (
       SELECT
@@ -232,18 +234,18 @@ export async function fetchFullSessionInSingleQuery(params: {
         is_platform_super_admin AS "isPlatformSuperAdmin",
         is_active AS "isActive"
       FROM global_users
-      WHERE id = ${params.globalUserId}::uuid
+      WHERE id = ${pgUuid(params.globalUserId)}
       LIMIT 1
     ),
     sid_chk AS (
       SELECT
         CASE
-          WHEN ${sid}::text IS NULL THEN true
+          WHEN ${pgText(sid)} IS NULL THEN true
           ELSE EXISTS (
             SELECT 1
             FROM auth_refresh_tokens rt
-            WHERE rt.id = ${sid}::uuid
-              AND rt.global_user_id = ${params.globalUserId}::uuid
+            WHERE rt.id = ${pgUuid(sid)}
+              AND rt.global_user_id = ${pgUuid(params.globalUserId)}
               AND rt.is_revoked = false
               AND rt.expires_at > NOW()
           )
@@ -274,7 +276,7 @@ export async function fetchFullSessionInSingleQuery(params: {
       SELECT m.*
       FROM m
       ORDER BY
-        (${pref}::text IS NOT NULL AND (m."tenantId"::text = ${pref} OR m."tenantSlug" = ${pref})) DESC
+        (${pgText(pref)} IS NOT NULL AND (m."tenantId"::text = ${pgText(pref)} OR m."tenantSlug" = ${pgText(pref)})) DESC
       LIMIT 1
     ),
     _t_rls AS MATERIALIZED (

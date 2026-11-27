@@ -6,11 +6,14 @@ import {
   updateFieldAssignment,
   updateStaffMember,
 } from "@/lib/company/admin/staff-mutations";
-import { getStaffWorkspaceData } from "@/lib/company/admin/staff-queries";
+import { getStaffWorkspaceData, type StaffTabScope } from "@/lib/company/admin/staff-queries";
 
 export async function GET(request: NextRequest) {
   return withAdminApiSession(request, async ({ session }) => {
-    return { data: await getStaffWorkspaceData(session) };
+    const rawTab = request.nextUrl.searchParams.get("tab")?.toUpperCase();
+    const tab: StaffTabScope =
+      rawTab === "DIRECTORY" || rawTab === "ASSIGNMENTS" || rawTab === "PICKERS" ? rawTab : "ALL";
+    return { data: await getStaffWorkspaceData(session, { tab }) };
   });
 }
 

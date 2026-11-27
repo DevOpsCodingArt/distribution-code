@@ -67,6 +67,28 @@ export function AuditLogsShell({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<number | null>(null);
+  const sessionsLoadedRef = useRef<boolean>(initialData.sessions.length > 0);
+
+  function ensureSessionsLoaded(): void {
+    if (sessionsLoadedRef.current) return;
+    sessionsLoadedRef.current = true;
+    void adminApi<AuditLogsWorkspacePayload>("/api/company/logs?tab=SESSIONS")
+      .then((s) => setData((prev) => ({ ...prev, kpis: s.kpis, sessions: s.sessions })))
+      .catch(() => { sessionsLoadedRef.current = false; });
+  }
+
+  function handleSelectLog(row: AuditLogRowDto): void {
+    setSelectedLog(row);
+    if (row.oldValues === null && row.newValues === null) {
+      void adminApi<{ oldValues: Record<string, unknown> | null; newValues: Record<string, unknown> | null }>(
+        `/api/company/logs?diffLogId=${encodeURIComponent(row.id)}`
+      )
+        .then((diff) => {
+          setSelectedLog((cur) => (cur?.id === row.id ? { ...cur, ...diff } : cur));
+        })
+        .catch(() => {});
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
@@ -184,7 +206,8 @@ export function AuditLogsShell({
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab("SESSIONS")}
+          onMouseEnter={ensureSessionsLoaded}
+          onClick={() => { ensureSessionsLoaded(); setActiveTab("SESSIONS"); }}
           className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
         >
           <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Active Login Sessions</p>
@@ -204,10 +227,11 @@ export function AuditLogsShell({
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab("SESSIONS")}
+            onMouseEnter={ensureSessionsLoaded}
+            onClick={() => { ensureSessionsLoaded(); setActiveTab("SESSIONS"); }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === "SESSIONS" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
           >
-            Active Sessions ({filteredSessions.length})
+            Active Sessions ({data.sessions.length || data.kpis.activeSessionsCount})
           </button>
         </div>
 
@@ -278,7 +302,7 @@ export function AuditLogsShell({
           page={data.pagination.page}
           totalPages={data.pagination.totalPages}
           totalMatchedCount={data.pagination.totalMatchedCount}
-          onSelectLog={setSelectedLog}
+          onSelectLog={handleSelectLog}
           onPageChange={(nextPage) => runFilterQuery({ ...query, page: nextPage })}
         />
       ) : (

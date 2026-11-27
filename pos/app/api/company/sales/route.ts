@@ -3,7 +3,7 @@ import { handleOrderAction } from "@/lib/company/sales/order-lifecycle-mutations
 import { createSaleOrOrder } from "@/lib/company/sales/pos-order-mutations";
 import { readSalesJsonBody, withSalesApiSession } from "@/lib/company/sales/sales-route-helpers";
 import { getShopWorkspaceData } from "@/lib/company/sales/shop-360-query";
-import { getSalesWorkspaceData } from "@/lib/company/sales/shop-workspace-queries";
+import { getSalesWorkspaceData, type SalesWorkspaceTabScope } from "@/lib/company/sales/shop-workspace-queries";
 
 export async function GET(request: NextRequest) {
   return withSalesApiSession<unknown>(request, async ({ session }) => {
@@ -14,7 +14,10 @@ export async function GET(request: NextRequest) {
     if (shopId || isWalkIn) {
       return { data: await getShopWorkspaceData(session, { customerId: shopId, isWalkIn, warehouseId }) };
     }
-    return { data: await getSalesWorkspaceData(session) };
+    const rawTab = sp.get("tab")?.toUpperCase();
+    const tab: SalesWorkspaceTabScope =
+      rawTab === "DESK" || rawTab === "ORDERS" ? rawTab : "ALL";
+    return { data: await getSalesWorkspaceData(session, { tab }) };
   });
 }
 

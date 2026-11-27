@@ -3,17 +3,14 @@ import { SettingsWorkspaceShell } from "@/components/company/settings/SettingsWo
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { getSettingsWorkspaceData } from "@/lib/company/admin/settings-queries";
-import { listTenantAnnouncements } from "@/lib/notifications/queries";
+import { profileSsrPage } from "@/lib/perf/request-profiler";
 
 export default async function CompanySettingsPage(): Promise<ReactElement> {
   const path = "/company/settings";
-  const session = await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
-  const canAnnouncements = session.permissions.includes("notifications.manage_announcements");
+  const initialData = await profileSsrPage(path, async () => {
+    const session = await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
+    return getSettingsWorkspaceData(session, { tab: "PROFILE" });
+  });
 
-  const [initialData, initialAnnouncements] = await Promise.all([
-    getSettingsWorkspaceData(session),
-    canAnnouncements ? listTenantAnnouncements(session) : Promise.resolve([]),
-  ]);
-
-  return <SettingsWorkspaceShell initialData={initialData} initialAnnouncements={initialAnnouncements} />;
+  return <SettingsWorkspaceShell initialData={initialData} initialAnnouncements={[]} />;
 }

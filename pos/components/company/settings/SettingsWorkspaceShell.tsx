@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { AnnouncementManager } from "@/components/notifications/AnnouncementManager";
 import type { SettingsWorkspacePayload } from "@/lib/company/admin/admin-types";
 import type { AnnouncementItemDto } from "@/lib/notifications/types";
@@ -21,11 +21,45 @@ export function SettingsWorkspaceShell({
 }): ReactElement {
   const router = useRouter();
   const [data, setData] = useState<SettingsWorkspacePayload>(() => initialData);
+  const [announcements, setAnnouncements] = useState<AnnouncementItemDto[]>(() => initialAnnouncements);
+  const [announcementsReady, setAnnouncementsReady] = useState<boolean>(() => initialAnnouncements.length > 0);
   const [activeTab, setActiveTab] = useState<SettingsTab>("PROFILE");
   const [busy, setBusy] = useState(false);
+  const orgLoadedRef = useRef<boolean>(Boolean(initialData.company));
+  const annLoadedRef = useRef<boolean>(initialAnnouncements.length > 0);
+
+  function ensureTabLoaded(tab: SettingsTab): void {
+    if ((tab === "COMPANY" || tab === "BRANDING") && !orgLoadedRef.current) {
+      orgLoadedRef.current = true;
+      void adminApi<SettingsWorkspacePayload>("/api/company/settings?tab=COMPANY")
+        .then((s) =>
+          setData((prev) => ({
+            ...prev,
+            company: s.company,
+            brand: s.brand,
+            branches: s.branches,
+            divisions: s.divisions,
+          }))
+        )
+        .catch(() => {
+          orgLoadedRef.current = false;
+        });
+    } else if (tab === "ANNOUNCEMENTS" && !annLoadedRef.current) {
+      annLoadedRef.current = true;
+      void adminApi<{ announcements: AnnouncementItemDto[] }>("/api/company/settings?tab=ANNOUNCEMENTS")
+        .then((res) => {
+          setAnnouncements(res.announcements ?? []);
+          setAnnouncementsReady(true);
+        })
+        .catch(() => {
+          annLoadedRef.current = false;
+        });
+    }
+  }
 
   async function refresh(): Promise<void> {
-    setData(await adminApi<SettingsWorkspacePayload>("/api/company/settings"));
+    orgLoadedRef.current = true;
+    setData(await adminApi<SettingsWorkspacePayload>("/api/company/settings?tab=ALL"));
     router.refresh();
   }
 
@@ -55,8 +89,8 @@ export function SettingsWorkspaceShell({
 
   const tabs: Array<{ id: SettingsTab; label: string; visible: boolean }> = [
     { id: "PROFILE", label: "My Profile & Security", visible: true },
-    { id: "COMPANY", label: "Company & Branches", visible: data.permissions.canWhiteLabel && Boolean(data.company) },
-    { id: "BRANDING", label: "White-Label & Rules", visible: data.permissions.canWhiteLabel && Boolean(data.company) },
+    { id: "COMPANY", label: "Company & Branches", visible: data.permissions.canWhiteLabel },
+    { id: "BRANDING", label: "White-Label & Rules", visible: data.permissions.canWhiteLabel },
     { id: "ANNOUNCEMENTS", label: "Ticker Announcements", visible: data.permissions.canManageAnnouncements },
   ];
 
@@ -72,7 +106,11 @@ export function SettingsWorkspaceShell({
           <button
             key={t.id}
             type="button"
-            onClick={() => setActiveTab(t.id)}
+            onMouseEnter={() => ensureTabLoaded(t.id)}
+            onClick={() => {
+              ensureTabLoaded(t.id);
+              setActiveTab(t.id);
+            }}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
           >
             {t.label}
@@ -114,8 +152,8 @@ export function SettingsWorkspaceShell({
         />
       )}
 
-      {activeTab === "ANNOUNCEMENTS" && data.permissions.canManageAnnouncements && (
-        <AnnouncementManager initialAnnouncements={initialAnnouncements} />
+      {activeTab === "ANNOUNCEMENTS" && data.permissions.canManageAnnouncements && announcementsReady && (
+        <AnnouncementManager key={announcements.length} initialAnnouncements={announcements} />
       )}
     </section>
   );

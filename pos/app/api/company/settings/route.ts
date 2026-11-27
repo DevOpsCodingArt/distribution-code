@@ -8,11 +8,18 @@ import {
   updateCompanyProfile,
   updateMyProfile,
 } from "@/lib/company/admin/settings-mutations";
-import { getSettingsWorkspaceData } from "@/lib/company/admin/settings-queries";
+import { getSettingsWorkspaceData, type SettingsTabScope } from "@/lib/company/admin/settings-queries";
+import { listTenantAnnouncements } from "@/lib/notifications/queries";
 
 export async function GET(request: NextRequest) {
-  return withAdminApiSession(request, async ({ session }) => {
-    return { data: await getSettingsWorkspaceData(session) };
+  return withAdminApiSession<unknown>(request, async ({ session }) => {
+    const rawTab = request.nextUrl.searchParams.get("tab")?.toUpperCase();
+    if (rawTab === "ANNOUNCEMENTS") {
+      return { data: { announcements: await listTenantAnnouncements(session) } };
+    }
+    const tab: SettingsTabScope =
+      rawTab === "PROFILE" || rawTab === "COMPANY" || rawTab === "BRANDING" ? rawTab : "ALL";
+    return { data: await getSettingsWorkspaceData(session, { tab }) };
   });
 }
 

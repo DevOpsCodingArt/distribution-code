@@ -4,15 +4,17 @@ import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { listConsumersDirectoryData } from "@/lib/company/directory/directory-queries";
+import { profileSsrPage } from "@/lib/perf/request-profiler";
 
 export default async function CompanyEndUsersPage(): Promise<ReactElement> {
   const path = "/company/end-users";
-  const session = await requirePageSession(
-    getRoutePermissionByPath(path)?.requiredPermissions,
-    path
-  );
-
-  const initialData = await listConsumersDirectoryData(session);
+  const initialData = await profileSsrPage(path, async () => {
+    const session = await requirePageSession(
+      getRoutePermissionByPath(path)?.requiredPermissions,
+      path
+    );
+    return listConsumersDirectoryData(session);
+  });
 
   return (
     <ModuleSectionFrame

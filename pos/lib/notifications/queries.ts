@@ -1,4 +1,5 @@
 import { pgClient } from "@/db/client";
+import { pgInt, pgJson, pgText, pgUuid } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import {
   createAnnouncementRecord,
@@ -52,18 +53,19 @@ export async function getShellBootstrapAlerts(
       announcements: AnnouncementItemDto[] | null;
     }>
   >`
+    /*typed_1rtt*/
     WITH _rls AS MATERIALIZED (
       SELECT
-        set_config('app.current_tenant_id', ${session.activeTenantId}, true) AS t_ok,
-        set_config('app.current_user_id', ${session.userId}, true) AS u_ok
+        set_config('app.current_tenant_id', ${pgText(session.activeTenantId)}, true) AS t_ok,
+        set_config('app.current_user_id', ${pgText(session.userId)}, true) AS u_ok
     )
     SELECT
       (
         SELECT COALESCE(SUM(n.aggregate_count), 0)::int
         FROM _rls CROSS JOIN in_app_notifications n
         WHERE _rls.t_ok IS NOT NULL AND _rls.u_ok IS NOT NULL
-          AND n.tenant_id = ${session.activeTenantId}
-          AND n.recipient_user_id = ${session.userId}
+          AND n.tenant_id = ${pgUuid(session.activeTenantId)}
+          AND n.recipient_user_id = ${pgUuid(session.userId)}
           AND n.is_read = false
       ) AS "unreadTotal",
       (
@@ -86,10 +88,10 @@ export async function getShellBootstrapAlerts(
             n.created_at AS "createdAt"
           FROM _rls CROSS JOIN in_app_notifications n
           WHERE _rls.t_ok IS NOT NULL AND _rls.u_ok IS NOT NULL
-            AND n.tenant_id = ${session.activeTenantId}
-            AND n.recipient_user_id = ${session.userId}
+            AND n.tenant_id = ${pgUuid(session.activeTenantId)}
+            AND n.recipient_user_id = ${pgUuid(session.userId)}
           ORDER BY n.is_read ASC, n.created_at DESC
-          LIMIT ${clampedLimit}
+          LIMIT ${pgInt(clampedLimit)}
         ) t
       ) AS items,
       (
@@ -110,9 +112,9 @@ export async function getShellBootstrapAlerts(
             sa.created_at AS "createdAt"
           FROM _rls CROSS JOIN system_announcements sa
           WHERE _rls.t_ok IS NOT NULL
-            AND (sa.tenant_id IS NULL OR sa.tenant_id = ${session.activeTenantId})
+            AND (sa.tenant_id IS NULL OR sa.tenant_id = ${pgUuid(session.activeTenantId)})
             AND sa.is_active = true
-            AND sa.audience::text = ANY(${audiences}::text[])
+            AND sa.audience::text IN (SELECT jsonb_array_elements_text(${pgJson(audiences)}))
             AND (sa.starts_at IS NULL OR sa.starts_at <= NOW())
             AND (sa.ends_at IS NULL OR sa.ends_at > NOW())
           ORDER BY

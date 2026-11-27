@@ -6,11 +6,14 @@ import {
   savePermissionGroup,
   saveUserPermissionOverrides,
 } from "@/lib/company/admin/rbac-mutations";
-import { getRbacWorkspaceData } from "@/lib/company/admin/rbac-queries";
+import { getRbacWorkspaceData, type RbacTabScope } from "@/lib/company/admin/rbac-queries";
 
 export async function GET(request: NextRequest) {
   return withAdminApiSession(request, async ({ session }) => {
-    return { data: await getRbacWorkspaceData(session) };
+    const rawTab = request.nextUrl.searchParams.get("tab")?.toUpperCase();
+    const tab: RbacTabScope =
+      rawTab === "GROUPS" || rawTab === "OVERRIDES" || rawTab === "APPROVALS" ? rawTab : "ALL";
+    return { data: await getRbacWorkspaceData(session, { tab }) };
   });
 }
 

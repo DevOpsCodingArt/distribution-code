@@ -5,12 +5,26 @@ import {
   submitEodCashHandover,
   transitionPdcCheque,
 } from "@/lib/company/finance/finance-mutations";
-import { getFinanceWorkspaceData } from "@/lib/company/finance/finance-queries";
+import {
+  type FinanceTabScope,
+  getFinanceWorkspaceData,
+  getJournalEntryLines,
+} from "@/lib/company/finance/finance-queries";
 import { readFinanceJsonBody, withFinanceApiSession } from "@/lib/company/finance/finance-route-helpers";
 
 export async function GET(request: NextRequest) {
-  return withFinanceApiSession(request, async ({ session }) => {
-    return { data: await getFinanceWorkspaceData(session) };
+  return withFinanceApiSession<unknown>(request, async ({ session }) => {
+    const sp = request.nextUrl.searchParams;
+    const entryId = sp.get("entryId");
+    if (entryId) {
+      return { data: { lines: await getJournalEntryLines(session, entryId) } };
+    }
+    const rawTab = sp.get("tab")?.toUpperCase();
+    const tab: FinanceTabScope =
+      rawTab === "ROZNAMCHA" || rawTab === "PDC" || rawTab === "EOD" || rawTab === "COA"
+        ? rawTab
+        : "ALL";
+    return { data: await getFinanceWorkspaceData(session, { tab }) };
   });
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import type { PermissionGroupDto, RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
@@ -19,9 +19,36 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
     cloneFrom: PermissionGroupDto | null;
   }>({ open: false, editing: null, cloneFrom: null });
   const [busy, setBusy] = useState(false);
+  const loadedTabsRef = useRef<Set<RbacTab>>(
+    new Set([initialData.permissions.canManageRbac ? "GROUPS" : "APPROVALS"])
+  );
+
+  function ensureRbacTabLoaded(tab: RbacTab): void {
+    if (loadedTabsRef.current.has(tab)) return;
+    loadedTabsRef.current.add(tab);
+    void adminApi<RbacWorkspacePayload>(`/api/company/rbac?tab=${tab}`)
+      .then((slice) => {
+        setData((prev) => ({
+          ...prev,
+          kpis: slice.kpis,
+          groups: slice.groups.length > 0 ? slice.groups : prev.groups,
+          members: tab === "OVERRIDES" ? slice.members : prev.members,
+          approvals: tab === "APPROVALS" ? slice.approvals : prev.approvals,
+        }));
+      })
+      .catch(() => {
+        loadedTabsRef.current.delete(tab);
+      });
+  }
+
+  function selectTab(tab: RbacTab): void {
+    setActiveTab(tab);
+    ensureRbacTabLoaded(tab);
+  }
 
   async function refresh(): Promise<void> {
-    setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac"));
+    loadedTabsRef.current = new Set(["GROUPS", "OVERRIDES", "APPROVALS"]);
+    setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac?tab=ALL"));
   }
 
   async function handleSaveGroup(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
@@ -89,19 +116,19 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {canManageRbac && (
           <>
-            <button type="button" onClick={() => setActiveTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+            <button type="button" onClick={() => selectTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permission Groups</p>
               <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
               <p className="mt-1 text-xs text-muted-foreground">Reusable module.action templates</p>
             </button>
-            <button type="button" onClick={() => setActiveTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+            <button type="button" onMouseEnter={() => ensureRbacTabLoaded("OVERRIDES")} onClick={() => selectTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custom User Overrides</p>
               <p className="mt-1.5 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
               <p className="mt-1 text-xs text-muted-foreground">Staff with explicit grant/deny rules</p>
             </button>
           </>
         )}
-        <button type="button" onClick={() => setActiveTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+        <button type="button" onMouseEnter={() => ensureRbacTabLoaded("APPROVALS")} onClick={() => selectTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Approvals</p>
           <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.pendingApprovalsCount}</p>
           <p className="mt-1 text-xs text-muted-foreground">Maker-checker queue awaiting decision</p>
@@ -113,10 +140,11 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
           <button
             key={t}
             type="button"
-            onClick={() => setActiveTab(t)}
+            onMouseEnter={() => ensureRbacTabLoaded(t)}
+            onClick={() => selectTab(t)}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
           >
-            {t === "GROUPS" ? `Permission Groups (${data.groups.length})` : t === "OVERRIDES" ? `User Overrides (${data.members.length})` : `Approvals (${data.kpis.pendingApprovalsCount})`}
+            {t === "GROUPS" ? `Permission Groups (${data.kpis.groupsCount})` : t === "OVERRIDES" ? `User Overrides (${data.members.length || (data.kpis.membersCount ?? 0)})` : `Approvals (${data.kpis.pendingApprovalsCount})`}
           </button>
         ))}
       </div>

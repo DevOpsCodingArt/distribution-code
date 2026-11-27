@@ -1,22 +1,39 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { type DatabaseTransaction, withTenantContext, withTenantRead } from "@/db";
-import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
+import type { DatabaseTransaction } from "@/db";
+import { queryTenantSingleRtt } from "@/db/single-rtt";
+import { permissions } from "@/db/schema/02-rbac-and-security";
 import {
-  makerCheckerApprovals,
-  permissionGroupItems,
-  permissionGroups,
-  permissions,
-  userPermissionOverrides,
-} from "@/db/schema/02-rbac-and-security";
-import { PERMISSION_CATALOG, ROLE_DEFAULT_PERMISSIONS } from "@/lib/auth/permissions-catalog";
+  PERMISSION_CATALOG,
+  ROLE_DEFAULT_PERMISSIONS,
+  type PersonaRoleType,
+} from "@/lib/auth/permissions-catalog";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { computeEffectivePermissions } from "@/lib/auth/session-queries";
 import { assertApprovalAccess } from "./admin-route-helpers";
-import { COMPANY_STAFF_ROLES, type RbacWorkspacePayload } from "./admin-types";
+import {
+  COMPANY_STAFF_ROLES,
+  type MakerCheckerApprovalDto,
+  type PermissionCatalogItemDto,
+  type PermissionGroupDto,
+  type RbacMemberDto,
+  type RbacWorkspacePayload,
+} from "./admin-types";
+
+export type RbacTabScope = "GROUPS" | "OVERRIDES" | "APPROVALS" | "ALL";
 
 export const TENANT_ASSIGNABLE_SET = new Set(
   PERMISSION_CATALOG.filter((p) => p.slug !== "admin.manage_tenants").map((p) => p.slug)
 );
+
+const STATIC_ASSIGNABLE_CATALOG: PermissionCatalogItemDto[] = PERMISSION_CATALOG.filter((p) =>
+  TENANT_ASSIGNABLE_SET.has(p.slug)
+).map((p) => ({
+  id: p.slug,
+  slug: p.slug,
+  moduleName: p.moduleName,
+  actionName: p.actionName,
+  description: p.description,
+  isSensitiveFinancialOrCost: p.isSensitiveFinancialOrCost,
+}));
 
 export async function ensurePermissionCatalogInTx(tx: DatabaseTransaction): Promise<Map<string, string>> {
   const existing = await tx.select({ id: permissions.id, slug: permissions.slug }).from(permissions);
@@ -45,170 +62,204 @@ export async function ensurePermissionCatalogInTx(tx: DatabaseTransaction): Prom
   return bySlug;
 }
 
-let permissionCatalogSeeded = false;
+interface RawRbacCtePayload {
+  groupsCount: number;
+  usersWithOverridesCount: number;
+  pendingApprovalsCount: number;
+  membersCount: number;
+  groups: PermissionGroupDto[];
+  membersRaw: Array<{
+    membershipId: string;
+    userId: string;
+    fullName: string;
+    phone: string;
+    roleType: PersonaRoleType;
+    permissionGroupId: string | null;
+    permissionGroupName: string | null;
+    isActive: boolean;
+    groupSlugs: string[];
+    overrides: Array<{ slug: string; isGranted: boolean; reason: string | null }>;
+  }>;
+  approvals: MakerCheckerApprovalDto[];
+}
 
-export async function getRbacWorkspaceData(session: HydratedSessionPayload): Promise<RbacWorkspacePayload> {
+const STAFF_ROLES_SQL_LIST = COMPANY_STAFF_ROLES.map((r) => `'${r}'`).join(", ");
+
+const RBAC_SINGLE_RTT_SQL = `
+WITH _rls AS MATERIALIZED (
+  SELECT set_config('app.current_tenant_id', $1::text, true) AS ok
+),
+p AS (
+  SELECT
+    ($2->>'canManage')::boolean AS can_manage,
+    ($2->>'incGroups')::boolean AS inc_groups,
+    ($2->>'incOverrides')::boolean AS inc_overrides,
+    ($2->>'incApprovals')::boolean AS inc_approvals
+),
+groups_cte AS (
+  SELECT
+    pg.id,
+    pg.group_name AS "groupName",
+    pg.description,
+    pg.is_system_default AS "isSystemDefault",
+    COALESCE((
+      SELECT COUNT(*)::int FROM _rls r2 CROSS JOIN tenant_memberships tm
+      WHERE r2.ok IS NOT NULL AND tm.tenant_id = $1::uuid AND tm.permission_group_id = pg.id AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
+    ), 0) AS "memberCount",
+    COALESCE((
+      SELECT jsonb_agg(pr.slug ORDER BY pr.slug ASC)
+      FROM _rls r3 CROSS JOIN permission_group_items pgi
+      INNER JOIN permissions pr ON pr.id = pgi.permission_id
+      WHERE r3.ok IS NOT NULL AND pgi.tenant_id = $1::uuid AND pgi.group_id = pg.id
+    ), '[]'::jsonb) AS "permissionSlugs",
+    to_jsonb(pg.created_at)#>>'{}' AS "createdAt"
+  FROM _rls CROSS JOIN p CROSS JOIN permission_groups pg
+  WHERE _rls.ok IS NOT NULL
+    AND p.can_manage
+    AND (p.inc_groups OR p.inc_overrides)
+    AND pg.tenant_id = $1::uuid
+  ORDER BY pg.group_name ASC
+),
+members_cte AS (
+  SELECT
+    tm.id AS "membershipId",
+    gu.id AS "userId",
+    gu.full_name AS "fullName",
+    gu.phone,
+    tm.role_type AS "roleType",
+    tm.permission_group_id AS "permissionGroupId",
+    pg.group_name AS "permissionGroupName",
+    tm.is_active AS "isActive",
+    COALESCE((
+      SELECT jsonb_agg(pr.slug ORDER BY pr.slug ASC)
+      FROM _rls r2 CROSS JOIN permission_group_items pgi
+      INNER JOIN permissions pr ON pr.id = pgi.permission_id
+      WHERE r2.ok IS NOT NULL AND pgi.tenant_id = $1::uuid AND pgi.group_id = tm.permission_group_id
+    ), '[]'::jsonb) AS "groupSlugs",
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('slug', pr.slug, 'isGranted', upo.is_granted, 'reason', upo.reason))
+      FROM _rls r3 CROSS JOIN user_permission_overrides upo
+      INNER JOIN permissions pr ON pr.id = upo.permission_id
+      WHERE r3.ok IS NOT NULL AND upo.tenant_id = $1::uuid AND upo.membership_id = tm.id
+    ), '[]'::jsonb) AS overrides
+  FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
+  INNER JOIN global_users gu ON gu.id = tm.global_user_id
+  LEFT JOIN permission_groups pg ON pg.id = tm.permission_group_id AND pg.tenant_id = $1::uuid
+  WHERE _rls.ok IS NOT NULL
+    AND p.can_manage
+    AND p.inc_overrides
+    AND tm.tenant_id = $1::uuid
+    AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
+  ORDER BY gu.full_name ASC
+),
+approvals_cte AS (
+  SELECT
+    mc.id,
+    mc.action_type AS "actionType",
+    mc.reference_entity_table AS "referenceEntityTable",
+    mc.reference_entity_id AS "referenceEntityId",
+    mc.requested_by_user_id AS "requestedByUserId",
+    COALESCE(rq.full_name, 'Staff') AS "requestedByName",
+    ap.full_name AS "approvedByName",
+    mc.requested_amount_or_rate::text AS "requestedAmountOrRate",
+    mc.threshold_floor_or_limit::text AS "thresholdFloorOrLimit",
+    mc.request_reason AS "requestReason",
+    CASE WHEN mc.promise_to_pay_date IS NULL THEN NULL ELSE to_jsonb(mc.promise_to_pay_date)#>>'{}' END AS "promiseToPayDate",
+    mc.approval_method AS "approvalMethod",
+    mc.status,
+    CASE WHEN mc.resolved_at IS NULL THEN NULL ELSE to_jsonb(mc.resolved_at)#>>'{}' END AS "resolvedAt",
+    to_jsonb(mc.created_at)#>>'{}' AS "createdAt"
+  FROM _rls CROSS JOIN p CROSS JOIN maker_checker_approvals mc
+  LEFT JOIN global_users rq ON rq.id = mc.requested_by_user_id
+  LEFT JOIN global_users ap ON ap.id = mc.approved_by_user_id
+  WHERE _rls.ok IS NOT NULL
+    AND p.inc_approvals
+    AND mc.tenant_id = $1::uuid
+  ORDER BY mc.created_at DESC
+  LIMIT 100
+)
+SELECT jsonb_build_object(
+  'groupsCount', COALESCE((
+    SELECT COUNT(*)::int FROM _rls CROSS JOIN p CROSS JOIN permission_groups pg
+    WHERE _rls.ok IS NOT NULL AND p.can_manage AND pg.tenant_id = $1::uuid
+  ), 0),
+  'usersWithOverridesCount', COALESCE((
+    SELECT COUNT(DISTINCT upo.membership_id)::int FROM _rls CROSS JOIN p CROSS JOIN user_permission_overrides upo
+    WHERE _rls.ok IS NOT NULL AND p.can_manage AND upo.tenant_id = $1::uuid
+  ), 0),
+  'pendingApprovalsCount', COALESCE((
+    SELECT COUNT(*)::int FROM _rls CROSS JOIN maker_checker_approvals mc
+    WHERE _rls.ok IS NOT NULL AND mc.tenant_id = $1::uuid AND mc.status = 'PENDING'
+  ), 0),
+  'membersCount', COALESCE((
+    SELECT COUNT(*)::int FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
+    WHERE _rls.ok IS NOT NULL AND p.can_manage AND tm.tenant_id = $1::uuid AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
+  ), 0),
+  'groups', COALESCE((SELECT jsonb_agg(row_to_json(g)) FROM groups_cte g), '[]'::jsonb),
+  'membersRaw', COALESCE((SELECT jsonb_agg(row_to_json(m)) FROM members_cte m), '[]'::jsonb),
+  'approvals', COALESCE((SELECT jsonb_agg(row_to_json(a)) FROM approvals_cte a), '[]'::jsonb)
+) AS payload
+FROM _rls WHERE _rls.ok IS NOT NULL
+`;
+
+export async function getRbacWorkspaceData(
+  session: HydratedSessionPayload,
+  options: { tab?: RbacTabScope } = {}
+): Promise<RbacWorkspacePayload> {
   assertApprovalAccess(session);
   const canManageRbac = session.permissions.includes("rbac.manage_users");
-  if (canManageRbac && !permissionCatalogSeeded) {
-    await withTenantContext(session.activeTenantId, async (tx) => {
-      await ensurePermissionCatalogInTx(tx);
+  const tab = options.tab ?? "ALL";
+
+  const raw = await queryTenantSingleRtt<RawRbacCtePayload>(
+    session.activeTenantId,
+    RBAC_SINGLE_RTT_SQL,
+    {
+      canManage: canManageRbac,
+      incGroups: tab === "GROUPS" || tab === "ALL",
+      incOverrides: tab === "OVERRIDES" || tab === "ALL",
+      incApprovals: tab === "APPROVALS" || tab === "ALL",
+    }
+  );
+
+  const members: RbacMemberDto[] = raw.membersRaw.map((m) => {
+    const baseSlugs =
+      m.permissionGroupId && m.groupSlugs.length > 0
+        ? [...m.groupSlugs].sort()
+        : [...(ROLE_DEFAULT_PERMISSIONS[m.roleType] ?? [])].sort();
+    const effectiveSlugs = computeEffectivePermissions({
+      roleType: m.roleType,
+      permissionGroupId: m.permissionGroupId,
+      groupSlugs: m.groupSlugs,
+      overrides: m.overrides,
     });
-    permissionCatalogSeeded = true;
-  }
-  return withTenantRead(session.activeTenantId, async (tx) => {
-
-    const [catalogRows, groupRows, groupItems, memberRows, overrideRows, approvalRows] = await Promise.all([
-      canManageRbac
-        ? tx.select().from(permissions).orderBy(asc(permissions.moduleName), asc(permissions.slug))
-        : Promise.resolve([]),
-      canManageRbac
-        ? tx.select().from(permissionGroups).where(eq(permissionGroups.tenantId, session.activeTenantId)).orderBy(asc(permissionGroups.groupName))
-        : Promise.resolve([]),
-      canManageRbac
-        ? tx
-            .select({ groupId: permissionGroupItems.groupId, slug: permissions.slug })
-            .from(permissionGroupItems)
-            .innerJoin(permissions, eq(permissionGroupItems.permissionId, permissions.id))
-            .where(eq(permissionGroupItems.tenantId, session.activeTenantId))
-        : Promise.resolve([]),
-      canManageRbac
-        ? tx
-            .select({
-              membershipId: tenantMemberships.id,
-              userId: globalUsers.id,
-              fullName: globalUsers.fullName,
-              phone: globalUsers.phone,
-              roleType: tenantMemberships.roleType,
-              permissionGroupId: tenantMemberships.permissionGroupId,
-              isActive: tenantMemberships.isActive,
-            })
-            .from(tenantMemberships)
-            .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
-            .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), inArray(tenantMemberships.roleType, [...COMPANY_STAFF_ROLES])))
-            .orderBy(asc(globalUsers.fullName))
-        : Promise.resolve([]),
-      canManageRbac
-        ? tx
-            .select({
-              membershipId: userPermissionOverrides.membershipId,
-              slug: permissions.slug,
-              isGranted: userPermissionOverrides.isGranted,
-              reason: userPermissionOverrides.reason,
-            })
-            .from(userPermissionOverrides)
-            .innerJoin(permissions, eq(userPermissionOverrides.permissionId, permissions.id))
-            .where(eq(userPermissionOverrides.tenantId, session.activeTenantId))
-        : Promise.resolve([]),
-      tx
-        .select()
-        .from(makerCheckerApprovals)
-        .where(eq(makerCheckerApprovals.tenantId, session.activeTenantId))
-        .orderBy(desc(makerCheckerApprovals.createdAt))
-        .limit(100),
-    ]);
-
-    const userIds = new Set<string>();
-    for (const a of approvalRows) {
-      userIds.add(a.requestedByUserId);
-      if (a.approvedByUserId) userIds.add(a.approvedByUserId);
-    }
-    const actorRows = userIds.size
-      ? await tx.select({ id: globalUsers.id, fullName: globalUsers.fullName }).from(globalUsers).where(inArray(globalUsers.id, [...userIds]))
-      : [];
-    const actorMap = new Map(actorRows.map((u) => [u.id, u.fullName]));
-
-    const slugsByGroup = new Map<string, string[]>();
-    for (const gi of groupItems) {
-      const list = slugsByGroup.get(gi.groupId) ?? [];
-      list.push(gi.slug);
-      slugsByGroup.set(gi.groupId, list);
-    }
-
-    const memberCountByGroup = new Map<string, number>();
-    for (const m of memberRows) {
-      if (m.permissionGroupId) {
-        memberCountByGroup.set(m.permissionGroupId, (memberCountByGroup.get(m.permissionGroupId) ?? 0) + 1);
-      }
-    }
-
-    const groupNameMap = new Map(groupRows.map((g) => [g.id, g.groupName]));
-    const overridesByMember = new Map<string, Array<{ slug: string; isGranted: boolean; reason: string | null }>>();
-    for (const o of overrideRows) {
-      const list = overridesByMember.get(o.membershipId) ?? [];
-      list.push({ slug: o.slug, isGranted: o.isGranted, reason: o.reason });
-      overridesByMember.set(o.membershipId, list);
-    }
-
-    const members = memberRows.map((m) => {
-      const grpSlugs = m.permissionGroupId ? (slugsByGroup.get(m.permissionGroupId) ?? []) : [];
-      const baseSlugs = m.permissionGroupId && grpSlugs.length > 0 ? [...grpSlugs].sort() : [...(ROLE_DEFAULT_PERMISSIONS[m.roleType] ?? [])].sort();
-      const memOverrides = overridesByMember.get(m.membershipId) ?? [];
-      const effectiveSlugs = computeEffectivePermissions({
-        roleType: m.roleType,
-        permissionGroupId: m.permissionGroupId,
-        groupSlugs: grpSlugs,
-        overrides: memOverrides,
-      });
-      return {
-        membershipId: m.membershipId,
-        userId: m.userId,
-        fullName: m.fullName,
-        phone: m.phone,
-        roleType: m.roleType,
-        permissionGroupId: m.permissionGroupId,
-        permissionGroupName: m.permissionGroupId ? (groupNameMap.get(m.permissionGroupId) ?? null) : null,
-        isActive: m.isActive,
-        baseSlugs,
-        overrides: memOverrides,
-        effectiveSlugs,
-      };
-    });
-
-    const groups = groupRows.map((g) => ({
-      id: g.id,
-      groupName: g.groupName,
-      description: g.description,
-      isSystemDefault: g.isSystemDefault,
-      memberCount: memberCountByGroup.get(g.id) ?? 0,
-      permissionSlugs: (slugsByGroup.get(g.id) ?? []).sort(),
-      createdAt: g.createdAt.toISOString(),
-    }));
-
-    const approvals = approvalRows.map((a) => ({
-      id: a.id,
-      actionType: a.actionType,
-      referenceEntityTable: a.referenceEntityTable,
-      referenceEntityId: a.referenceEntityId,
-      requestedByUserId: a.requestedByUserId,
-      requestedByName: actorMap.get(a.requestedByUserId) ?? "Staff",
-      approvedByName: a.approvedByUserId ? (actorMap.get(a.approvedByUserId) ?? "Manager") : null,
-      requestedAmountOrRate: a.requestedAmountOrRate,
-      thresholdFloorOrLimit: a.thresholdFloorOrLimit,
-      requestReason: a.requestReason,
-      promiseToPayDate: a.promiseToPayDate ? a.promiseToPayDate.toISOString() : null,
-      approvalMethod: a.approvalMethod,
-      status: a.status,
-      resolvedAt: a.resolvedAt ? a.resolvedAt.toISOString() : null,
-      createdAt: a.createdAt.toISOString(),
-    }));
-
     return {
-      currentUserId: session.userId,
-      currentUserRole: session.roleType,
-      permissions: {
-        canManageRbac,
-        canApproveRequests: true,
-      },
-      kpis: {
-        groupsCount: groups.length,
-        usersWithOverridesCount: members.filter((m) => m.overrides.length > 0).length,
-        pendingApprovalsCount: approvals.filter((a) => a.status === "PENDING").length,
-      },
-      catalog: catalogRows.filter((c) => TENANT_ASSIGNABLE_SET.has(c.slug)),
-      groups,
-      members,
-      approvals,
+      membershipId: m.membershipId,
+      userId: m.userId,
+      fullName: m.fullName,
+      phone: m.phone,
+      roleType: m.roleType,
+      permissionGroupId: m.permissionGroupId,
+      permissionGroupName: m.permissionGroupName,
+      isActive: m.isActive,
+      baseSlugs,
+      overrides: m.overrides,
+      effectiveSlugs,
     };
   });
+
+  return {
+    currentUserId: session.userId,
+    currentUserRole: session.roleType,
+    permissions: { canManageRbac, canApproveRequests: true },
+    kpis: {
+      groupsCount: raw.groupsCount,
+      usersWithOverridesCount: raw.usersWithOverridesCount,
+      pendingApprovalsCount: raw.pendingApprovalsCount,
+      membersCount: raw.membersCount,
+    },
+    catalog: canManageRbac ? STATIC_ASSIGNABLE_CATALOG : [],
+    groups: raw.groups,
+    members,
+    approvals: raw.approvals,
+  };
 }

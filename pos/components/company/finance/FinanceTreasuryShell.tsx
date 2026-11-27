@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
-import type { FinanceWorkspacePayload, RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
+import { useRef, useState, type ReactElement } from "react";
+import type { FinanceWorkspacePayload, JournalLineViewDto, RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
 import { ChequeVaultPanel } from "./ChequeVaultPanel";
 import { CoaAndJournalPanel } from "./CoaAndJournalPanel";
 import { EodHandoverPanel } from "./EodHandoverPanel";
@@ -75,9 +75,53 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   const [selectedJournal, setSelectedJournal] = useState<RoznamchaEntryDto | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const loadedTabsRef = useRef<Set<string>>(new Set(["ROZNAMCHA", "EXPENSES"]));
+
+  function ensureFinanceTabLoaded(tab: FinanceTabMode): void {
+    if (loadedTabsRef.current.has(tab)) return;
+    loadedTabsRef.current.add(tab);
+    void financeApi<FinanceWorkspacePayload>(`/api/company/finance?tab=${tab}`)
+      .then((slice) => {
+        setData((prev) => ({
+          ...prev,
+          kpis: slice.kpis,
+          tabCounts: slice.tabCounts ?? prev.tabCounts,
+          cheques: tab === "PDC" ? slice.cheques : prev.cheques,
+          eodHandovers: tab === "EOD" ? slice.eodHandovers : prev.eodHandovers,
+          staffPendingCash: tab === "EOD" ? slice.staffPendingCash : prev.staffPendingCash,
+          coa: tab === "COA" ? slice.coa : prev.coa,
+          trialBalance: tab === "COA" ? slice.trialBalance : prev.trialBalance,
+        }));
+      })
+      .catch(() => {
+        loadedTabsRef.current.delete(tab);
+      });
+  }
+
+  function handleSelectTab(tab: FinanceTabMode): void {
+    setActiveTab(tab);
+    ensureFinanceTabLoaded(tab);
+  }
+
+  function handleSelectJournal(entry: RoznamchaEntryDto): void {
+    setSelectedJournal(entry);
+    if (entry.lines.length === 0) {
+      void financeApi<{ lines: JournalLineViewDto[] }>(`/api/company/finance?entryId=${encodeURIComponent(entry.id)}`)
+        .then((res) => {
+          const lines = res.lines ?? [];
+          setSelectedJournal((cur) => (cur?.id === entry.id ? { ...cur, lines } : cur));
+          setData((prev) => ({
+            ...prev,
+            roznamcha: prev.roznamcha.map((r) => (r.id === entry.id ? { ...r, lines } : r)),
+          }));
+        })
+        .catch(() => {});
+    }
+  }
 
   async function refreshWorkspace(): Promise<void> {
-    setData(await financeApi<FinanceWorkspacePayload>("/api/company/finance"));
+    loadedTabsRef.current = new Set(["ROZNAMCHA", "EXPENSES", "PDC", "EOD", "COA"]);
+    setData(await financeApi<FinanceWorkspacePayload>("/api/company/finance?tab=ALL"));
   }
 
   async function handleRecordExpense(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
@@ -132,9 +176,9 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
   const tabs: Array<{ id: FinanceTabMode; label: string; count: number; visible: boolean }> = [
     { id: "ROZNAMCHA", label: "Daily Roznamcha", count: rangedEntries.length, visible: true },
     { id: "EXPENSES", label: "Expenses", count: expenseEntries.length, visible: true },
-    { id: "PDC", label: "Cheque Vault", count: data.cheques.length, visible: true },
-    { id: "EOD", label: "EOD Handover", count: data.staffPendingCash.length, visible: true },
-    { id: "COA", label: "COA & Trial Balance", count: data.coa.length, visible: data.permissions.canViewCoaAndGl },
+    { id: "PDC", label: "Cheque Vault", count: data.cheques.length || (data.tabCounts?.chequesCount ?? 0), visible: true },
+    { id: "EOD", label: "EOD Handover", count: data.staffPendingCash.length || (data.tabCounts?.eodPendingStaffCount ?? 0), visible: true },
+    { id: "COA", label: "COA & Trial Balance", count: data.coa.length || (data.tabCounts?.coaCount ?? 0), visible: data.permissions.canViewCoaAndGl },
   ];
 
   return (
@@ -167,7 +211,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
             <>
               <button
                 type="button"
-                onClick={() => setActiveTab("EOD")}
+                onClick={() => handleSelectTab("EOD")}
                 className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-card-subtle"
               >
                 + EOD Handover
@@ -184,14 +228,15 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
         </div>
       </div>
 
-      <FinanceKpiStrip data={data} onOpenPdc={() => setActiveTab("PDC")} />
+      <FinanceKpiStrip data={data} onOpenPdc={() => handleSelectTab("PDC")} />
 
       <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
         {tabs.filter((t) => t.visible).map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setActiveTab(t.id)}
+            onMouseEnter={() => ensureFinanceTabLoaded(t.id)}
+            onClick={() => handleSelectTab(t.id)}
             className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               activeTab === t.id
                 ? "bg-primary text-primary-foreground"
@@ -208,7 +253,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
           entries={rangedEntries}
           emptyTitle="No Roznamcha vouchers in this period"
           emptyNote="Collections, supplier payouts, expenses, and EOD handovers appear here automatically."
-          onSelectEntry={setSelectedJournal}
+          onSelectEntry={handleSelectJournal}
         />
       )}
 
@@ -217,7 +262,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
           entries={expenseEntries}
           emptyTitle="No operational expenses in this period"
           emptyNote="Use + Record Expense to log fuel, loading labor, rent, or utilities."
-          onSelectEntry={setSelectedJournal}
+          onSelectEntry={handleSelectJournal}
         />
       )}
 

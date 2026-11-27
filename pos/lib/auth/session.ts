@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { cache } from "react";
 import { db } from "@/db";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
+import { recordAuthMetric } from "@/lib/perf/request-profiler";
 import { applyAuthCookies, clearAuthCookies, isHttpsRequest, REFRESH_LONG_TTL_SECONDS, REFRESH_SHORT_TTL_SECONDS } from "./auth-cookies";
 import { resolveHomeRouteForSession } from "./home-route";
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, signAccessToken, verifyAccessToken } from "./jwt";
@@ -218,6 +219,7 @@ export async function createSessionTokens(params: {
 }
 
 async function resolveServerSessionInternal(): Promise<HydratedSessionPayload | null> {
+  const t0 = performance.now();
   const cookieStore = await cookies();
   const accessCookie = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
 
@@ -225,6 +227,7 @@ async function resolveServerSessionInternal(): Promise<HydratedSessionPayload | 
     const claims = await verifyAccessToken(accessCookie);
     if (claims) {
       if (isSessionIdRevoked(claims.sid)) {
+        recordAuthMetric(performance.now() - t0, true);
         return null;
       }
       const cached = getCachedSession<HydratedSessionPayload>(
@@ -232,14 +235,17 @@ async function resolveServerSessionInternal(): Promise<HydratedSessionPayload | 
         claims.activeTenantId
       );
       if (cached) {
+        recordAuthMetric(performance.now() - t0, true);
         return cached;
       }
-      return hydrateSessionForUserAndTenant(
+      const hydrated = await hydrateSessionForUserAndTenant(
         claims.sub,
         claims.activeTenantId,
         undefined,
         claims.sid
       );
+      recordAuthMetric(performance.now() - t0, false);
+      return hydrated;
     }
   }
 

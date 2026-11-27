@@ -1,8 +1,17 @@
 import postgres from "postgres";
 
-const connectionString =
-  process.env.DATABASE_URL ||
+const sessionUrl = process.env.DATABASE_SESSION_URL?.trim() ?? "";
+const primaryUrl =
+  sessionUrl ||
+  process.env.DATABASE_URL?.trim() ||
   "postgresql://postgres:postgres@localhost:5432/distribution_pos_saas";
+
+/**
+ * Enable prepared statements automatically on persistent Session Pooler (:5432) / direct PG;
+ * keep `prepare: false` on Transaction Pooler (:6543) where `db/single-rtt.ts` supplies explicit OIDs.
+ */
+export const isPreparedPoolEnabled: boolean =
+  Boolean(sessionUrl) || !primaryUrl.includes(":6543");
 
 const globalForDb = globalThis as unknown as {
   postgresClient?: ReturnType<typeof postgres>;
@@ -10,13 +19,13 @@ const globalForDb = globalThis as unknown as {
 
 export const pgClient =
   globalForDb.postgresClient ??
-  postgres(connectionString, {
-    max: 10,
-    idle_timeout: 120,
+  postgres(primaryUrl, {
+    max: 15,
+    idle_timeout: 300,
     max_lifetime: 60 * 30,
-    connect_timeout: 15,
-    keep_alive: 30,
-    prepare: false, // Required for Supabase / PgBouncer transaction pooler (port 6543)
+    connect_timeout: 10,
+    keep_alive: 20,
+    prepare: isPreparedPoolEnabled,
     connection: {
       application_name: "nexapos-web",
     },
@@ -27,9 +36,11 @@ if (!globalForDb.postgresClient) {
 }
 
 /**
- * Fires a non-blocking TCP/TLS pool warmup query while a user views `/`
- * so the first Sign In request reuses a warm database socket.
+ * Fires non-blocking TCP/TLS pool warmup queries so warm database sockets are ready before traffic hits.
  */
-export function warmDatabasePool(): void {
-  void pgClient`SELECT 1`.catch(() => {});
+export function warmDatabasePool(socketCount = 2): void {
+  const count = Math.min(Math.max(socketCount, 1), 4);
+  for (let i = 0; i < count; i++) {
+    void pgClient.unsafe("/*typed_1rtt*/ SELECT 1", [], { prepare: false, simple: false }).catch(() => {});
+  }
 }

@@ -107,6 +107,10 @@ export interface KhataWorkspacePayload {
     pendingFieldCollectionsCount: number;
     pendingFieldCollectionsRs: string;
   };
+  tabCounts?: {
+    suppliersCount: number;
+    cratesCount: number;
+  };
   customers: CustomerKhataRowDto[];
   suppliers: SupplierKhataRowDto[];
   pendingCollections: PendingCollectionDto[];
@@ -227,6 +231,11 @@ export interface FinanceWorkspacePayload {
     todayNetFlowRs: string;
     pdcMaturing7dCount: number;
     pdcMaturing7dRs: string;
+  };
+  tabCounts?: {
+    chequesCount: number;
+    eodPendingStaffCount: number;
+    coaCount: number;
   };
   roznamcha: RoznamchaEntryDto[];
   cheques: ChequeVaultRowDto[];

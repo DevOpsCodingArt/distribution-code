@@ -85,6 +85,7 @@ export interface StaffWorkspacePayload {
     fieldForceCount: number;
     officeCounterCount: number;
     unassignedFieldSlotsCount: number;
+    assignmentsCount?: number;
   };
   members: StaffMemberRowDto[];
   branches: Array<{ id: string; branchCode: string; branchName: string; city: string }>;
@@ -156,6 +157,7 @@ export interface RbacWorkspacePayload {
     groupsCount: number;
     usersWithOverridesCount: number;
     pendingApprovalsCount: number;
+    membersCount?: number;
   };
   catalog: PermissionCatalogItemDto[];
   groups: PermissionGroupDto[];

@@ -4,7 +4,9 @@ import { AuthError, getServerSession } from "@/lib/auth/session";
 import { readAdminJsonBody, withAdminApiSession } from "@/lib/company/admin/admin-route-helpers";
 import { AdminDomainError } from "@/lib/company/admin/admin-types";
 import {
+  type AuditTabScope,
   exportAuditLogsCsv,
+  getAuditLogDiffById,
   getAuditLogsWorkspaceData,
   parseAuditFiltersFromSearchParams,
   revokeRefreshSession,
@@ -37,8 +39,14 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  return withAdminApiSession(request, async ({ session }) => {
-    return { data: await getAuditLogsWorkspaceData(session, filters) };
+  return withAdminApiSession<unknown>(request, async ({ session }) => {
+    const diffLogId = sp.get("diffLogId");
+    if (diffLogId) {
+      return { data: await getAuditLogDiffById(session, diffLogId) };
+    }
+    const rawTab = sp.get("tab")?.toUpperCase();
+    const tab: AuditTabScope = rawTab === "AUDIT" || rawTab === "SESSIONS" ? rawTab : "ALL";
+    return { data: await getAuditLogsWorkspaceData(session, filters, { tab }) };
   });
 }
 

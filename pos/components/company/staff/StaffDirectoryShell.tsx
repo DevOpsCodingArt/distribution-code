@@ -55,6 +55,28 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   const [drawer, setDrawer] = useState<{ open: boolean; editing: StaffMemberRowDto | null }>({ open: false, editing: null });
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const loadedRef = useRef<{ assign: boolean; pickers: boolean }>({
+    assign: initialData.beats.length > 0 || initialData.vehicles.length > 0,
+    pickers: initialData.branches.length > 0,
+  });
+
+  function ensureAssignmentsLoaded(): void {
+    if (loadedRef.current.assign) return;
+    loadedRef.current.assign = true;
+    void adminApi<StaffWorkspacePayload>("/api/company/staff?tab=ASSIGNMENTS")
+      .then((s) => setData((prev) => ({ ...prev, kpis: s.kpis, beats: s.beats, vehicles: s.vehicles })))
+      .catch(() => { loadedRef.current.assign = false; });
+  }
+
+  function openStaffDrawer(editing: StaffMemberRowDto | null): void {
+    setDrawer({ open: true, editing });
+    if (!loadedRef.current.pickers) {
+      loadedRef.current.pickers = true;
+      void adminApi<StaffWorkspacePayload>("/api/company/staff?tab=PICKERS")
+        .then((s) => setData((prev) => ({ ...prev, branches: s.branches, divisions: s.divisions, permissionGroups: s.permissionGroups })))
+        .catch(() => { loadedRef.current.pickers = false; });
+    }
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
@@ -68,7 +90,8 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
   }, []);
 
   async function refresh(): Promise<void> {
-    setData(await adminApi<StaffWorkspacePayload>("/api/company/staff"));
+    loadedRef.current = { assign: true, pickers: true };
+    setData(await adminApi<StaffWorkspacePayload>("/api/company/staff?tab=ALL"));
   }
 
   const q = search.trim().toLowerCase();
@@ -145,7 +168,7 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
 
         <button
           type="button"
-          onClick={() => setDrawer({ open: true, editing: null })}
+          onClick={() => openStaffDrawer(null)}
           className="shrink-0 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
         >
           + Onboard Staff
@@ -158,7 +181,10 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
           setActiveTab("DIRECTORY");
           setRoleBucket(b);
         }}
-        onOpenAssignments={() => setActiveTab("ASSIGNMENTS")}
+        onOpenAssignments={() => {
+          ensureAssignmentsLoaded();
+          setActiveTab("ASSIGNMENTS");
+        }}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -167,10 +193,11 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
             <button
               key={t}
               type="button"
-              onClick={() => setActiveTab(t)}
+              onMouseEnter={() => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); }}
+              onClick={() => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); setActiveTab(t); }}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
             >
-              {t === "DIRECTORY" ? `Team Directory (${filteredMembers.length})` : `Beats & Fleet (${data.beats.length + data.vehicles.length})`}
+              {t === "DIRECTORY" ? `Team Directory (${filteredMembers.length})` : `Beats & Fleet (${(data.beats.length + data.vehicles.length) || (data.kpis.assignmentsCount ?? 0)})`}
             </button>
           ))}
         </div>
@@ -195,7 +222,7 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
         <StaffDirectoryTable
           members={filteredMembers}
           busy={busy}
-          onEdit={(m) => setDrawer({ open: true, editing: m })}
+          onEdit={(m) => openStaffDrawer(m)}
           onToggleStatus={handleToggleStatus}
         />
       ) : (

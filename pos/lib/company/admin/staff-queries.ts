@@ -1,152 +1,174 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
-import { withTenantRead } from "@/db";
-import {
-  brandDivisions,
-  globalUsers,
-  tenantBranches,
-  tenantMemberships,
-} from "@/db/schema/01-tenant-and-network";
-import { permissionGroups, userPermissionOverrides } from "@/db/schema/02-rbac-and-security";
-import { warehouses } from "@/db/schema/04-warehouse-fefo-depot";
-import { routeBeats } from "@/db/schema/06-customer-schemes-sales";
+import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { assertStaffAccess } from "./admin-route-helpers";
-import { COMPANY_STAFF_ROLES, type StaffWorkspacePayload } from "./admin-types";
+import {
+  type BeatAssignmentDto,
+  COMPANY_STAFF_ROLES,
+  type StaffMemberRowDto,
+  type StaffWorkspacePayload,
+  type VehicleAssignmentDto,
+} from "./admin-types";
 
-const FIELD_ROLES = new Set(["ORDER_TAKER_SFA", "VAN_SALESMAN", "DELIVERY_DRIVER"]);
+export type StaffTabScope = "DIRECTORY" | "ASSIGNMENTS" | "PICKERS" | "ALL";
 
-export async function getStaffWorkspaceData(session: HydratedSessionPayload): Promise<StaffWorkspacePayload> {
+interface RawStaffCtePayload {
+  activeTeamCount: number;
+  inactiveTeamCount: number;
+  fieldForceCount: number;
+  unassignedFieldSlotsCount: number;
+  assignmentsCount: number;
+  members: StaffMemberRowDto[];
+  branches: StaffWorkspacePayload["branches"];
+  divisions: StaffWorkspacePayload["divisions"];
+  permissionGroups: StaffWorkspacePayload["permissionGroups"];
+  beats: BeatAssignmentDto[];
+  vehicles: VehicleAssignmentDto[];
+}
+
+const STAFF_ROLES_SQL_LIST = COMPANY_STAFF_ROLES.map((r) => `'${r}'`).join(", ");
+
+const STAFF_SINGLE_RTT_SQL = `
+WITH _rls AS MATERIALIZED (
+  SELECT set_config('app.current_tenant_id', $1::text, true) AS ok
+),
+p AS (
+  SELECT
+    ($2->>'incDir')::boolean AS inc_dir,
+    ($2->>'incAssign')::boolean AS inc_assign,
+    ($2->>'incPickers')::boolean AS inc_pick
+),
+members_all AS (
+  SELECT
+    tm.id AS "membershipId",
+    gu.id AS "userId",
+    gu.full_name AS "fullName",
+    gu.phone,
+    gu.email,
+    gu.avatar_url AS "avatarUrl",
+    tm.role_type AS "roleType",
+    tm.employee_code AS "employeeCode",
+    tm.branch_id AS "branchId",
+    tb.branch_name AS "branchName",
+    tm.brand_division_id AS "brandDivisionId",
+    bd.division_name AS "divisionName",
+    tm.permission_group_id AS "permissionGroupId",
+    pg.group_name AS "permissionGroupName",
+    COALESCE((
+      SELECT COUNT(*)::int FROM _rls r2 CROSS JOIN user_permission_overrides upo
+      WHERE r2.ok IS NOT NULL AND upo.tenant_id = $1::uuid AND upo.membership_id = tm.id
+    ), 0) AS "overrideCount",
+    (tm.manager_override_pin_hash IS NOT NULL) AS "hasManagerPin",
+    tm.is_active AS "isActive",
+    CASE WHEN gu.last_login_at IS NULL THEN NULL ELSE to_jsonb(gu.last_login_at)#>>'{}' END AS "lastLoginAt",
+    to_jsonb(tm.joined_at)#>>'{}' AS "joinedAt"
+  FROM _rls CROSS JOIN tenant_memberships tm
+  INNER JOIN global_users gu ON gu.id = tm.global_user_id
+  LEFT JOIN tenant_branches tb ON tb.id = tm.branch_id AND tb.tenant_id = $1::uuid
+  LEFT JOIN brand_divisions bd ON bd.id = tm.brand_division_id AND bd.tenant_id = $1::uuid
+  LEFT JOIN permission_groups pg ON pg.id = tm.permission_group_id AND pg.tenant_id = $1::uuid
+  WHERE _rls.ok IS NOT NULL
+    AND tm.tenant_id = $1::uuid
+    AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
+  ORDER BY gu.full_name ASC
+),
+beats_all AS (
+  SELECT
+    rb.id,
+    rb.beat_code AS "beatCode",
+    rb.beat_name AS "beatName",
+    rb.city_or_zone AS "cityOrZone",
+    rb.scheduled_day_of_week AS "scheduledDayOfWeek",
+    rb.assigned_order_taker_user_id AS "assignedOrderTakerUserId",
+    rb.assigned_driver_user_id AS "assignedDriverUserId"
+  FROM _rls CROSS JOIN route_beats rb
+  WHERE _rls.ok IS NOT NULL AND rb.tenant_id = $1::uuid AND rb.is_active = true
+  ORDER BY rb.beat_name ASC
+),
+vans_all AS (
+  SELECT
+    w.id,
+    w.warehouse_code AS "warehouseCode",
+    w.warehouse_name AS "warehouseName",
+    w.vehicle_plate_number AS "vehiclePlateNumber",
+    w.assigned_vehicle_user_id AS "assignedVehicleUserId"
+  FROM _rls CROSS JOIN warehouses w
+  WHERE _rls.ok IS NOT NULL
+    AND w.tenant_id = $1::uuid
+    AND w.warehouse_type = 'VAN_VEHICLE'
+    AND w.is_active = true
+  ORDER BY w.warehouse_name ASC
+),
+branches_cte AS (
+  SELECT tb.id, tb.branch_code AS "branchCode", tb.branch_name AS "branchName", tb.city
+  FROM _rls CROSS JOIN p CROSS JOIN tenant_branches tb
+  WHERE _rls.ok IS NOT NULL AND p.inc_pick AND tb.tenant_id = $1::uuid AND tb.is_active = true
+  ORDER BY tb.branch_name ASC
+),
+divs_cte AS (
+  SELECT bd.id, bd.division_code AS "divisionCode", bd.division_name AS "divisionName"
+  FROM _rls CROSS JOIN p CROSS JOIN brand_divisions bd
+  WHERE _rls.ok IS NOT NULL AND p.inc_pick AND bd.tenant_id = $1::uuid AND bd.is_active = true
+  ORDER BY bd.division_name ASC
+),
+grps_cte AS (
+  SELECT pg.id, pg.group_name AS "groupName"
+  FROM _rls CROSS JOIN p CROSS JOIN permission_groups pg
+  WHERE _rls.ok IS NOT NULL AND p.inc_pick AND pg.tenant_id = $1::uuid
+  ORDER BY pg.group_name ASC
+)
+SELECT jsonb_build_object(
+  'activeTeamCount', COALESCE((SELECT COUNT(*)::int FROM members_all WHERE "isActive" = true), 0),
+  'inactiveTeamCount', COALESCE((SELECT COUNT(*)::int FROM members_all WHERE "isActive" = false), 0),
+  'fieldForceCount', COALESCE((SELECT COUNT(*)::int FROM members_all WHERE "isActive" = true AND "roleType" IN ('ORDER_TAKER_SFA', 'VAN_SALESMAN', 'DELIVERY_DRIVER')), 0),
+  'unassignedFieldSlotsCount', (
+    COALESCE((SELECT COUNT(*)::int FROM beats_all WHERE "assignedOrderTakerUserId" IS NULL OR "assignedDriverUserId" IS NULL), 0) +
+    COALESCE((SELECT COUNT(*)::int FROM vans_all WHERE "assignedVehicleUserId" IS NULL), 0)
+  ),
+  'assignmentsCount', (
+    COALESCE((SELECT COUNT(*)::int FROM beats_all), 0) +
+    COALESCE((SELECT COUNT(*)::int FROM vans_all), 0)
+  ),
+  'members', CASE WHEN (SELECT inc_dir FROM p) THEN COALESCE((SELECT jsonb_agg(row_to_json(m)) FROM members_all m), '[]'::jsonb) ELSE '[]'::jsonb END,
+  'beats', CASE WHEN (SELECT inc_assign FROM p) THEN COALESCE((SELECT jsonb_agg(row_to_json(b)) FROM beats_all b), '[]'::jsonb) ELSE '[]'::jsonb END,
+  'vehicles', CASE WHEN (SELECT inc_assign FROM p) THEN COALESCE((SELECT jsonb_agg(row_to_json(v)) FROM vans_all v), '[]'::jsonb) ELSE '[]'::jsonb END,
+  'branches', COALESCE((SELECT jsonb_agg(row_to_json(br)) FROM branches_cte br), '[]'::jsonb),
+  'divisions', COALESCE((SELECT jsonb_agg(row_to_json(dv)) FROM divs_cte dv), '[]'::jsonb),
+  'permissionGroups', COALESCE((SELECT jsonb_agg(row_to_json(gp)) FROM grps_cte gp), '[]'::jsonb)
+) AS payload
+FROM _rls WHERE _rls.ok IS NOT NULL
+`;
+
+export async function getStaffWorkspaceData(
+  session: HydratedSessionPayload,
+  options: { tab?: StaffTabScope } = {}
+): Promise<StaffWorkspacePayload> {
   assertStaffAccess(session);
-  return withTenantRead(session.activeTenantId, async (tx) => {
-    const [memberships, branches, divisions, groups, overrides, beats, vanWarehouses] = await Promise.all([
-      tx
-        .select({
-          membershipId: tenantMemberships.id,
-          userId: globalUsers.id,
-          fullName: globalUsers.fullName,
-          phone: globalUsers.phone,
-          email: globalUsers.email,
-          avatarUrl: globalUsers.avatarUrl,
-          roleType: tenantMemberships.roleType,
-          employeeCode: tenantMemberships.employeeCode,
-          branchId: tenantMemberships.branchId,
-          brandDivisionId: tenantMemberships.brandDivisionId,
-          permissionGroupId: tenantMemberships.permissionGroupId,
-          managerOverridePinHash: tenantMemberships.managerOverridePinHash,
-          isActive: tenantMemberships.isActive,
-          lastLoginAt: globalUsers.lastLoginAt,
-          joinedAt: tenantMemberships.joinedAt,
-        })
-        .from(tenantMemberships)
-        .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
-        .where(
-          and(
-            eq(tenantMemberships.tenantId, session.activeTenantId),
-            inArray(tenantMemberships.roleType, [...COMPANY_STAFF_ROLES])
-          )
-        )
-        .orderBy(asc(globalUsers.fullName)),
-      tx
-        .select({ id: tenantBranches.id, branchCode: tenantBranches.branchCode, branchName: tenantBranches.branchName, city: tenantBranches.city })
-        .from(tenantBranches)
-        .where(and(eq(tenantBranches.tenantId, session.activeTenantId), eq(tenantBranches.isActive, true)))
-        .orderBy(asc(tenantBranches.branchName)),
-      tx
-        .select({ id: brandDivisions.id, divisionCode: brandDivisions.divisionCode, divisionName: brandDivisions.divisionName })
-        .from(brandDivisions)
-        .where(and(eq(brandDivisions.tenantId, session.activeTenantId), eq(brandDivisions.isActive, true)))
-        .orderBy(asc(brandDivisions.divisionName)),
-      tx
-        .select({ id: permissionGroups.id, groupName: permissionGroups.groupName })
-        .from(permissionGroups)
-        .where(eq(permissionGroups.tenantId, session.activeTenantId))
-        .orderBy(asc(permissionGroups.groupName)),
-      tx
-        .select({ membershipId: userPermissionOverrides.membershipId })
-        .from(userPermissionOverrides)
-        .where(eq(userPermissionOverrides.tenantId, session.activeTenantId)),
-      tx
-        .select({
-          id: routeBeats.id,
-          beatCode: routeBeats.beatCode,
-          beatName: routeBeats.beatName,
-          cityOrZone: routeBeats.cityOrZone,
-          scheduledDayOfWeek: routeBeats.scheduledDayOfWeek,
-          assignedOrderTakerUserId: routeBeats.assignedOrderTakerUserId,
-          assignedDriverUserId: routeBeats.assignedDriverUserId,
-        })
-        .from(routeBeats)
-        .where(and(eq(routeBeats.tenantId, session.activeTenantId), eq(routeBeats.isActive, true)))
-        .orderBy(asc(routeBeats.beatName)),
-      tx
-        .select({
-          id: warehouses.id,
-          warehouseCode: warehouses.warehouseCode,
-          warehouseName: warehouses.warehouseName,
-          vehiclePlateNumber: warehouses.vehiclePlateNumber,
-          assignedVehicleUserId: warehouses.assignedVehicleUserId,
-        })
-        .from(warehouses)
-        .where(
-          and(
-            eq(warehouses.tenantId, session.activeTenantId),
-            eq(warehouses.warehouseType, "VAN_VEHICLE"),
-            eq(warehouses.isActive, true)
-          )
-        )
-        .orderBy(asc(warehouses.warehouseName)),
-    ]);
-
-    const branchMap = new Map(branches.map((b) => [b.id, b.branchName]));
-    const divMap = new Map(divisions.map((d) => [d.id, d.divisionName]));
-    const grpMap = new Map(groups.map((g) => [g.id, g.groupName]));
-    const overrideCountMap = new Map<string, number>();
-    for (const o of overrides) {
-      overrideCountMap.set(o.membershipId, (overrideCountMap.get(o.membershipId) ?? 0) + 1);
+  const tab = options.tab ?? "ALL";
+  const raw = await queryTenantSingleRtt<RawStaffCtePayload>(
+    session.activeTenantId,
+    STAFF_SINGLE_RTT_SQL,
+    {
+      incDir: tab === "DIRECTORY" || tab === "ALL",
+      incAssign: tab === "ASSIGNMENTS" || tab === "ALL",
+      incPickers: tab === "PICKERS" || tab === "ALL",
     }
+  );
 
-    const members = memberships.map((m) => ({
-      membershipId: m.membershipId,
-      userId: m.userId,
-      fullName: m.fullName,
-      phone: m.phone,
-      email: m.email,
-      avatarUrl: m.avatarUrl,
-      roleType: m.roleType,
-      employeeCode: m.employeeCode,
-      branchId: m.branchId,
-      branchName: m.branchId ? (branchMap.get(m.branchId) ?? null) : null,
-      brandDivisionId: m.brandDivisionId,
-      divisionName: m.brandDivisionId ? (divMap.get(m.brandDivisionId) ?? null) : null,
-      permissionGroupId: m.permissionGroupId,
-      permissionGroupName: m.permissionGroupId ? (grpMap.get(m.permissionGroupId) ?? null) : null,
-      overrideCount: overrideCountMap.get(m.membershipId) ?? 0,
-      hasManagerPin: Boolean(m.managerOverridePinHash),
-      isActive: m.isActive,
-      lastLoginAt: m.lastLoginAt ? m.lastLoginAt.toISOString() : null,
-      joinedAt: m.joinedAt.toISOString(),
-    }));
-
-    const activeMembers = members.filter((m) => m.isActive);
-    const fieldForceCount = activeMembers.filter((m) => FIELD_ROLES.has(m.roleType)).length;
-    const unassignedBeats = beats.filter((b) => !b.assignedOrderTakerUserId || !b.assignedDriverUserId).length;
-    const unassignedVehicles = vanWarehouses.filter((v) => !v.assignedVehicleUserId).length;
-
-    return {
-      permissions: { canManageRbac: session.permissions.includes("rbac.manage_users") },
-      kpis: {
-        activeTeamCount: activeMembers.length,
-        inactiveTeamCount: members.length - activeMembers.length,
-        fieldForceCount,
-        officeCounterCount: activeMembers.length - fieldForceCount,
-        unassignedFieldSlotsCount: unassignedBeats + unassignedVehicles,
-      },
-      members,
-      branches,
-      divisions,
-      permissionGroups: groups,
-      beats,
-      vehicles: vanWarehouses,
-    };
-  });
+  return {
+    permissions: { canManageRbac: session.permissions.includes("rbac.manage_users") },
+    kpis: {
+      activeTeamCount: raw.activeTeamCount,
+      inactiveTeamCount: raw.inactiveTeamCount,
+      fieldForceCount: raw.fieldForceCount,
+      officeCounterCount: Math.max(0, raw.activeTeamCount - raw.fieldForceCount),
+      unassignedFieldSlotsCount: raw.unassignedFieldSlotsCount,
+      assignmentsCount: raw.assignmentsCount,
+    },
+    members: raw.members,
+    branches: raw.branches,
+    divisions: raw.divisions,
+    permissionGroups: raw.permissionGroups,
+    beats: raw.beats,
+    vehicles: raw.vehicles,
+  };
 }

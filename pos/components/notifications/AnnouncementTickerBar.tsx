@@ -1,6 +1,10 @@
 "use client";
 
 import { useSyncExternalStore, type ReactElement } from "react";
+import {
+  getAnnouncementsSnapshot,
+  subscribeBellStore,
+} from "@/lib/notifications/bell-store";
 import type { AnnouncementItemDto } from "@/lib/notifications/types";
 
 interface AnnouncementTickerBarProps {
@@ -60,6 +64,11 @@ function resolveBarTone(severity: AnnouncementItemDto["severity"]): string {
 export function AnnouncementTickerBar({
   announcements,
 }: AnnouncementTickerBarProps): ReactElement | null {
+  const liveAnnouncements = useSyncExternalStore(
+    subscribeBellStore,
+    () => getAnnouncementsSnapshot(announcements),
+    () => announcements
+  );
   const dismissedIds = useSyncExternalStore(
     subscribeDismissed,
     getDismissedSnapshot,
@@ -67,7 +76,7 @@ export function AnnouncementTickerBar({
   );
 
   const dismissedSet = new Set(dismissedIds);
-  const visible = announcements.filter(
+  const visible = liveAnnouncements.filter(
     (item) => !item.isDismissible || !dismissedSet.has(item.id)
   );
 

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { Sql } from "postgres";
+import { recordSqlBatchHint } from "@/lib/perf/request-profiler";
 import { pgClient } from "./client";
 import * as schema from "./schema";
 
@@ -42,6 +43,8 @@ function createPipelinedReadProxy(reserved: Awaited<ReturnType<typeof pgClient.r
     );
     const commitQ = reserved.unsafe("COMMIT", [], { prepare: false, simple: false });
 
+    // Under prepare:false with untyped params, each parameterized query triggers a Describe RTT
+    recordSqlBatchHint(batchItems.length, batchItems.length + 2);
     void reserved
       .batch([beginQ, rlsQ, ...batchItems.map((b) => b.query), commitQ])
       .then((results) => {

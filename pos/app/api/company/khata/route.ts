@@ -1,16 +1,22 @@
 import type { NextRequest } from "next/server";
 import { readFinanceJsonBody, withFinanceApiSession } from "@/lib/company/finance/finance-route-helpers";
 import { liftCustomerBounceLock, recordCustomerCollection, recordSupplierPayment } from "@/lib/company/finance/khata-mutations";
-import { getKhataWorkspaceData, getPartyStatement } from "@/lib/company/finance/khata-queries";
+import { getKhataWorkspaceData, getPartyStatement, type KhataTabScope } from "@/lib/company/finance/khata-queries";
 
 export async function GET(request: NextRequest) {
   return withFinanceApiSession<unknown>(request, async ({ session }) => {
-    const partyType = request.nextUrl.searchParams.get("partyType");
-    const partyId = request.nextUrl.searchParams.get("partyId");
+    const sp = request.nextUrl.searchParams;
+    const partyType = sp.get("partyType");
+    const partyId = sp.get("partyId");
     if ((partyType === "CUSTOMER" || partyType === "SUPPLIER") && partyId) {
       return { data: await getPartyStatement(session, partyType, partyId) };
     }
-    return { data: await getKhataWorkspaceData(session) };
+    const rawTab = sp.get("tab")?.toUpperCase();
+    const tab: KhataTabScope =
+      rawTab === "CUSTOMERS" || rawTab === "SUPPLIERS" || rawTab === "PENDING" || rawTab === "CRATES"
+        ? rawTab
+        : "ALL";
+    return { data: await getKhataWorkspaceData(session, { tab }) };
   });
 }
 

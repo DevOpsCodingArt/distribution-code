@@ -4,6 +4,7 @@ import type { DatabaseTransaction } from "@/db";
 import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { apiError, apiSuccess, type ApiEnvelope } from "@/lib/api-response";
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
+import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { StorageDomainError } from "@/lib/storage/types";
 import { type AuditMetaInput, FinanceDomainError } from "./finance-types";
@@ -87,22 +88,27 @@ export async function withFinanceApiSession<T>(
   handler: (ctx: { session: HydratedSessionPayload; meta: AuditMetaInput }) => Promise<{ data: T; status?: number }>
 ): Promise<NextResponse<ApiEnvelope<T | null>>> {
   const fallbackSlug = request.headers.get("x-tenant-slug") ?? "al-meezan";
-  try {
-    const session = await getServerSession();
-    if (!session) return apiError("UNAUTHORIZED", "Authentication required.", 401, fallbackSlug);
-    const meta: AuditMetaInput = {
-      ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null,
-      deviceInfo: request.headers.get("user-agent") ?? null,
-    };
-    const out = await handler({ session, meta });
-    return apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug);
-  } catch (err) {
-    if (err instanceof AuthError || err instanceof FinanceDomainError || err instanceof StorageDomainError) {
-      return apiError(err.code, err.message, err.status, fallbackSlug);
+  return withApiServerTiming<ApiEnvelope<T | null>>(`${request.method} ${request.nextUrl.pathname}`, async () => {
+    try {
+      const session = await getServerSession();
+      if (!session) return { response: apiError("UNAUTHORIZED", "Authentication required.", 401, fallbackSlug) };
+      const meta: AuditMetaInput = {
+        ipAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null,
+        deviceInfo: request.headers.get("user-agent") ?? null,
+      };
+      const out = await handler({ session, meta });
+      return {
+        response: apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug),
+        rawData: out.data,
+      };
+    } catch (err) {
+      if (err instanceof AuthError || err instanceof FinanceDomainError || err instanceof StorageDomainError) {
+        return { response: apiError(err.code, err.message, err.status, fallbackSlug) };
+      }
+      console.error("[company/finance/api] Unhandled error:", err);
+      return { response: apiError("INTERNAL_ERROR", "Unable to process financial request.", 500, fallbackSlug) };
     }
-    console.error("[company/finance/api] Unhandled error:", err);
-    return apiError("INTERNAL_ERROR", "Unable to process financial request.", 500, fallbackSlug);
-  }
+  });
 }
 
 export async function readFinanceJsonBody(request: NextRequest): Promise<Record<string, unknown>> {

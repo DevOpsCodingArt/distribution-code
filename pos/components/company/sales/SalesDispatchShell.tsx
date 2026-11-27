@@ -43,7 +43,7 @@ function HubTopBar({
 }): ReactElement {
   const tabs: Array<{ id: HubMode; label: string; icon: SalesIconName; count: number | null; visible: boolean }> = [
     { id: "DESK", label: "Sell", icon: "store", count: null, visible: !data.permissions.isDriverOnly },
-    { id: "ORDERS", label: "Orders & Dispatch", icon: "layers", count: data.kpis.readyToDispatchOrdersCount + data.loadSheets.length, visible: true },
+    { id: "ORDERS", label: "Orders & Dispatch", icon: "layers", count: data.kpis.readyToDispatchOrdersCount + data.kpis.inTransitLoadSheetsCount, visible: true },
   ];
 
   return (
@@ -113,15 +113,44 @@ export function SalesDispatchShell({
   const [data, setData] = useState<SalesWorkspacePayload>(() => initialData);
   const [hubMode, setHubMode] = useState<HubMode>(() => initState.mode);
   const [ordersSubTab, setOrdersSubTab] = useState<OrdersHubSubTab>(() => initState.subTab);
+  const [ordersLoaded, setOrdersLoaded] = useState<boolean>(() => initState.mode === "ORDERS");
+  const [deskLoaded, setDeskLoaded] = useState<boolean>(() => initState.mode === "DESK");
   const [openedShop, setOpenedShop] = useState<ShopWorkspacePayload | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintDocumentTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
+  async function ensureHubSliceLoaded(mode: HubMode): Promise<void> {
+    if (mode === "ORDERS" && !ordersLoaded) {
+      setOrdersLoaded(true);
+      const slice = await salesApi<SalesWorkspacePayload>("/api/company/sales?tab=ORDERS").catch(() => null);
+      if (slice) {
+        setData((prev) => ({ ...prev, kpis: slice.kpis, drivers: slice.drivers, orders: slice.orders, loadSheets: slice.loadSheets }));
+      }
+    } else if (mode === "DESK" && !deskLoaded) {
+      setDeskLoaded(true);
+      const slice = await salesApi<SalesWorkspacePayload>("/api/company/sales?tab=DESK").catch(() => null);
+      if (slice) {
+        setData((prev) => ({ ...prev, kpis: slice.kpis, shops: slice.shops }));
+      }
+    }
+  }
+
+  function handleSelectMode(nextMode: HubMode): void {
+    setHubMode(nextMode);
+    void ensureHubSliceLoaded(nextMode);
+  }
+
   async function refreshAll(reloadShop?: { customerId: string | null; isWalkIn: boolean; warehouseId: string | null }): Promise<void> {
-    const fresh = await salesApi<SalesWorkspacePayload>("/api/company/sales");
-    setData(fresh);
+    const fresh = await salesApi<SalesWorkspacePayload>(`/api/company/sales?tab=${ordersLoaded && deskLoaded ? "ALL" : hubMode}`);
+    setData((prev) => ({
+      ...fresh,
+      shops: fresh.shops.length > 0 || hubMode === "DESK" ? fresh.shops : prev.shops,
+      orders: fresh.orders.length > 0 || hubMode === "ORDERS" ? fresh.orders : prev.orders,
+      loadSheets: fresh.loadSheets.length > 0 || hubMode === "ORDERS" ? fresh.loadSheets : prev.loadSheets,
+      drivers: fresh.drivers.length > 0 || hubMode === "ORDERS" ? fresh.drivers : prev.drivers,
+    }));
     if (reloadShop) setOpenedShop(await loadShop360Payload(reloadShop));
   }
 
@@ -244,7 +273,7 @@ export function SalesDispatchShell({
         <HubTopBar
           data={data}
           hubMode={hubMode}
-          onSelectMode={setHubMode}
+          onSelectMode={handleSelectMode}
           onOpenShift={() => setShiftOpen(true)}
           onOpenTransfer={() => setTransferOpen(true)}
         />
@@ -280,7 +309,7 @@ export function SalesDispatchShell({
             onOpenWalkIn={handleOpenWalkIn}
             onOpenOrders={(sub) => {
               setOrdersSubTab(sub);
-              setHubMode("ORDERS");
+              handleSelectMode("ORDERS");
             }}
           />
         )

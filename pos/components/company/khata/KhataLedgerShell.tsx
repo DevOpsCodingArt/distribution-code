@@ -67,6 +67,31 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const loadedTabsRef = useRef<Set<KhataTabMode>>(new Set(["CUSTOMERS"]));
+
+  function ensureKhataTabLoaded(tab: KhataTabMode): void {
+    if (loadedTabsRef.current.has(tab)) return;
+    loadedTabsRef.current.add(tab);
+    void financeApi<KhataWorkspacePayload>(`/api/company/khata?tab=${tab}`)
+      .then((slice) => {
+        setData((prev) => ({
+          ...prev,
+          kpis: slice.kpis,
+          tabCounts: slice.tabCounts ?? prev.tabCounts,
+          suppliers: tab === "SUPPLIERS" ? slice.suppliers : prev.suppliers,
+          pendingCollections: tab === "PENDING" ? slice.pendingCollections : prev.pendingCollections,
+          returnableAssets: tab === "CRATES" ? slice.returnableAssets : prev.returnableAssets,
+        }));
+      })
+      .catch(() => {
+        loadedTabsRef.current.delete(tab);
+      });
+  }
+
+  function handleSelectTab(tab: KhataTabMode): void {
+    setActiveTab(tab);
+    ensureKhataTabLoaded(tab);
+  }
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
@@ -80,7 +105,8 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   }, []);
 
   async function refreshWorkspace(): Promise<void> {
-    setData(await financeApi<KhataWorkspacePayload>("/api/company/khata"));
+    loadedTabsRef.current = new Set(["CUSTOMERS", "SUPPLIERS", "PENDING", "CRATES"]);
+    setData(await financeApi<KhataWorkspacePayload>("/api/company/khata?tab=ALL"));
   }
 
   const q = search.trim().toLowerCase();
@@ -140,9 +166,9 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
 
   const tabs: Array<{ id: KhataTabMode; label: string; count: number; visible: boolean }> = [
     { id: "CUSTOMERS", label: "Customer Khata", count: filteredCustomers.length, visible: true },
-    { id: "SUPPLIERS", label: "Supplier Payables", count: filteredSuppliers.length, visible: data.permissions.canViewPayables },
-    { id: "PENDING", label: "Pending Collections", count: filteredPending.length, visible: true },
-    { id: "CRATES", label: "Returnable Crates", count: filteredCrates.length, visible: true },
+    { id: "SUPPLIERS", label: "Supplier Payables", count: data.suppliers.length ? filteredSuppliers.length : (data.tabCounts?.suppliersCount ?? 0), visible: data.permissions.canViewPayables },
+    { id: "PENDING", label: "Pending Collections", count: data.pendingCollections.length ? filteredPending.length : data.kpis.pendingFieldCollectionsCount, visible: true },
+    { id: "CRATES", label: "Returnable Crates", count: data.returnableAssets.length ? filteredCrates.length : (data.tabCounts?.cratesCount ?? 0), visible: true },
   ];
 
   return (
@@ -171,7 +197,11 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
           {data.permissions.canVerifyOfficeFinance && (
             <button
               type="button"
-              onClick={() => setPayDrawer({ open: true, supplierId: null })}
+              onMouseEnter={() => ensureKhataTabLoaded("SUPPLIERS")}
+              onClick={() => {
+                ensureKhataTabLoaded("SUPPLIERS");
+                setPayDrawer({ open: true, supplierId: null });
+              }}
               className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm hover:bg-card-subtle"
             >
               + Pay Supplier
@@ -190,10 +220,10 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
       <KhataKpiRow
         data={data}
         onFilterOverdue={() => {
-          setActiveTab("CUSTOMERS");
+          handleSelectTab("CUSTOMERS");
           setCustomerFilter("OVERDUE");
         }}
-        onOpenPending={() => setActiveTab("PENDING")}
+        onOpenPending={() => handleSelectTab("PENDING")}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -202,7 +232,8 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
             <button
               key={t.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onMouseEnter={() => ensureKhataTabLoaded(t.id)}
+              onClick={() => handleSelectTab(t.id)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 activeTab === t.id
                   ? "bg-primary text-primary-foreground"

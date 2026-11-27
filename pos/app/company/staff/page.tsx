@@ -3,11 +3,14 @@ import { StaffDirectoryShell } from "@/components/company/staff/StaffDirectorySh
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { getStaffWorkspaceData } from "@/lib/company/admin/staff-queries";
+import { profileSsrPage } from "@/lib/perf/request-profiler";
 
 export default async function CompanyStaffPage(): Promise<ReactElement> {
   const path = "/company/staff";
-  const session = await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
-  const initialData = await getStaffWorkspaceData(session);
+  const initialData = await profileSsrPage(path, async () => {
+    const session = await requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path);
+    return getStaffWorkspaceData(session, { tab: "DIRECTORY" });
+  });
 
   return <StaffDirectoryShell initialData={initialData} />;
 }

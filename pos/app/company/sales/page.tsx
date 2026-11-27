@@ -3,6 +3,7 @@ import { SalesDispatchShell } from "@/components/company/sales/SalesDispatchShel
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { getSalesWorkspaceData } from "@/lib/company/sales/shop-workspace-queries";
+import { profileSsrPage } from "@/lib/perf/request-profiler";
 
 export default async function CompanySalesPage({
   searchParams,
@@ -10,11 +11,22 @@ export default async function CompanySalesPage({
   searchParams: Promise<{ view?: string }>;
 }): Promise<ReactElement> {
   const path = "/company/sales";
-  const [session, sp] = await Promise.all([
-    requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path),
-    searchParams,
-  ]);
-  const initialData = await getSalesWorkspaceData(session);
+  const { initialData, sp } = await profileSsrPage(path, async () => {
+    const [session, resolvedSp] = await Promise.all([
+      requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path),
+      searchParams,
+    ]);
+    const isOrdersInitial =
+      resolvedSp.view === "orders" ||
+      resolvedSp.view === "queue" ||
+      resolvedSp.view === "dispatch";
+    return {
+      initialData: await getSalesWorkspaceData(session, {
+        tab: isOrdersInitial ? "ORDERS" : undefined,
+      }),
+      sp: resolvedSp,
+    };
+  });
 
   return <SalesDispatchShell initialData={initialData} initialView={sp.view} />;
 }
