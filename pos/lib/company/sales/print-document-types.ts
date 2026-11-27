@@ -66,6 +66,8 @@ export interface PrintableOrderDocDto {
     discountAmount: string;
     taxAmount: string;
     netPayableAmount: string;
+    previousRemainingAmount: string;
+    grandTotalWithPrevious: string;
     cashPaidAmount: string;
     cardOrQrPaidAmount: string;
     balanceDueOnKhata: string;

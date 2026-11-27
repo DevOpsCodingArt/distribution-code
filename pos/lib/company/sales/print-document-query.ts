@@ -239,6 +239,20 @@ export async function getPrintableDocumentData(
       ? toCents(invRow.totalDiscountAmount)
       : toCents(order.bargainDiscountTotal) + toCents(order.schemeDiscountTotal);
     const billDiscountCents = totalDiscountCents > itemDiscCents ? totalDiscountCents - itemDiscCents : BI_ZERO;
+    const isWalkIn = cust?.customerCode === "WALKIN-COUNTER";
+    const netPayableStr = invRow?.netPayableAmount ?? order.netPayableAmount;
+    const khataCents = toCents(cust?.currentOutstandingBalance ?? "0.00");
+    const invDueCents = invRow ? toCents(invRow.balanceDueOnKhata) : BI_ZERO;
+    const prevRemCents = isWalkIn
+      ? BI_ZERO
+      : invRow
+        ? khataCents > invDueCents
+          ? khataCents - invDueCents
+          : BI_ZERO
+        : khataCents > BI_ZERO
+          ? khataCents
+          : BI_ZERO;
+    const grandTotalCents = toCents(netPayableStr) + prevRemCents;
 
     return {
       kind: "ORDER_OR_INVOICE",
@@ -267,7 +281,7 @@ export async function getPrintableDocumentData(
         address: cust?.address ?? null,
         buyerTier: order.appliedBuyerTier,
         currentKhataBalance: cust?.currentOutstandingBalance ?? "0.00",
-        isWalkIn: cust?.customerCode === "WALKIN-COUNTER",
+        isWalkIn,
       },
       totals: {
         grossAmount: invRow?.grossAmount ?? order.grossTotalAmount,
@@ -275,7 +289,9 @@ export async function getPrintableDocumentData(
         billDiscountAmount: fromCents(billDiscountCents),
         discountAmount: fromCents(totalDiscountCents),
         taxAmount: invRow?.totalTaxAmount ?? order.taxTotalAmount,
-        netPayableAmount: invRow?.netPayableAmount ?? order.netPayableAmount,
+        netPayableAmount: netPayableStr,
+        previousRemainingAmount: fromCents(prevRemCents),
+        grandTotalWithPrevious: fromCents(grandTotalCents),
         cashPaidAmount: invRow?.cashPaidAmount ?? "0.00",
         cardOrQrPaidAmount: invRow?.cardOrQrPaidAmount ?? "0.00",
         balanceDueOnKhata: invRow?.balanceDueOnKhata ?? order.netPayableAmount,

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import type { SalesPermissionsDto, SalesWarehouseDto, ShopCardDto } from "@/lib/company/sales/sales-types";
 import { PosCheckLineItem } from "./PosCheckLineItem";
 import {
@@ -36,62 +36,75 @@ function BillDiscountRow({
   onChangeMode: (m: DiscountMode) => void;
   onChangeValue: (v: string) => void;
 }): ReactElement {
+  const [open, setOpen] = useState(false);
   const activeMode = mode === "NONE" ? "FLAT_RS" : mode;
   return (
-    <div className="space-y-1.5 rounded-xl border border-border-subtle bg-background/80 p-2">
-      <div className="flex items-center justify-between text-[10px]">
+    <div className="rounded-xl border border-border-subtle bg-background/80 p-2">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-[10px]"
+      >
         <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-muted-foreground">
           <SalesIcon name="tag" className="h-3 w-3 text-primary" />
           Total Bill Discount
         </span>
-        {computedAmount > 0 && (
-          <span className="font-mono font-bold text-success">-{formatRs(computedAmount)}</span>
-        )}
-      </div>
-      <div className="flex items-center gap-1.5">
-        <div className="flex shrink-0 rounded-lg border border-border bg-card p-0.5 text-[10px] font-bold">
-          {(["FLAT_RS", "PERCENT"] as const).map((m) => (
+        <span className="inline-flex items-center gap-1.5">
+          {computedAmount > 0 && (
+            <span className="font-mono font-bold text-success">-{formatRs(computedAmount)}</span>
+          )}
+          <SalesIcon
+            name="chevronDown"
+            className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${open ? "rotate-180 text-primary" : ""}`}
+          />
+        </span>
+      </button>
+      {open && (
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <div className="flex shrink-0 rounded-lg border border-border bg-card p-0.5 text-[10px] font-bold">
+            {(["FLAT_RS", "PERCENT"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onChangeMode(m)}
+                className={`rounded-md px-2 py-1 transition ${activeMode === m && (mode !== "NONE" || value !== "")
+                  ? "bg-primary text-primary-foreground"
+                  : activeMode === m
+                    ? "bg-primary-subtle text-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                  }`}
+              >
+                {m === "FLAT_RS" ? "Rs." : "%"}
+              </button>
+            ))}
+          </div>
+          <input
+            type="number"
+            min="0"
+            max={activeMode === "PERCENT" ? "99.99" : undefined}
+            step="0.01"
+            aria-label="Total bill discount"
+            value={value}
+            onChange={(e) => {
+              const next = e.target.value;
+              onChangeMode(next ? activeMode : "NONE");
+              onChangeValue(next);
+            }}
+            placeholder={activeMode === "PERCENT" ? "Bill % off" : "Bill Rs. off"}
+            className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+          />
+          {value !== "" && (
             <button
-              key={m}
               type="button"
-              onClick={() => onChangeMode(m)}
-              className={`rounded-md px-2 py-1 transition ${activeMode === m && (mode !== "NONE" || value !== "")
-                ? "bg-primary text-primary-foreground"
-                : activeMode === m
-                  ? "bg-primary-subtle text-primary"
-                  : "text-muted-foreground hover:text-foreground"
-                }`}
+              aria-label="Clear bill discount"
+              onClick={() => { onChangeMode("NONE"); onChangeValue(""); }}
+              className="rounded-md p-1 text-muted-foreground hover:bg-card-subtle hover:text-foreground"
             >
-              {m === "FLAT_RS" ? "Rs." : "%"}
+              <SalesIcon name="x" className="h-3.5 w-3.5" />
             </button>
-          ))}
+          )}
         </div>
-        <input
-          type="number"
-          min="0"
-          max={activeMode === "PERCENT" ? "99.99" : undefined}
-          step="0.01"
-          aria-label="Total bill discount"
-          value={value}
-          onChange={(e) => {
-            const next = e.target.value;
-            onChangeMode(next ? activeMode : "NONE");
-            onChangeValue(next);
-          }}
-          placeholder={activeMode === "PERCENT" ? "Bill % off" : "Bill Rs. off"}
-          className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-        />
-        {value !== "" && (
-          <button
-            type="button"
-            aria-label="Clear bill discount"
-            onClick={() => { onChangeMode("NONE"); onChangeValue(""); }}
-            className="rounded-md p-1 text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-          >
-            <SalesIcon name="x" className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

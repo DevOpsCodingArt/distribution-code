@@ -1,14 +1,8 @@
-export type PrintPagePreset = "A4_LANDSCAPE_2UP" | "A4_PORTRAIT" | "THERMAL_80MM";
+export type PrintPagePreset = "A4_PORTRAIT" | "THERMAL_80MM";
 
 const PRINT_IFRAME_ID = "nexa-pos-print-frame";
 
 function buildPageRule(preset: PrintPagePreset): string {
-  if (preset === "A4_LANDSCAPE_2UP") {
-    return [
-      "@page { size: A4 landscape; margin: 6mm; }",
-      ".pos-print-2up { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 7mm !important; width: 100% !important; }",
-    ].join("\n");
-  }
   if (preset === "THERMAL_80MM") {
     return [
       "@page { size: 80mm auto; margin: 2mm; }",

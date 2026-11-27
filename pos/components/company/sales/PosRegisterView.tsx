@@ -14,7 +14,6 @@ import { PosCategoryAndProductPanes } from "./PosCategoryAndProductPanes";
 import { PosReceiptCheckPane } from "./PosReceiptCheckPane";
 import { PosRegisterTopBar, type WorkspaceSection, WorkspaceSideRail } from "./PosRegisterTopBar";
 import {
-  buildCartLine,
   calcCartTotals,
   type CartItemDraft,
   type DiscountMode,
@@ -205,17 +204,12 @@ export function PosRegisterView({
 
   function handlePickCatalogProduct(product: SalesCatalogProductDto): void {
     setLastClearedCart(null);
-    const exists = cart.some((l) => l.productId === product.id);
-    if (!exists) {
-      setCart((prev) => [...prev, buildCartLine(product, product.baseUom, 1)]);
-    }
-    setExpandedProductId(product.id);
+    setCart((prev) => upsertQuickCart(prev, product, product.baseUom, 1));
   }
 
   function handleQuickAdd(product: SalesCatalogProductDto, uom: UomLevel, factor: number): void {
     setLastClearedCart(null);
     setCart((prev) => upsertQuickCart(prev, product, uom, factor));
-    setExpandedProductId(product.id);
   }
 
   function handleUpdateLine(productId: string, patch: Partial<CartItemDraft>): void {
