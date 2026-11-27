@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { apiError, apiSuccess } from "@/lib/api-response";
@@ -15,6 +15,7 @@ import {
   hashRefreshToken,
   isHttpsRequest,
 } from "@/lib/auth/session";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 
 export async function POST(request: NextRequest) {
   const tenantSlug = request.headers.get("x-tenant-slug") ?? "al-meezan";
@@ -27,6 +28,21 @@ export async function POST(request: NextRequest) {
       const claims = await verifyAccessToken(accessCookie);
       if (claims) {
         evictSessionCache(claims.sub);
+        const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
+        const ua = request.headers.get("user-agent") ?? null;
+        after(async () => {
+          await writeStandaloneAuditSafe({
+            tenantId: claims.activeTenantId,
+            actorUserId: claims.sub,
+            moduleName: "auth",
+            actionType: "AUTH_LOGOUT",
+            entityTable: "auth_refresh_tokens",
+            entityId: claims.sub,
+            newValues: { roleType: claims.roleType },
+            ipAddress: ip,
+            deviceInfo: ua,
+          });
+        });
       }
     }
 

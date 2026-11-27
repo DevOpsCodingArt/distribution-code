@@ -15,10 +15,12 @@ import { SalesIcon } from "./SalesIcons";
 function LineInlineConfigurator({
   line,
   isWalkIn,
+  canApplyDiscount,
   onUpdate,
 }: {
   line: CartItemDraft;
   isWalkIn: boolean;
+  canApplyDiscount: boolean;
   onUpdate: (patch: Partial<CartItemDraft>) => void;
 }): ReactElement {
   const p = calcLinePricing(line);
@@ -72,46 +74,48 @@ function LineInlineConfigurator({
         </div>
       )}
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Item Discount</p>
-          {p.lineDiscount > 0 && (
-            <span className="font-mono text-[10px] font-bold text-success">-{formatRs(p.lineDiscount)}</span>
-          )}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5 text-[10px] font-bold">
-            {(["NONE", "FLAT_RS", "PERCENT"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => handleDiscMode(m)}
-                className={`rounded-md px-2 py-1 transition ${
-                  line.discountType === m
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {m === "NONE" ? "Off" : m === "FLAT_RS" ? "Rs." : "%"}
-              </button>
-            ))}
+      {canApplyDiscount && (
+        <div className="space-y-1">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Item Discount</p>
+            {p.lineDiscount > 0 && (
+              <span className="font-mono text-[10px] font-bold text-success">-{formatRs(p.lineDiscount)}</span>
+            )}
           </div>
+          <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 rounded-lg border border-border bg-background p-0.5 text-[10px] font-bold">
+              {(["NONE", "FLAT_RS", "PERCENT"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => handleDiscMode(m)}
+                  className={`rounded-md px-2 py-1 transition ${
+                    line.discountType === m
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {m === "NONE" ? "Off" : m === "FLAT_RS" ? "Rs." : "%"}
+                </button>
+              ))}
+            </div>
 
-          {line.discountType !== "NONE" && (
-            <input
-              type="number"
-              min="0"
-              max={line.discountType === "PERCENT" ? "99.99" : undefined}
-              step="0.01"
-              aria-label={`Discount for ${line.productName}`}
-              value={line.discountValue}
-              onChange={(e) => onUpdate({ discountValue: e.target.value })}
-              placeholder={line.discountType === "PERCENT" ? "e.g. 5" : "e.g. 50"}
-              className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-            />
-          )}
+            {line.discountType !== "NONE" && (
+              <input
+                type="number"
+                min="0"
+                max={line.discountType === "PERCENT" ? "99.99" : undefined}
+                step="0.01"
+                aria-label={`Discount for ${line.productName}`}
+                value={line.discountValue}
+                onChange={(e) => onUpdate({ discountValue: e.target.value })}
+                placeholder={line.discountType === "PERCENT" ? "e.g. 5" : "e.g. 50"}
+                className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+              />
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {p.invalidDiscount && (
         <p className="rounded-lg border border-destructive-border bg-destructive-subtle px-2 py-1 text-[10px] font-semibold text-destructive">
@@ -136,6 +140,7 @@ export function PosCheckLineItem({
   line,
   expanded,
   isWalkIn,
+  canApplyDiscount = true,
   onToggleExpand,
   onUpdate,
   onRemove,
@@ -143,6 +148,7 @@ export function PosCheckLineItem({
   line: CartItemDraft;
   expanded: boolean;
   isWalkIn: boolean;
+  canApplyDiscount?: boolean;
   onToggleExpand: () => void;
   onUpdate: (patch: Partial<CartItemDraft>) => void;
   onRemove: () => void;
@@ -244,7 +250,7 @@ export function PosCheckLineItem({
         </button>
       </div>
 
-      {expanded && <LineInlineConfigurator line={line} isWalkIn={isWalkIn} onUpdate={onUpdate} />}
+      {expanded && <LineInlineConfigurator line={line} isWalkIn={isWalkIn} canApplyDiscount={canApplyDiscount} onUpdate={onUpdate} />}
     </div>
   );
 }

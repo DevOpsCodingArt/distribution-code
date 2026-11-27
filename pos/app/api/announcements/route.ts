@@ -1,6 +1,7 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { AuthError, getServerSession, requirePermission } from "@/lib/auth/session";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import {
   createAnnouncementRecord,
   getActiveAnnouncementsForSession,
@@ -119,6 +120,22 @@ export async function POST(request: NextRequest) {
       startsAt: typeof body.startsAt === "string" ? body.startsAt : null,
       endsAt: typeof body.endsAt === "string" ? body.endsAt : null,
       isGlobalPlatform: Boolean(body.isGlobalPlatform),
+    });
+
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
+    const ua = request.headers.get("user-agent") ?? null;
+    after(async () => {
+      await writeStandaloneAuditSafe({
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        moduleName: "notifications",
+        actionType: "PUBLISH_ANNOUNCEMENT",
+        entityTable: "system_announcements",
+        entityId: created.id,
+        newValues: { title, severity, audience, isDismissible },
+        ipAddress: ip,
+        deviceInfo: ua,
+      });
     });
 
     return apiSuccess(created, 201, session.activeTenantSlug);

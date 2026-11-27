@@ -7,6 +7,7 @@ import type { PermissionCatalogItemDto, PermissionGroupDto } from "@/lib/company
 export function PermissionGroupDrawer({
   open,
   editing,
+  cloneFrom,
   catalog,
   busy,
   onClose,
@@ -14,31 +15,59 @@ export function PermissionGroupDrawer({
 }: {
   open: boolean;
   editing: PermissionGroupDto | null;
+  cloneFrom?: PermissionGroupDto | null;
   catalog: PermissionCatalogItemDto[];
   busy: boolean;
   onClose: () => void;
   onSubmit: (payload: Record<string, unknown>, isEdit: boolean) => Promise<{ ok: boolean; error?: string }>;
 }): ReactElement | null {
-  const [groupName, setGroupName] = useState(() => editing?.groupName ?? "");
-  const [description, setDescription] = useState(() => editing?.description ?? "");
-  const [selected, setSelected] = useState<Set<string>>(() => new Set(editing?.permissionSlugs ?? ["account.manage_self"]));
+  const [groupName, setGroupName] = useState(() =>
+    editing?.groupName ?? (cloneFrom ? `${cloneFrom.groupName} (Copy)` : "")
+  );
+  const [description, setDescription] = useState(() => editing?.description ?? cloneFrom?.description ?? "");
+  const [selected, setSelected] = useState<Set<string>>(
+    () => new Set(editing?.permissionSlugs ?? cloneFrom?.permissionSlugs ?? ["account.manage_self"])
+  );
+  const [permSearch, setPermSearch] = useState("");
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   if (!open) return null;
   const isEdit = Boolean(editing);
 
+  const q = permSearch.trim().toLowerCase();
   const byModule = new Map<string, PermissionCatalogItemDto[]>();
   for (const item of catalog) {
+    if (
+      q &&
+      !item.slug.toLowerCase().includes(q) &&
+      !item.moduleName.toLowerCase().includes(q) &&
+      !item.description.toLowerCase().includes(q)
+    ) {
+      continue;
+    }
     const list = byModule.get(item.moduleName) ?? [];
     list.push(item);
     byModule.set(item.moduleName, list);
   }
+
+  const sensitiveCount = catalog.filter((c) => c.isSensitiveFinancialOrCost && selected.has(c.slug)).length;
 
   function toggleSlug(slug: string): void {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(slug)) next.delete(slug);
       else next.add(slug);
+      return next;
+    });
+  }
+
+  function setModuleSelection(items: PermissionCatalogItemDto[], grant: boolean): void {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const item of items) {
+        if (grant) next.add(item.slug);
+        else next.delete(item.slug);
+      }
       return next;
     });
   }
@@ -72,8 +101,12 @@ export function PermissionGroupDrawer({
       <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-xl">
         <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
           <div>
-            <h2 className="text-base font-bold text-foreground">{isEdit ? "Edit Permission Group" : "New Permission Group"}</h2>
-            <p className="text-xs text-muted-foreground">{selected.size} permissions selected · Applies instantly to assigned staff.</p>
+            <h2 className="text-base font-bold text-foreground">
+              {isEdit ? "Edit Permission Group" : cloneFrom ? "Clone Permission Group" : "New Permission Group"}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {selected.size} permissions selected · {sensitiveCount} sensitive · Applies instantly to assigned staff.
+            </p>
           </div>
           <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
             Close
@@ -99,33 +132,64 @@ export function PermissionGroupDrawer({
               </div>
             </div>
 
+            <input
+              aria-label="Search permissions"
+              value={permSearch}
+              onChange={(e) => setPermSearch(e.target.value)}
+              placeholder="Filter permissions by module, slug, or description..."
+              className="w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground"
+            />
+
             <div className="space-y-3">
-              {[...byModule.entries()].map(([mod, items]) => (
-                <div key={mod} className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
-                  <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{mod}</p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {items.map((item) => (
-                      <label key={item.slug} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border-subtle bg-card p-2.5 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={selected.has(item.slug)}
-                          onChange={() => toggleSlug(item.slug)}
-                          className="mt-0.5 h-3.5 w-3.5 accent-primary"
-                        />
-                        <span className="min-w-0">
-                          <span className="block font-mono font-semibold text-foreground">
-                            {item.slug}
-                            {item.isSensitiveFinancialOrCost && (
-                              <span className="ml-1.5 rounded bg-warning-subtle px-1.5 py-0.5 font-sans text-[10px] font-bold text-warning">Sensitive</span>
-                            )}
+              {[...byModule.entries()].map(([mod, items]) => {
+                const selectedInMod = items.filter((i) => selected.has(i.slug)).length;
+                return (
+                  <div key={mod} className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                        {mod} ({selectedInMod}/{items.length})
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setModuleSelection(items, true)}
+                          className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-semibold text-primary hover:bg-card-subtle"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setModuleSelection(items, false)}
+                          className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-semibold text-muted-foreground hover:text-foreground"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {items.map((item) => (
+                        <label key={item.slug} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border-subtle bg-card p-2.5 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(item.slug)}
+                            onChange={() => toggleSlug(item.slug)}
+                            className="mt-0.5 h-3.5 w-3.5 accent-primary"
+                          />
+                          <span className="min-w-0">
+                            <span className="block font-mono font-semibold text-foreground">
+                              {item.slug}
+                              {item.isSensitiveFinancialOrCost && (
+                                <span className="ml-1.5 rounded bg-warning-subtle px-1.5 py-0.5 font-sans text-[10px] font-bold text-warning">Sensitive</span>
+                              )}
+                            </span>
+                            <span className="block text-[11px] text-muted-foreground">{item.description}</span>
                           </span>
-                          <span className="block text-[11px] text-muted-foreground">{item.description}</span>
-                        </span>
-                      </label>
-                    ))}
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

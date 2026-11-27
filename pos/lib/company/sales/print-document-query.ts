@@ -41,6 +41,9 @@ export async function getPrintableDocumentData(
   return withTenantContext(tenantId, async (tx) => {
     const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, tenantId, session.userId);
     const perms = buildSalesPermissions(session, lockedVanId);
+    if (!perms.canPrintDocs) {
+      throw new AuthError("FORBIDDEN", 403, "Requires sales.print_documents permission.");
+    }
 
     const [[tenantRow], [brandRow], [branchRow]] = await Promise.all([
       tx.select({ taxNo: tenants.taxRegistrationNumber, strn: tenants.salesTaxNumber }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),

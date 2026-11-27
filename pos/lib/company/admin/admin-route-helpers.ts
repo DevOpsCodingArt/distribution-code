@@ -26,6 +26,16 @@ export function assertRbacAccess(session: HydratedSessionPayload): void {
   }
 }
 
+export function assertApprovalAccess(session: HydratedSessionPayload): void {
+  assertCompanyStaffSession(session);
+  const ok =
+    session.permissions.includes("rbac.approve_requests") ||
+    session.permissions.includes("rbac.manage_users");
+  if (!ok) {
+    throw new AuthError("FORBIDDEN", 403, "Requires rbac.approve_requests or rbac.manage_users permission.");
+  }
+}
+
 export function assertAuditAccess(session: HydratedSessionPayload): void {
   assertCompanyStaffSession(session);
   const ok = session.permissions.includes("audit.view_logs") || session.permissions.includes("rbac.manage_users");

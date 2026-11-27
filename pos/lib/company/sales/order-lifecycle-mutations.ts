@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { withTenantContext } from "@/db";
+import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
 import { inventoryBatches, stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
 import { customers, posShiftSessions, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
@@ -45,6 +46,16 @@ export async function handleOrderAction(
         .update(salesOrders)
         .set({ creditGateStatus: "MANAGER_OVERRIDDEN", creditOverrideByUserId: pinMgr ?? session.userId, fulfillmentStatus: "APPROVED_FOR_PICKING" })
         .where(eq(salesOrders.id, order.id));
+      await tx
+        .update(makerCheckerApprovals)
+        .set({ status: "APPROVED", approvedByUserId: pinMgr ?? session.userId, resolvedAt: new Date() })
+        .where(
+          and(
+            eq(makerCheckerApprovals.tenantId, session.activeTenantId),
+            eq(makerCheckerApprovals.referenceEntityId, order.id),
+            eq(makerCheckerApprovals.status, "PENDING")
+          )
+        );
       await writeSalesAudit(tx, {
         tenantId: session.activeTenantId,
         actorUserId: session.userId,
@@ -109,6 +120,26 @@ export async function handleOrderAction(
       );
 
       await tx.update(salesOrders).set({ fulfillmentStatus: nextOrdStatus }).where(eq(salesOrders.id, order.id));
+      if (v.action === "CANCEL_RELEASE") {
+        await tx
+          .update(makerCheckerApprovals)
+          .set({ status: "REJECTED", approvedByUserId: session.userId, resolvedAt: new Date() })
+          .where(and(eq(makerCheckerApprovals.tenantId, session.activeTenantId), eq(makerCheckerApprovals.referenceEntityId, order.id), eq(makerCheckerApprovals.status, "PENDING")));
+      } else {
+        await tx.insert(makerCheckerApprovals).values({
+          tenantId: session.activeTenantId,
+          actionType: "SOFT_LOCK_POS_PRIORITY_OVERRIDE",
+          referenceEntityTable: "sales_orders",
+          referenceEntityId: order.id,
+          requestedByUserId: order.bookedByUserId ?? session.userId,
+          approvedByUserId: session.userId,
+          requestedAmountOrRate: order.netPayableAmount,
+          requestReason: v.reason ?? `POS priority preempt on ${order.orderNumber}`,
+          approvalMethod: "RBAC_OVERRIDE",
+          status: "APPROVED",
+          resolvedAt: new Date(),
+        });
+      }
       await writeSalesAudit(tx, {
         tenantId: session.activeTenantId,
         actorUserId: session.userId,

@@ -23,18 +23,22 @@ export function buildSalesPermissions(
   const p = new Set(session.permissions);
   const isAdmin = p.has("rbac.manage_users");
   const canDeskBill = p.has("pos.counter_bill") || isAdmin;
+  const canApplyDiscount = p.has("pos.apply_discount") || p.has("pos.override_floor_price") || isAdmin;
   const canBookOrder = p.has("orders.soft_lock") || p.has("orders.scope_any_customer") || isAdmin;
-  const canDispatchFleet = p.has("dispatch.manage_epod") || isAdmin;
-  const canManageAllFleet = isAdmin || p.has("inventory.blind_grn");
+  const canDispatchFleet = p.has("dispatch.manage_epod") || p.has("dispatch.create_load_sheet") || isAdmin;
+  const canManageAllFleet = isAdmin || p.has("dispatch.create_load_sheet") || p.has("inventory.blind_grn");
+  const canPrintDocs = isAdmin || p.has("sales.print_documents") || canDeskBill || canBookOrder || canDispatchFleet;
   const isDriverOnly = !canDeskBill && !canBookOrder && canDispatchFleet;
   return {
     canDeskBill,
+    canApplyDiscount,
+    canPrintDocs,
     canBookOrder,
     canDispatchFleet,
     canManageAllFleet,
     canPreemptSoftLock: p.has("orders.override_soft_lock") || isAdmin,
     canOverrideFloor: p.has("pos.override_floor_price") || isAdmin,
-    canTransferStock: p.has("inventory.blind_grn") || canManageAllFleet || isAdmin,
+    canTransferStock: p.has("inventory.transfer_stock") || p.has("inventory.blind_grn") || canManageAllFleet || isAdmin,
     canViewWholesale: p.has("pricing.view_wholesale") || isAdmin,
     canViewFloor: p.has("pricing.view_floor") || isAdmin,
     canCollectKhata: p.has("khata.manage_ledgers") || p.has("finance.roznamcha") || canDispatchFleet || isAdmin,

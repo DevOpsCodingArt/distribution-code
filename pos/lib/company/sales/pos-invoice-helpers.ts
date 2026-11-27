@@ -1,11 +1,13 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { DatabaseTransaction } from "@/db";
+import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
 import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
 import { customers, posShiftSessions, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { paymentCollections } from "@/db/schema/08-finance-roznamcha-gl";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { fromCents, toCents, toScale4 } from "@/lib/core-engine/money";
 import { makeSalesCode } from "./sales-route-helpers";
+import type { CreditGateStatus } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
 
 const BI_ZERO = BigInt(0);
@@ -184,4 +186,67 @@ export async function finalizeImmediateInvoiceInTx(
   });
 
   return { invoiceId: inv.id, invoiceNumber };
+}
+
+export async function recordOrderMakerCheckerInTx(
+  tx: DatabaseTransaction,
+  params: {
+    tenantId: string;
+    orderId: string;
+    orderNumber: string;
+    actorUserId: string;
+    managerPinUserId: string | null;
+    creditGateStatus: CreditGateStatus;
+    netTotalStr: string;
+    creditLimitAmount: string;
+    overrideReason: string | null;
+    floorBreachedByPin: boolean;
+    floorBreachRateStr: string | null;
+    floorBreachMinStr: string | null;
+  }
+): Promise<void> {
+  if (params.creditGateStatus.startsWith("HELD_")) {
+    await tx.insert(makerCheckerApprovals).values({
+      tenantId: params.tenantId,
+      actionType: "CREDIT_GATE_HOLD_OVERRIDE",
+      referenceEntityTable: "sales_orders",
+      referenceEntityId: params.orderId,
+      requestedByUserId: params.actorUserId,
+      requestedAmountOrRate: params.netTotalStr,
+      thresholdFloorOrLimit: params.creditLimitAmount,
+      requestReason: params.overrideReason ?? `Credit gate ${params.creditGateStatus} on order ${params.orderNumber}`,
+      approvalMethod: "REMOTE_QUEUE",
+    });
+  } else if (params.creditGateStatus === "MANAGER_OVERRIDDEN" && params.managerPinUserId) {
+    await tx.insert(makerCheckerApprovals).values({
+      tenantId: params.tenantId,
+      actionType: "CREDIT_GATE_HOLD_OVERRIDE",
+      referenceEntityTable: "sales_orders",
+      referenceEntityId: params.orderId,
+      requestedByUserId: params.actorUserId,
+      approvedByUserId: params.managerPinUserId,
+      requestedAmountOrRate: params.netTotalStr,
+      thresholdFloorOrLimit: params.creditLimitAmount,
+      requestReason: params.overrideReason ?? `Credit gate PIN override on ${params.orderNumber}`,
+      approvalMethod: "MANAGER_PIN",
+      status: "APPROVED",
+      resolvedAt: new Date(),
+    });
+  }
+  if (params.floorBreachedByPin && params.managerPinUserId) {
+    await tx.insert(makerCheckerApprovals).values({
+      tenantId: params.tenantId,
+      actionType: "FLOOR_PRICE_BARGAIN_OVERRIDE",
+      referenceEntityTable: "sales_orders",
+      referenceEntityId: params.orderId,
+      requestedByUserId: params.actorUserId,
+      approvedByUserId: params.managerPinUserId,
+      requestedAmountOrRate: params.floorBreachRateStr,
+      thresholdFloorOrLimit: params.floorBreachMinStr,
+      requestReason: params.overrideReason ?? `Floor MSP PIN override on ${params.orderNumber}`,
+      approvalMethod: "MANAGER_PIN",
+      status: "APPROVED",
+      resolvedAt: new Date(),
+    });
+  }
 }

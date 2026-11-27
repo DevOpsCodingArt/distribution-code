@@ -1,6 +1,7 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { AuthError, requirePermission } from "@/lib/auth/session";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import { toggleAnnouncementActiveState } from "@/lib/notifications/queries";
 
 const UUID_REGEX =
@@ -50,6 +51,23 @@ export async function PATCH(
         session.activeTenantSlug
       );
     }
+
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
+    const ua = request.headers.get("user-agent") ?? null;
+    after(async () => {
+      await writeStandaloneAuditSafe({
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        moduleName: "notifications",
+        actionType: "TOGGLE_ANNOUNCEMENT",
+        entityTable: "system_announcements",
+        entityId: id,
+        oldValues: { isActive: !body.isActive },
+        newValues: { isActive: body.isActive },
+        ipAddress: ip,
+        deviceInfo: ua,
+      });
+    });
 
     return apiSuccess(
       { id, isActive: body.isActive },

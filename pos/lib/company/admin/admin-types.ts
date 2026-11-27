@@ -147,6 +147,11 @@ export interface MakerCheckerApprovalDto {
 
 export interface RbacWorkspacePayload {
   currentUserId: string;
+  currentUserRole: PersonaRoleType;
+  permissions: {
+    canManageRbac: boolean;
+    canApproveRequests: boolean;
+  };
   kpis: {
     groupsCount: number;
     usersWithOverridesCount: number;
@@ -158,6 +163,19 @@ export interface RbacWorkspacePayload {
   approvals: MakerCheckerApprovalDto[];
 }
 
+export type AuditRiskLevel = "HIGH" | "MEDIUM" | "INFO";
+
+export interface AuditLogsQueryFilters {
+  module?: string;
+  actorId?: string;
+  entityId?: string;
+  risk?: "ALL" | "HIGH";
+  range?: "TODAY" | "7D" | "30D" | "ALL";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
 export interface AuditLogRowDto {
   id: string;
   actorUserId: string | null;
@@ -165,6 +183,7 @@ export interface AuditLogRowDto {
   actorRole: string | null;
   moduleName: string;
   actionType: string;
+  riskLevel: AuditRiskLevel;
   entityTable: string;
   entityId: string;
   oldValues: Record<string, unknown> | null;
@@ -190,11 +209,18 @@ export interface ActiveSessionRowDto {
 }
 
 export interface AuditLogsWorkspacePayload {
-  permissions: { canRevokeAnySession: boolean };
+  permissions: { canRevokeAnySession: boolean; canExportLogs: boolean };
   kpis: {
     totalEventsCount: number;
     sensitiveEventsCount: number;
+    highRiskCount: number;
     activeSessionsCount: number;
+  };
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalMatchedCount: number;
+    totalPages: number;
   };
   modules: string[];
   actors: Array<{ id: string; fullName: string }>;

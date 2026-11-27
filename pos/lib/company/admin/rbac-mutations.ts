@@ -7,9 +7,13 @@ import {
   permissionGroups,
   userPermissionOverrides,
 } from "@/db/schema/02-rbac-and-security";
+import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
+import { salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/session";
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
-import { assertRbacAccess, writeAdminAudit } from "./admin-route-helpers";
+import { adjustStockBucketInTx } from "@/lib/company/sales/stock-bucket-ops";
+import { toScale4 } from "@/lib/core-engine/money";
+import { assertApprovalAccess, assertRbacAccess, writeAdminAudit } from "./admin-route-helpers";
 import {
   approvalDecisionSchema,
   permissionGroupSaveSchema,
@@ -189,7 +193,7 @@ export async function resolveMakerCheckerApproval(
   body: Record<string, unknown>,
   meta: AdminAuditMeta
 ): Promise<{ approvalId: string; status: "APPROVED" | "REJECTED" }> {
-  assertRbacAccess(session);
+  assertApprovalAccess(session);
   const parsed = validateAdminSchema(approvalDecisionSchema, body);
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
@@ -204,11 +208,55 @@ export async function resolveMakerCheckerApproval(
     if (reqRow.status !== "PENDING") {
       throw new AdminDomainError("ALREADY_RESOLVED", `Approval request is already ${reqRow.status}.`, 400);
     }
+    if (reqRow.requestedByUserId === session.userId && session.roleType !== "OWNER_CEO") {
+      throw new AdminDomainError("SELF_APPROVAL_BLOCKED", "Requesters cannot approve or reject their own request.", 403);
+    }
 
     await tx
       .update(makerCheckerApprovals)
       .set({ status: v.decision, approvedByUserId: session.userId, resolvedAt: new Date() })
       .where(eq(makerCheckerApprovals.id, reqRow.id));
+
+    let syncedOrderStatus: string | null = null;
+    if (reqRow.actionType === "CREDIT_GATE_HOLD_OVERRIDE" && reqRow.referenceEntityTable === "sales_orders") {
+      if (v.decision === "APPROVED") {
+        await tx
+          .update(salesOrders)
+          .set({
+            creditGateStatus: "MANAGER_OVERRIDDEN",
+            creditOverrideByUserId: session.userId,
+            fulfillmentStatus: "APPROVED_FOR_PICKING",
+          })
+          .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)));
+        syncedOrderStatus = "APPROVED_FOR_PICKING";
+      } else {
+        const activeLocks = await tx
+          .select({
+            id: stockReservations.id,
+            productId: stockReservations.productId,
+            batchId: stockReservations.batchId,
+            qty: stockReservations.reservedBaseQty,
+            warehouseId: stockBalances.warehouseId,
+          })
+          .from(stockReservations)
+          .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
+          .where(and(eq(stockReservations.salesOrderId, reqRow.referenceEntityId), eq(stockReservations.status, "ACTIVE_LOCK")));
+
+        await Promise.all(
+          activeLocks.map(async (r) => {
+            const q = toScale4(r.qty);
+            await tx.update(stockReservations).set({ status: "CANCELLED", overriddenByUserId: session.userId, overrideNotes: v.reason ?? "Approval rejected" }).where(eq(stockReservations.id, r.id));
+            await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: r.warehouseId, productId: r.productId, batchId: r.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
+            await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: r.warehouseId, productId: r.productId, batchId: r.batchId, bucket: "SALEABLE", deltaScale4: q });
+          })
+        );
+        await tx
+          .update(salesOrders)
+          .set({ fulfillmentStatus: "CANCELLED_OR_REJECTED" })
+          .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)));
+        syncedOrderStatus = "CANCELLED_OR_REJECTED";
+      }
+    }
 
     await writeAdminAudit(tx, {
       tenantId: session.activeTenantId,
@@ -218,7 +266,7 @@ export async function resolveMakerCheckerApproval(
       entityTable: "maker_checker_approvals",
       entityId: reqRow.id,
       oldValues: { status: reqRow.status },
-      newValues: { status: v.decision, actionType: reqRow.actionType, referenceEntityId: reqRow.referenceEntityId },
+      newValues: { status: v.decision, actionType: reqRow.actionType, referenceEntityId: reqRow.referenceEntityId, syncedOrderStatus },
       reason: v.reason,
       meta,
     });

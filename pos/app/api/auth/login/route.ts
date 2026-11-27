@@ -13,6 +13,7 @@ import {
   REFRESH_SHORT_TTL_SECONDS,
 } from "@/lib/auth/session";
 import { fetchLoginContextByIdentifier } from "@/lib/auth/login-query";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 
 interface LoginRequestBody {
   identifier?: unknown;
@@ -42,11 +43,30 @@ export async function POST(request: NextRequest) {
     }
 
     const ctx = await fetchLoginContextByIdentifier(identifier, tenantSlug);
+    const reqIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
+    const reqAgent = request.headers.get("user-agent")?.slice(0, 120) ?? "Web Terminal";
     if (
       !ctx ||
       !ctx.user.isActive ||
       !(await verifySecretAsync(password, ctx.user.passwordHash))
     ) {
+      if (ctx?.active) {
+        const failTenantId = ctx.active.tenantId;
+        const failUserId = ctx.user.id;
+        after(async () => {
+          await writeStandaloneAuditSafe({
+            tenantId: failTenantId,
+            actorUserId: failUserId,
+            moduleName: "auth",
+            actionType: "AUTH_LOGIN_FAILED",
+            entityTable: "global_users",
+            entityId: failUserId,
+            newValues: { identifier: identifier.trim().slice(0, 80), reason: !ctx.user.isActive ? "ACCOUNT_INACTIVE" : "INVALID_PASSWORD" },
+            ipAddress: reqIp,
+            deviceInfo: reqAgent,
+          });
+        });
+      }
       return apiError(
         "INVALID_CREDENTIALS",
         "Invalid credentials or inactive account.",
@@ -116,11 +136,24 @@ export async function POST(request: NextRequest) {
     ]);
 
     after(async () => {
-      await pgClient`
-        UPDATE global_users
-        SET last_login_at = NOW()
-        WHERE id = ${session.userId}
-      `.catch(() => {});
+      await Promise.all([
+        pgClient`
+          UPDATE global_users
+          SET last_login_at = NOW()
+          WHERE id = ${session.userId}
+        `.catch(() => {}),
+        writeStandaloneAuditSafe({
+          tenantId: session.activeTenantId,
+          actorUserId: session.userId,
+          moduleName: "auth",
+          actionType: "AUTH_LOGIN_SUCCESS",
+          entityTable: "global_users",
+          entityId: session.userId,
+          newValues: { roleType: session.roleType, rememberTerminal, branchName: session.activeBranchName },
+          ipAddress,
+          deviceInfo: deviceName,
+        }),
+      ]);
     });
 
     const response = apiSuccess(

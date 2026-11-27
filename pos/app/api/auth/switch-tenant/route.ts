@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { apiError, apiSuccess } from "@/lib/api-response";
@@ -13,6 +13,7 @@ import {
   hydrateSessionForUserAndTenant,
   isHttpsRequest,
 } from "@/lib/auth/session";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 
 interface SwitchTenantBody {
   tenantId?: unknown;
@@ -93,6 +94,23 @@ export async function POST(request: NextRequest) {
       linkedCustomerId: nextSession.linkedCustomerId,
       homeRoute: nextSession.homeRoute,
       permissions: nextSession.permissions,
+    });
+
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
+    const ua = request.headers.get("user-agent") ?? null;
+    after(async () => {
+      await writeStandaloneAuditSafe({
+        tenantId: nextSession.activeTenantId,
+        actorUserId: nextSession.userId,
+        moduleName: "auth",
+        actionType: "AUTH_SWITCH_TENANT",
+        entityTable: "tenant_memberships",
+        entityId: nextSession.membershipId,
+        oldValues: { tenantId: currentSession.activeTenantId, tenantSlug: currentSession.activeTenantSlug },
+        newValues: { tenantId: nextSession.activeTenantId, tenantSlug: nextSession.activeTenantSlug, roleType: nextSession.roleType },
+        ipAddress: ip,
+        deviceInfo: ua,
+      });
     });
 
     const response = apiSuccess(

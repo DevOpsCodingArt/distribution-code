@@ -11,7 +11,7 @@ import {
 import { PERMISSION_CATALOG, ROLE_DEFAULT_PERMISSIONS } from "@/lib/auth/permissions-catalog";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { computeEffectivePermissions } from "@/lib/auth/session-queries";
-import { assertRbacAccess } from "./admin-route-helpers";
+import { assertApprovalAccess } from "./admin-route-helpers";
 import { COMPANY_STAFF_ROLES, type RbacWorkspacePayload } from "./admin-types";
 
 export const TENANT_ASSIGNABLE_SET = new Set(
@@ -46,42 +46,53 @@ export async function ensurePermissionCatalogInTx(tx: DatabaseTransaction): Prom
 }
 
 export async function getRbacWorkspaceData(session: HydratedSessionPayload): Promise<RbacWorkspacePayload> {
-  assertRbacAccess(session);
+  assertApprovalAccess(session);
+  const canManageRbac = session.permissions.includes("rbac.manage_users");
   return withTenantContext(session.activeTenantId, async (tx) => {
-    await ensurePermissionCatalogInTx(tx);
+    if (canManageRbac) await ensurePermissionCatalogInTx(tx);
 
     const [catalogRows, groupRows, groupItems, memberRows, overrideRows, approvalRows] = await Promise.all([
-      tx.select().from(permissions).orderBy(asc(permissions.moduleName), asc(permissions.slug)),
-      tx.select().from(permissionGroups).where(eq(permissionGroups.tenantId, session.activeTenantId)).orderBy(asc(permissionGroups.groupName)),
-      tx
-        .select({ groupId: permissionGroupItems.groupId, slug: permissions.slug })
-        .from(permissionGroupItems)
-        .innerJoin(permissions, eq(permissionGroupItems.permissionId, permissions.id))
-        .where(eq(permissionGroupItems.tenantId, session.activeTenantId)),
-      tx
-        .select({
-          membershipId: tenantMemberships.id,
-          userId: globalUsers.id,
-          fullName: globalUsers.fullName,
-          phone: globalUsers.phone,
-          roleType: tenantMemberships.roleType,
-          permissionGroupId: tenantMemberships.permissionGroupId,
-          isActive: tenantMemberships.isActive,
-        })
-        .from(tenantMemberships)
-        .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
-        .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), inArray(tenantMemberships.roleType, [...COMPANY_STAFF_ROLES])))
-        .orderBy(asc(globalUsers.fullName)),
-      tx
-        .select({
-          membershipId: userPermissionOverrides.membershipId,
-          slug: permissions.slug,
-          isGranted: userPermissionOverrides.isGranted,
-          reason: userPermissionOverrides.reason,
-        })
-        .from(userPermissionOverrides)
-        .innerJoin(permissions, eq(userPermissionOverrides.permissionId, permissions.id))
-        .where(eq(userPermissionOverrides.tenantId, session.activeTenantId)),
+      canManageRbac
+        ? tx.select().from(permissions).orderBy(asc(permissions.moduleName), asc(permissions.slug))
+        : Promise.resolve([]),
+      canManageRbac
+        ? tx.select().from(permissionGroups).where(eq(permissionGroups.tenantId, session.activeTenantId)).orderBy(asc(permissionGroups.groupName))
+        : Promise.resolve([]),
+      canManageRbac
+        ? tx
+            .select({ groupId: permissionGroupItems.groupId, slug: permissions.slug })
+            .from(permissionGroupItems)
+            .innerJoin(permissions, eq(permissionGroupItems.permissionId, permissions.id))
+            .where(eq(permissionGroupItems.tenantId, session.activeTenantId))
+        : Promise.resolve([]),
+      canManageRbac
+        ? tx
+            .select({
+              membershipId: tenantMemberships.id,
+              userId: globalUsers.id,
+              fullName: globalUsers.fullName,
+              phone: globalUsers.phone,
+              roleType: tenantMemberships.roleType,
+              permissionGroupId: tenantMemberships.permissionGroupId,
+              isActive: tenantMemberships.isActive,
+            })
+            .from(tenantMemberships)
+            .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
+            .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), inArray(tenantMemberships.roleType, [...COMPANY_STAFF_ROLES])))
+            .orderBy(asc(globalUsers.fullName))
+        : Promise.resolve([]),
+      canManageRbac
+        ? tx
+            .select({
+              membershipId: userPermissionOverrides.membershipId,
+              slug: permissions.slug,
+              isGranted: userPermissionOverrides.isGranted,
+              reason: userPermissionOverrides.reason,
+            })
+            .from(userPermissionOverrides)
+            .innerJoin(permissions, eq(userPermissionOverrides.permissionId, permissions.id))
+            .where(eq(userPermissionOverrides.tenantId, session.activeTenantId))
+        : Promise.resolve([]),
       tx
         .select()
         .from(makerCheckerApprovals)
@@ -177,6 +188,11 @@ export async function getRbacWorkspaceData(session: HydratedSessionPayload): Pro
 
     return {
       currentUserId: session.userId,
+      currentUserRole: session.roleType,
+      permissions: {
+        canManageRbac,
+        canApproveRequests: true,
+      },
       kpis: {
         groupsCount: groups.length,
         usersWithOverridesCount: members.filter((m) => m.overrides.length > 0).length,

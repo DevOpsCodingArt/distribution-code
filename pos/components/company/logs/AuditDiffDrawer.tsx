@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
-import type { AuditLogRowDto } from "@/lib/company/admin/admin-types";
+import type { AuditLogRowDto, AuditRiskLevel } from "@/lib/company/admin/admin-types";
 import { formatDateTime } from "../admin/admin-format";
 
 interface DiffEntry {
@@ -43,12 +43,20 @@ const STATUS_BADGE: Record<DiffEntry["status"], string> = {
   SAME: "border-border bg-muted text-muted-foreground",
 };
 
+const RISK_BADGE: Record<AuditRiskLevel, string> = {
+  HIGH: "border-destructive-border bg-destructive-subtle text-destructive",
+  MEDIUM: "border-warning-border bg-warning-subtle text-warning",
+  INFO: "border-border bg-muted text-muted-foreground",
+};
+
 export function AuditDiffDrawer({
   entry,
   onClose,
+  onFilterEntity,
 }: {
   entry: AuditLogRowDto | null;
   onClose: () => void;
+  onFilterEntity?: (entityId: string) => void;
 }): ReactElement | null {
   const [rawView, setRawView] = useState(false);
 
@@ -64,17 +72,35 @@ export function AuditDiffDrawer({
         className="fixed inset-0 bg-foreground/25"
       />
       <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-5 py-4">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {entry.moduleName} · {entry.entityTable}
-            </p>
-            <h2 className="font-mono text-base font-bold text-foreground">{entry.actionType}</h2>
+            <div className="flex items-center gap-2">
+              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${RISK_BADGE[entry.riskLevel]}`}>
+                {entry.riskLevel}
+              </span>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {entry.moduleName} · {entry.entityTable}
+              </p>
+            </div>
+            <h2 className="mt-1 font-mono text-base font-bold text-foreground">{entry.actionType}</h2>
             <p className="text-xs text-muted-foreground">
-              {entry.actorName} · {formatDateTime(entry.createdAt)}
+              {entry.actorName}
+              {entry.actorRole ? ` (${entry.actorRole.replace(/_/g, " ")})` : ""} · {formatDateTime(entry.createdAt)}
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {onFilterEntity && (
+              <button
+                type="button"
+                onClick={() => {
+                  onFilterEntity(entry.entityId);
+                  onClose();
+                }}
+                className="rounded-full border border-primary bg-primary-subtle px-3 py-1.5 text-xs font-semibold text-primary"
+              >
+                Entity History
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setRawView((v) => !v)}

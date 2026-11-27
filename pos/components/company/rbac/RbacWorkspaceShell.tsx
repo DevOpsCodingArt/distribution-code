@@ -11,8 +11,13 @@ type RbacTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
 
 export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspacePayload }): ReactElement {
   const [data, setData] = useState<RbacWorkspacePayload>(() => initialData);
-  const [activeTab, setActiveTab] = useState<RbacTab>("GROUPS");
-  const [groupDrawer, setGroupDrawer] = useState<{ open: boolean; editing: PermissionGroupDto | null }>({ open: false, editing: null });
+  const canManageRbac = data.permissions.canManageRbac;
+  const [activeTab, setActiveTab] = useState<RbacTab>(() => (initialData.permissions.canManageRbac ? "GROUPS" : "APPROVALS"));
+  const [groupDrawer, setGroupDrawer] = useState<{
+    open: boolean;
+    editing: PermissionGroupDto | null;
+    cloneFrom: PermissionGroupDto | null;
+  }>({ open: false, editing: null, cloneFrom: null });
   const [busy, setBusy] = useState(false);
 
   async function refresh(): Promise<void> {
@@ -25,7 +30,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
       await refresh();
       return isEdit ? "Permission group updated." : "Permission group created.";
     });
-    if (res.ok) setGroupDrawer({ open: false, editing: null });
+    if (res.ok) setGroupDrawer({ open: false, editing: null, cloneFrom: null });
     return res;
   }
 
@@ -45,16 +50,23 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
     });
   }
 
-  function handleResolveApproval(approvalId: string, decision: "APPROVED" | "REJECTED"): void {
+  function handleResolveApproval(approvalId: string, decision: "APPROVED" | "REJECTED", reason: string): void {
     void runAdminAction(setBusy, async () => {
       await adminApi("/api/company/rbac", {
         method: "PATCH",
-        body: JSON.stringify({ kind: "APPROVAL_DECISION", approvalId, decision }),
+        body: JSON.stringify({
+          kind: "APPROVAL_DECISION",
+          approvalId,
+          decision,
+          reason: reason.trim() || undefined,
+        }),
       });
       await refresh();
       return `Approval request ${decision.toLowerCase()}.`;
     });
   }
+
+  const tabs: RbacTab[] = canManageRbac ? ["GROUPS", "OVERRIDES", "APPROVALS"] : ["APPROVALS"];
 
   return (
     <section className="space-y-5">
@@ -63,26 +75,32 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
           <h1 className="typo-h1 text-foreground">Roles & Access Control</h1>
           <p className="text-xs text-muted-foreground">Permission groups, per-user GRANT/DENY overrides, and maker-checker approvals.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setGroupDrawer({ open: true, editing: null })}
-          className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
-        >
-          + New Permission Group
-        </button>
+        {canManageRbac && (
+          <button
+            type="button"
+            onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: null })}
+            className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+          >
+            + New Permission Group
+          </button>
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <button type="button" onClick={() => setActiveTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permission Groups</p>
-          <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Reusable module.action templates</p>
-        </button>
-        <button type="button" onClick={() => setActiveTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custom User Overrides</p>
-          <p className="mt-1.5 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Staff with explicit grant/deny rules</p>
-        </button>
+        {canManageRbac && (
+          <>
+            <button type="button" onClick={() => setActiveTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permission Groups</p>
+              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Reusable module.action templates</p>
+            </button>
+            <button type="button" onClick={() => setActiveTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custom User Overrides</p>
+              <p className="mt-1.5 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Staff with explicit grant/deny rules</p>
+            </button>
+          </>
+        )}
         <button type="button" onClick={() => setActiveTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Approvals</p>
           <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.pendingApprovalsCount}</p>
@@ -91,7 +109,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-        {(["GROUPS", "OVERRIDES", "APPROVALS"] as const).map((t) => (
+        {tabs.map((t) => (
           <button
             key={t}
             type="button"
@@ -103,7 +121,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
         ))}
       </div>
 
-      {activeTab === "GROUPS" && (
+      {activeTab === "GROUPS" && canManageRbac && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.groups.map((g) => (
             <div key={g.id} className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
@@ -134,7 +152,15 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setGroupDrawer({ open: true, editing: g })}
+                  onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: g })}
+                  className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-card-subtle hover:text-foreground disabled:opacity-50"
+                >
+                  Clone
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setGroupDrawer({ open: true, editing: g, cloneFrom: null })}
                   className="rounded-full border border-border bg-background px-3.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
                 >
                   Edit Matrix
@@ -145,7 +171,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
         </div>
       )}
 
-      {activeTab === "OVERRIDES" && (
+      {activeTab === "OVERRIDES" && canManageRbac && (
         <UserOverridesPanel
           members={data.members}
           catalog={data.catalog}
@@ -157,17 +183,24 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
       )}
 
       {activeTab === "APPROVALS" && (
-        <ApprovalsQueuePanel approvals={data.approvals} busy={busy} onResolve={handleResolveApproval} />
+        <ApprovalsQueuePanel
+          approvals={data.approvals}
+          currentUserId={data.currentUserId}
+          currentUserRole={data.currentUserRole}
+          busy={busy}
+          onResolve={handleResolveApproval}
+        />
       )}
 
-      {groupDrawer.open && (
+      {groupDrawer.open && canManageRbac && (
         <PermissionGroupDrawer
-          key={groupDrawer.editing?.id ?? "new"}
+          key={groupDrawer.editing?.id ?? (groupDrawer.cloneFrom ? `clone-${groupDrawer.cloneFrom.id}` : "new")}
           open={groupDrawer.open}
           editing={groupDrawer.editing}
+          cloneFrom={groupDrawer.cloneFrom}
           catalog={data.catalog}
           busy={busy}
-          onClose={() => setGroupDrawer({ open: false, editing: null })}
+          onClose={() => setGroupDrawer({ open: false, editing: null, cloneFrom: null })}
           onSubmit={handleSaveGroup}
         />
       )}

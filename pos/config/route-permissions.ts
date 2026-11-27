@@ -29,23 +29,12 @@ export type ScreenId =
   | "PORTAL_NOTIFICATIONS";
 
 export const COMPANY_STAFF_ACCESS_PERMISSIONS: readonly string[] = [
-  "inventory.blind_grn",
-  "customers.manage_b2b",
-  "customers.manage_b2c",
-  "khata.manage_ledgers",
-  "finance.roznamcha",
-  "staff.manage_members",
-  "rbac.manage_users",
-  "audit.view_logs",
-  "account.manage_self",
-  "settings.white_label",
-  "dashboard.view_kpi",
-  "pos.counter_bill",
-  "orders.soft_lock",
-  "orders.scope_any_customer",
-  "dispatch.manage_epod",
-  "claims.inspect",
-  "depot.consignment",
+  "inventory.blind_grn", "inventory.transfer_stock", "customers.manage_b2b", "customers.manage_b2c",
+  "khata.manage_ledgers", "finance.roznamcha", "finance.manual_journal", "staff.manage_members",
+  "rbac.manage_users", "rbac.approve_requests", "audit.view_logs", "audit.export_logs",
+  "account.manage_self", "settings.white_label", "dashboard.view_kpi", "pos.counter_bill",
+  "pos.apply_discount", "sales.print_documents", "orders.soft_lock", "orders.scope_any_customer",
+  "dispatch.create_load_sheet", "dispatch.manage_epod", "claims.inspect", "depot.consignment",
   "notifications.manage_announcements",
 ];
 
@@ -240,7 +229,7 @@ export const ROUTE_PERMISSIONS: readonly RoutePermissionRule[] = [
     shortTitle: "Access Control",
     shortcutKey: "",
     path: "/company/rbac",
-    requiredPermissions: ["rbac.manage_users"],
+    requiredPermissions: ["rbac.manage_users", "rbac.approve_requests"],
     description: "Permission groups, per-user granular overrides, and maker-checker approvals.",
   },
   {

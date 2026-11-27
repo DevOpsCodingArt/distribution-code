@@ -308,6 +308,7 @@ export function PosReceiptCheckPane({
                 line={line}
                 expanded={expandedProductId === line.productId}
                 isWalkIn={isWalkIn}
+                canApplyDiscount={permissions.canApplyDiscount}
                 onToggleExpand={() => onToggleExpandLine(line.productId)}
                 onUpdate={(patch) => onUpdateLine(line.productId, patch)}
                 onRemove={() => onRemoveLine(line.productId)}
@@ -317,7 +318,7 @@ export function PosReceiptCheckPane({
         </div>
 
         <div className="space-y-2.5 border-t border-dashed border-receipt-border bg-card-subtle/25 px-3.5 py-3">
-          {cart.length > 0 && (
+          {cart.length > 0 && permissions.canApplyDiscount && (
             <BillDiscountRow
               mode={billDiscountType}
               value={billDiscountValue}

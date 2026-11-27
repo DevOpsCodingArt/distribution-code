@@ -37,6 +37,8 @@ export interface SalesAuditMeta {
 
 export interface SalesPermissionsDto {
   canDeskBill: boolean;
+  canApplyDiscount: boolean;
+  canPrintDocs: boolean;
   canBookOrder: boolean;
   canDispatchFleet: boolean;
   canManageAllFleet: boolean;

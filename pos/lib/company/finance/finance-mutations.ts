@@ -309,8 +309,11 @@ export async function postManualJournalVoucher(
   body: Record<string, unknown>,
   meta: AuditMetaInput
 ): Promise<{ journalEntryId: string }> {
-  const canGl = session.permissions.includes("pricing.view_cost") || session.permissions.includes("rbac.manage_users");
-  if (!canGl) throw new AuthError("FORBIDDEN", 403, "Requires pricing.view_cost or admin permission to post manual GL vouchers.");
+  const canGl =
+    session.permissions.includes("finance.manual_journal") ||
+    session.permissions.includes("pricing.view_cost") ||
+    session.permissions.includes("rbac.manage_users");
+  if (!canGl) throw new AuthError("FORBIDDEN", 403, "Requires finance.manual_journal or admin permission to post manual GL vouchers.");
   const parsed = validateFinanceSchema(manualJournalSchema, body);
   if (!parsed.ok) throw new FinanceDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;

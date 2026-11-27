@@ -1,7 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { withTenantContext } from "@/db";
 import { tenants } from "@/db/schema/01-tenant-and-network";
-import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
 import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { customers, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
@@ -13,6 +12,7 @@ import {
   ensureWalkInCustomerInTx,
   finalizeImmediateInvoiceInTx,
   preemptLocksForProductInTx,
+  recordOrderMakerCheckerInTx,
 } from "./pos-invoice-helpers";
 import {
   buildSalesPermissions,
@@ -150,7 +150,13 @@ export async function createSaleOrOrder(
     }
     const totalDiscountCents = itemDiscountTotalCents + billDiscountCents;
     const netTotalCents = grossTotalCents - totalDiscountCents;
+    if (totalDiscountCents > BI_ZERO && !perms.canApplyDiscount && !managerPinUserId) {
+      throw new SalesDomainError("DISCOUNT_FORBIDDEN", "Missing pos.apply_discount permission. Remove discount or enter Manager Override PIN.", 403);
+    }
 
+    let floorBreachedByPin = false;
+    let floorBreachRateStr: string | null = null;
+    let floorBreachMinStr: string | null = null;
     const preparedLines = draftLines.map((line) => {
       const proRataBillDisc = subtotalAfterLineDiscCents > BI_ZERO ? roundDivHalfUp(billDiscountCents * line.lineNetCents, subtotalAfterLineDiscCents) : BI_ZERO;
       const effectiveLineNetCents = line.lineNetCents - proRataBillDisc;
@@ -158,12 +164,19 @@ export async function createSaleOrOrder(
       const effectiveUnitScale4 = roundDivHalfUp(effectiveLineNetCents * BI_MILLION, line.baseQtyScale4);
       const effectiveUnitStr = fromScale4(effectiveUnitScale4);
 
-      if (!v.isWalkIn && floorLineCents > BI_ZERO && effectiveLineNetCents < floorLineCents && !perms.canOverrideFloor && !managerPinUserId) {
-        throw new SalesDomainError(
-          "FLOOR_PRICE_BLOCKED",
-          `${line.productName} net rate Rs. ${Number(effectiveUnitStr).toFixed(2)} is below Floor MSP Rs. ${line.floorPrice}. Reduce discount or enter Manager Override PIN.`,
-          403
-        );
+      if (!v.isWalkIn && floorLineCents > BI_ZERO && effectiveLineNetCents < floorLineCents) {
+        if (!perms.canOverrideFloor && !managerPinUserId) {
+          throw new SalesDomainError(
+            "FLOOR_PRICE_BLOCKED",
+            `${line.productName} net rate Rs. ${Number(effectiveUnitStr).toFixed(2)} is below Floor MSP Rs. ${line.floorPrice}. Reduce discount or enter Manager Override PIN.`,
+            403
+          );
+        }
+        if (managerPinUserId) {
+          floorBreachedByPin = true;
+          floorBreachRateStr = Number(effectiveUnitStr).toFixed(2);
+          floorBreachMinStr = line.floorPrice;
+        }
       }
       return { ...line, effectiveUnitStr };
     });
@@ -214,18 +227,20 @@ export async function createSaleOrOrder(
       })
       .returning();
 
-    if (creditGateStatus.startsWith("HELD_")) {
-      await tx.insert(makerCheckerApprovals).values({
-        tenantId: session.activeTenantId,
-        actionType: "CREDIT_GATE_HOLD_OVERRIDE",
-        referenceEntityTable: "sales_orders",
-        referenceEntityId: order.id,
-        requestedByUserId: session.userId,
-        requestedAmountOrRate: fromCents(netTotalCents),
-        thresholdFloorOrLimit: cust.creditLimitAmount,
-        requestReason: v.overrideReason ?? `Credit gate ${creditGateStatus} on order ${orderNumber}`,
-      });
-    }
+    await recordOrderMakerCheckerInTx(tx, {
+      tenantId: session.activeTenantId,
+      orderId: order.id,
+      orderNumber,
+      actorUserId: session.userId,
+      managerPinUserId,
+      creditGateStatus,
+      netTotalStr: fromCents(netTotalCents),
+      creditLimitAmount: cust.creditLimitAmount,
+      overrideReason: v.overrideReason,
+      floorBreachedByPin,
+      floorBreachRateStr,
+      floorBreachMinStr,
+    });
 
     const lockExpiry = new Date(Date.now() + (rules?.softLockExpiryMinutes ?? 240) * 60_000);
     await Promise.all(
@@ -303,7 +318,19 @@ export async function createSaleOrOrder(
       actionType: v.mode === "BOOK_ORDER" ? "BOOK_SALES_ORDER" : v.mode === "VAN_SALE" ? "COMPLETE_VAN_SALE" : "COMPLETE_DESK_SALE",
       entityTable: "sales_orders",
       entityId: order.id,
-      newValues: { orderNumber, invoiceNumber: invOut?.invoiceNumber ?? null, mode: v.mode, customerId: cust.id, warehouseId: wh.id, netPayableAmount: fromCents(netTotalCents), creditGateStatus },
+      newValues: {
+        orderNumber,
+        invoiceNumber: invOut?.invoiceNumber ?? null,
+        mode: v.mode,
+        customerId: cust.id,
+        warehouseId: wh.id,
+        grossTotalAmount: fromCents(grossTotalCents),
+        totalDiscountAmount: fromCents(totalDiscountCents),
+        billDiscountType: v.billDiscountType,
+        netPayableAmount: fromCents(netTotalCents),
+        creditGateStatus,
+        managerPinOverride: Boolean(managerPinUserId),
+      },
       meta,
     });
 
