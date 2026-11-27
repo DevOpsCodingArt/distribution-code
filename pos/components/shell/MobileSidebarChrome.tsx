@@ -104,6 +104,7 @@ export function MobileSidebarChrome({
             <Link
               key={tab.href}
               href={tab.href}
+              prefetch={false}
               className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                 isActive ? "text-primary" : "text-muted-foreground"
               }`}

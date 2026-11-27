@@ -65,7 +65,16 @@ function getS3ClientAndBucket(): { client: S3Client; bucket: string } {
 }
 
 function getHmacSecret(): string {
-  return process.env.AUTH_JWT_SECRET?.trim() || "dev-fallback-storage-hmac-secret-32chars";
+  const configured = process.env.AUTH_JWT_SECRET?.trim() ?? "";
+  if (configured.length >= 32) return configured;
+  if (process.env.NODE_ENV === "production") {
+    throw new StorageDomainError(
+      "STORAGE_NOT_CONFIGURED",
+      "AUTH_JWT_SECRET (>= 32 chars) is required in production.",
+      500
+    );
+  }
+  return configured || "dev-fallback-storage-hmac-secret-32chars";
 }
 
 export function signMediaToken<T extends object>(payload: T): string {

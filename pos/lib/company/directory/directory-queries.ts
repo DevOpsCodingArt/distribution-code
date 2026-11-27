@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantRead } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { customers, routeBeats } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getSingleConsumerById, getSingleTradeAccountById } from "./directory-single-queries";
 import type {
   B2bBuyerTier,
   B2cBuyerTier,
@@ -10,6 +11,8 @@ import type {
   TradeDirectoryPayload,
 } from "./types";
 import { assertManageB2bPermission, assertManageB2cPermission } from "./validators";
+
+export { getSingleConsumerById, getSingleTradeAccountById };
 
 const B2B_TIER_LIST = [
   "BUSINESS_RETAILER",
@@ -31,21 +34,21 @@ export async function listTradeDirectoryData(
 ): Promise<TradeDirectoryPayload> {
   assertManageB2bPermission(session);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (rx) => {
     const [accountRows, beatRows, branchRows, staffRows, portalLinks] = await Promise.all([
-      tx
+      rx
         .select()
         .from(customers)
         .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.buyerTier, [...B2B_TIER_LIST])))
         .orderBy(desc(customers.createdAt))
         .limit(300),
-      tx.select().from(routeBeats).where(eq(routeBeats.tenantId, session.activeTenantId)).orderBy(asc(routeBeats.beatCode)),
-      tx
+      rx.select().from(routeBeats).where(eq(routeBeats.tenantId, session.activeTenantId)).orderBy(asc(routeBeats.beatCode)),
+      rx
         .select({ id: tenantBranches.id, branchCode: tenantBranches.branchCode, branchName: tenantBranches.branchName })
         .from(tenantBranches)
         .where(and(eq(tenantBranches.tenantId, session.activeTenantId), eq(tenantBranches.isActive, true)))
         .orderBy(asc(tenantBranches.branchCode)),
-      tx
+      rx
         .select({
           id: globalUsers.id,
           fullName: globalUsers.fullName,
@@ -55,7 +58,7 @@ export async function listTradeDirectoryData(
         .from(tenantMemberships)
         .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
         .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.isActive, true))),
-      tx
+      rx
         .select({
           linkedCustomerId: tenantMemberships.linkedCustomerId,
           userId: globalUsers.id,
@@ -161,15 +164,15 @@ export async function listConsumersDirectoryData(
 ): Promise<ConsumersDirectoryPayload> {
   assertManageB2cPermission(session);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (rx) => {
     const [consumerRows, portalLinks] = await Promise.all([
-      tx
+      rx
         .select()
         .from(customers)
         .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.buyerTier, [...B2C_TIER_LIST])))
         .orderBy(desc(customers.createdAt))
         .limit(300),
-      tx
+      rx
         .select({
           linkedCustomerId: tenantMemberships.linkedCustomerId,
           userId: globalUsers.id,

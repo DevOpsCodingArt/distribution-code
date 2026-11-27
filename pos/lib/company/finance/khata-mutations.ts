@@ -124,12 +124,12 @@ export async function recordCustomerCollection(
 
     if (postImmediately) {
       const amtCents = toCents(v.amountCollected);
+      const amtStr = fromCents(amtCents);
       await allocateCollectionFifoInTx(tx, session.activeTenantId, created.id, cust.id, amtCents);
-      const nextBal = toCents(cust.currentOutstandingBalance) - amtCents;
       await tx
         .update(customers)
-        .set({ currentOutstandingBalance: fromCents(nextBal) })
-        .where(eq(customers.id, cust.id));
+        .set({ currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} - ${amtStr}::numeric(14,2))` })
+        .where(and(eq(customers.id, cust.id), eq(customers.tenantId, session.activeTenantId)));
 
       const debitCode = v.paymentMode === "CASH" ? SYSTEM_GL_CODES.CASH_ON_HAND : SYSTEM_GL_CODES.BANK_MAIN;
       await postBalancedJournalEntryInTx(tx, {
@@ -181,8 +181,13 @@ export async function recordSupplierPayment(
 
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${session.activeTenantId}|SUPP|${supp.id}`}))`);
     const amtCents = toCents(v.amountPaid);
-    const nextPayable = fromCents(toCents(supp.currentPayableBalance) - amtCents);
-    await tx.update(suppliers).set({ currentPayableBalance: nextPayable }).where(eq(suppliers.id, supp.id));
+    const amtStr = fromCents(amtCents);
+    const [updatedSupp] = await tx
+      .update(suppliers)
+      .set({ currentPayableBalance: sql`(${suppliers.currentPayableBalance} - ${amtStr}::numeric(14,2))` })
+      .where(and(eq(suppliers.id, supp.id), eq(suppliers.tenantId, session.activeTenantId)))
+      .returning({ bal: suppliers.currentPayableBalance });
+    const nextPayable = updatedSupp?.bal ?? fromCents(toCents(supp.currentPayableBalance) - amtCents);
 
     const creditCode = v.paymentMode === "CASH" ? SYSTEM_GL_CODES.CASH_ON_HAND : SYSTEM_GL_CODES.BANK_MAIN;
     const refText = v.bankReferenceOrTxnId ? ` [Ref: ${v.bankReferenceOrTxnId}]` : "";

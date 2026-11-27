@@ -6,10 +6,7 @@ import {
   filterVisibleSidebarTabs,
 } from "@/config/sidebar-tabs";
 import { requirePageSession } from "@/lib/auth/page-guard";
-import {
-  getActiveAnnouncementsForSession,
-  getNotificationsForSession,
-} from "@/lib/notifications/queries";
+import { getShellBootstrapAlerts } from "@/lib/notifications/queries";
 
 export default async function CompanyLayout({
   children,
@@ -36,10 +33,8 @@ export default async function CompanyLayout({
     redirect(fallback);
   }
 
-  const [initialNotifications, initialAnnouncements] = await Promise.all([
-    getNotificationsForSession(session),
-    getActiveAnnouncementsForSession(session),
-  ]);
+  const { initialNotifications, initialAnnouncements } =
+    await getShellBootstrapAlerts(session);
 
   return (
     <AppSidebarShell

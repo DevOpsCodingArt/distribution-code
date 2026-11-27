@@ -2,10 +2,11 @@ import type { PersonaRoleType } from "./permissions-catalog";
 
 export const ACCESS_TOKEN_COOKIE = "dms_access_token";
 export const REFRESH_TOKEN_COOKIE = "dms_refresh_token";
-export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60 * 8; // 8 hours (1 POS shift)
+export const ACCESS_TOKEN_TTL_SECONDS = 60 * 15; // 15 minutes (auto-refreshed via refresh cookie)
 
 export interface AccessTokenClaims {
   sub: string;
+  sid?: string | null;
   activeTenantId: string;
   tenantSlug: string;
   membershipId: string;
@@ -20,8 +21,51 @@ export interface AccessTokenClaims {
 
 const DEFAULT_DEV_SECRET = "nexapos-dev-only-jwt-secret-change-in-production";
 
+let cachedKeyBundle: {
+  secret: string;
+  signKeyPromise: Promise<CryptoKey>;
+  verifyKeyPromise: Promise<CryptoKey>;
+} | null = null;
+
 function getJwtSecretString(): string {
-  return process.env.AUTH_JWT_SECRET || DEFAULT_DEV_SECRET;
+  const configured = process.env.AUTH_JWT_SECRET?.trim() ?? "";
+  if (configured.length >= 32) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "FATAL_CONFIG: AUTH_JWT_SECRET (>= 32 characters) must be set in production."
+    );
+  }
+  return configured || DEFAULT_DEV_SECRET;
+}
+
+function getKeyBundle(): {
+  signKeyPromise: Promise<CryptoKey>;
+  verifyKeyPromise: Promise<CryptoKey>;
+} {
+  const secret = getJwtSecretString();
+  if (!cachedKeyBundle || cachedKeyBundle.secret !== secret) {
+    const keyBytes = new TextEncoder().encode(secret);
+    cachedKeyBundle = {
+      secret,
+      signKeyPromise: crypto.subtle.importKey(
+        "raw",
+        keyBytes,
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      ),
+      verifyKeyPromise: crypto.subtle.importKey(
+        "raw",
+        keyBytes,
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["verify"]
+      ),
+    };
+  }
+  return cachedKeyBundle;
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -44,19 +88,8 @@ function fromBase64Url(str: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function importHmacKey(usage: "sign" | "verify"): Promise<CryptoKey> {
-  const keyBytes = new TextEncoder().encode(getJwtSecretString());
-  return crypto.subtle.importKey(
-    "raw",
-    keyBytes,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    [usage]
-  );
-}
-
 /**
- * Signs an Edge- and Node-compatible HS256 JWT access token via Web Crypto API.
+ * Signs an Edge- and Node-compatible HS256 JWT access token via cached Web Crypto key.
  */
 export async function signAccessToken(
   claims: Omit<AccessTokenClaims, "iat" | "exp">
@@ -77,7 +110,7 @@ export async function signAccessToken(
   );
   const signingInput = `${headerSegment}.${payloadSegment}`;
 
-  const key = await importHmacKey("sign");
+  const key = await getKeyBundle().signKeyPromise;
   const signature = await crypto.subtle.sign(
     "HMAC",
     key,
@@ -89,7 +122,7 @@ export async function signAccessToken(
 }
 
 /**
- * Verifies an HS256 JWT access token using Web Crypto API (safe in proxy.ts & Node).
+ * Verifies an HS256 JWT access token using cached Web Crypto key (safe in proxy.ts & Node).
  */
 export async function verifyAccessToken(
   token: string
@@ -101,7 +134,7 @@ export async function verifyAccessToken(
     const [headerSegment, payloadSegment, signatureSegment] = parts;
     if (!headerSegment || !payloadSegment || !signatureSegment) return null;
 
-    const key = await importHmacKey("verify");
+    const key = await getKeyBundle().verifyKeyPromise;
     const signingInput = new TextEncoder().encode(
       `${headerSegment}.${payloadSegment}`
     );
@@ -138,6 +171,7 @@ export async function verifyAccessToken(
 
     return {
       sub: payload.sub,
+      sid: typeof payload.sid === "string" ? payload.sid : null,
       activeTenantId: payload.activeTenantId,
       tenantSlug: payload.tenantSlug,
       membershipId: payload.membershipId,

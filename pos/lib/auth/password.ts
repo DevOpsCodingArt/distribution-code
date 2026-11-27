@@ -3,13 +3,29 @@ import { randomBytes, scrypt, scryptSync, timingSafeEqual } from "node:crypto";
 const KEY_LENGTH = 64;
 
 /**
- * Hashes a password or Manager Override PIN using Node's native `crypto.scryptSync`.
- * Format: `scrypt$<saltHex>$<derivedKeyHex>`
+ * Synchronous `scrypt` hashing for CLI seed/test scripts.
+ * Prefer `hashSecretAsync` inside runtime HTTP/API handlers.
  */
 export function hashSecret(plainSecret: string): string {
   const salt = randomBytes(16).toString("hex");
   const derivedKey = scryptSync(plainSecret, salt, KEY_LENGTH).toString("hex");
   return `scrypt$${salt}$${derivedKey}`;
+}
+
+/**
+ * Non-blocking async `scrypt` hashing for runtime API endpoints (never blocks Node event loop).
+ */
+export function hashSecretAsync(plainSecret: string): Promise<string> {
+  const salt = randomBytes(16).toString("hex");
+  return new Promise((resolve, reject) => {
+    scrypt(plainSecret, salt, KEY_LENGTH, (err, derivedKey) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(`scrypt$${salt}$${derivedKey.toString("hex")}`);
+    });
+  });
 }
 
 function parseScryptParts(storedHash: string | null | undefined): {
@@ -34,7 +50,7 @@ function parseScryptParts(storedHash: string | null | undefined): {
 }
 
 /**
- * Verifies a plaintext secret against a stored `scrypt$...` hash in constant time.
+ * Synchronous constant-time verification for CLI tests; prefer `verifySecretAsync` in runtime routes.
  */
 export function verifySecret(
   plainSecret: string,
@@ -58,7 +74,7 @@ export function verifySecret(
 }
 
 /**
- * Non-blocking async `scrypt` verification for high-concurrency login endpoints.
+ * Non-blocking async `scrypt` verification for runtime login, password change, and Manager PIN checks.
  */
 export function verifySecretAsync(
   plainSecret: string,

@@ -7,8 +7,14 @@ import {
   useEffectEvent,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactElement,
 } from "react";
+import {
+  getBellSnapshot,
+  publishBellSummary,
+  subscribeBellStore,
+} from "@/lib/notifications/bell-store";
 import type {
   NotificationItemDto,
   NotificationSummaryDto,
@@ -19,15 +25,9 @@ interface NotificationBellProps {
 }
 
 function getSeverityDotClass(severity: NotificationItemDto["severity"]): string {
-  if (severity === "CRITICAL" || severity === "URGENT") {
-    return "bg-destructive";
-  }
-  if (severity === "WARNING") {
-    return "bg-warning";
-  }
-  if (severity === "SUCCESS") {
-    return "bg-success";
-  }
+  if (severity === "CRITICAL" || severity === "URGENT") return "bg-destructive";
+  if (severity === "WARNING") return "bg-warning";
+  if (severity === "SUCCESS") return "bg-success";
   return "bg-primary";
 }
 
@@ -136,6 +136,7 @@ function NotificationDropdownList({
       <div className="px-3 py-2 border-t border-border bg-card-subtle shrink-0">
         <Link
           href={viewAllHref}
+          prefetch={false}
           onClick={onViewAll}
           className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-xs text-xs font-semibold text-primary bg-card hover:bg-muted border border-border transition-colors"
         >
@@ -152,81 +153,52 @@ export function NotificationBell({
 }: NotificationBellProps): ReactElement {
   const router = useRouter();
   const pathname = usePathname();
-  const [summary, setSummary] = useState<NotificationSummaryDto>(initialSummary);
+  const summary = useSyncExternalStore(
+    subscribeBellStore,
+    () => getBellSnapshot(initialSummary),
+    () => initialSummary
+  );
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [filterMode, setFilterMode] = useState<"all" | "unread">("all");
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
-  const pollLatest = useEffectEvent(async () => {
-    if (document.visibilityState !== "visible") {
-      return;
-    }
-    try {
-      const response = await fetch("/api/notifications?limit=20");
-      if (!response.ok) {
-        return;
-      }
-      const json = (await response.json()) as {
-        success: boolean;
-        data: NotificationSummaryDto | null;
-      };
-      if (json.success && json.data) {
-        setSummary(json.data);
-      }
-    } catch {
-      // Ignore silent background polling failure
-    }
-  });
-
   const handleOutsideClick = useEffectEvent((event: MouseEvent) => {
-    if (!isOpen || !(event.target instanceof Node)) {
-      return;
-    }
+    if (!isOpen || !(event.target instanceof Node)) return;
     if (containerRef.current && !containerRef.current.contains(event.target)) {
       setIsOpen(false);
     }
   });
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      void pollLatest();
-    }, 30_000);
     document.addEventListener("mousedown", handleOutsideClick);
     return () => {
-      window.clearInterval(intervalId);
       document.removeEventListener("mousedown", handleOutsideClick);
     };
   }, []);
 
   async function handleMarkAllRead(): Promise<void> {
-    if (isBusy) {
-      return;
-    }
+    if (isBusy) return;
     setIsBusy(true);
-    try {
-      const res = await fetch("/api/notifications/read-all", { method: "POST" });
-      if (res.ok) {
-        setSummary((prev) => ({
-          unreadTotal: 0,
-          items: prev.items.map((item) => ({ ...item, isRead: true })),
-        }));
-      }
-    } catch {
-      // Retain existing unread state if request fails
+    const res = await fetch("/api/notifications/read-all", { method: "POST" }).catch(() => null);
+    if (res?.ok) {
+      publishBellSummary({
+        unreadTotal: 0,
+        items: summary.items.map((item) => ({ ...item, isRead: true })),
+      });
     }
     setIsBusy(false);
   }
 
-  async function handleOpenItem(item: NotificationItemDto): Promise<void> {
+  function handleOpenItem(item: NotificationItemDto): void {
     setIsOpen(false);
     if (!item.isRead) {
-      setSummary((prev) => ({
-        unreadTotal: Math.max(0, prev.unreadTotal - item.aggregateCount),
-        items: prev.items.map((row) =>
+      publishBellSummary({
+        unreadTotal: Math.max(0, summary.unreadTotal - item.aggregateCount),
+        items: summary.items.map((row) =>
           row.id === item.id ? { ...row, isRead: true } : row
         ),
-      }));
+      });
       void fetch(`/api/notifications/${item.id}/read`, { method: "PATCH" }).catch(
         () => {}
       );
@@ -283,7 +255,7 @@ export function NotificationBell({
           isBusy={isBusy}
           viewAllHref={viewAllHref}
           onFilterChange={setFilterMode}
-          onMarkAllRead={handleMarkAllRead}
+          onMarkAllRead={() => void handleMarkAllRead()}
           onOpenItem={handleOpenItem}
           onViewAll={() => setIsOpen(false)}
         />

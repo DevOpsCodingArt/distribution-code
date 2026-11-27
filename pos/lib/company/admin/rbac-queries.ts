@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { type DatabaseTransaction, withTenantContext } from "@/db";
+import { type DatabaseTransaction, withTenantContext, withTenantRead } from "@/db";
 import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import {
   makerCheckerApprovals,
@@ -45,11 +45,18 @@ export async function ensurePermissionCatalogInTx(tx: DatabaseTransaction): Prom
   return bySlug;
 }
 
+let permissionCatalogSeeded = false;
+
 export async function getRbacWorkspaceData(session: HydratedSessionPayload): Promise<RbacWorkspacePayload> {
   assertApprovalAccess(session);
   const canManageRbac = session.permissions.includes("rbac.manage_users");
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    if (canManageRbac) await ensurePermissionCatalogInTx(tx);
+  if (canManageRbac && !permissionCatalogSeeded) {
+    await withTenantContext(session.activeTenantId, async (tx) => {
+      await ensurePermissionCatalogInTx(tx);
+    });
+    permissionCatalogSeeded = true;
+  }
+  return withTenantRead(session.activeTenantId, async (tx) => {
 
     const [catalogRows, groupRows, groupItems, memberRows, overrideRows, approvalRows] = await Promise.all([
       canManageRbac

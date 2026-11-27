@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { withTenantRead } from "@/db";
 import { brandDivisions } from "@/db/schema/01-tenant-and-network";
 import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouseBins, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
@@ -27,20 +27,49 @@ export async function getStorefrontInventoryData(session: HydratedSessionPayload
   const canViewFloor = session.permissions.includes("pricing.view_floor");
   const canViewWholesale = session.permissions.includes("pricing.view_wholesale");
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const [prodRows, divRows, uomRows, tierRows, whRows, binRows, suppRows, batchRows, balRows, lockRows] =
+  return withTenantRead(session.activeTenantId, async (rx) => {
+    const [prodRows, divRows, uomRows, tierRows, whRows, binRows, suppRows, balRows, lockRows, latestCosts] =
       await Promise.all([
-        tx.select().from(products).where(eq(products.tenantId, session.activeTenantId)).orderBy(asc(products.productName)),
-        tx.select().from(brandDivisions).where(and(eq(brandDivisions.tenantId, session.activeTenantId), eq(brandDivisions.isActive, true))).orderBy(asc(brandDivisions.divisionName)),
-        tx.select().from(productUomConversions).where(eq(productUomConversions.tenantId, session.activeTenantId)),
-        tx.select().from(priceTierRules).where(eq(priceTierRules.tenantId, session.activeTenantId)).orderBy(asc(priceTierRules.buyerTier), asc(priceTierRules.minSlabBaseQty)),
-        tx.select().from(warehouses).where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true))).orderBy(asc(warehouses.warehouseCode)),
-        tx.select().from(warehouseBins).where(eq(warehouseBins.tenantId, session.activeTenantId)).orderBy(asc(warehouseBins.pickingSequenceOrder)),
-        tx.select({ id: suppliers.id, supplierCode: suppliers.supplierCode, supplierName: suppliers.supplierName }).from(suppliers).where(eq(suppliers.tenantId, session.activeTenantId)).orderBy(asc(suppliers.supplierName)),
-        tx.select().from(inventoryBatches).where(eq(inventoryBatches.tenantId, session.activeTenantId)).orderBy(desc(inventoryBatches.createdAt)),
-        tx.select().from(stockBalances).where(eq(stockBalances.tenantId, session.activeTenantId)),
-        tx.select({ stockBalanceId: stockReservations.stockBalanceId, reservedBaseQty: stockReservations.reservedBaseQty }).from(stockReservations).where(and(eq(stockReservations.tenantId, session.activeTenantId), eq(stockReservations.status, "ACTIVE_LOCK"), gt(stockReservations.softLockExpiresAt, sql`NOW()`))),
+        rx.select().from(products).where(eq(products.tenantId, session.activeTenantId)).orderBy(asc(products.productName)),
+        rx.select().from(brandDivisions).where(and(eq(brandDivisions.tenantId, session.activeTenantId), eq(brandDivisions.isActive, true))).orderBy(asc(brandDivisions.divisionName)),
+        rx.select().from(productUomConversions).where(eq(productUomConversions.tenantId, session.activeTenantId)),
+        rx.select().from(priceTierRules).where(eq(priceTierRules.tenantId, session.activeTenantId)).orderBy(asc(priceTierRules.buyerTier), asc(priceTierRules.minSlabBaseQty)),
+        rx.select().from(warehouses).where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true))).orderBy(asc(warehouses.warehouseCode)),
+        rx.select().from(warehouseBins).where(eq(warehouseBins.tenantId, session.activeTenantId)).orderBy(asc(warehouseBins.pickingSequenceOrder)),
+        rx.select({ id: suppliers.id, supplierCode: suppliers.supplierCode, supplierName: suppliers.supplierName }).from(suppliers).where(eq(suppliers.tenantId, session.activeTenantId)).orderBy(asc(suppliers.supplierName)),
+        rx
+          .select()
+          .from(stockBalances)
+          .where(and(eq(stockBalances.tenantId, session.activeTenantId), gt(stockBalances.quantityInBaseUom, "0.0000"))),
+        rx
+          .select({ stockBalanceId: stockReservations.stockBalanceId, reservedBaseQty: stockReservations.reservedBaseQty })
+          .from(stockReservations)
+          .where(
+            and(
+              eq(stockReservations.tenantId, session.activeTenantId),
+              eq(stockReservations.status, "ACTIVE_LOCK"),
+              gt(stockReservations.softLockExpiresAt, sql`NOW()`)
+            )
+          ),
+        canViewCost
+          ? rx
+              .selectDistinctOn([inventoryBatches.productId], {
+                productId: inventoryBatches.productId,
+                landedUnitCost: inventoryBatches.landedUnitCost,
+              })
+              .from(inventoryBatches)
+              .where(eq(inventoryBatches.tenantId, session.activeTenantId))
+              .orderBy(inventoryBatches.productId, desc(inventoryBatches.createdAt))
+          : Promise.resolve([]),
       ]);
+
+    const activeBatchIds = [...new Set(balRows.map((b) => b.batchId))];
+    const batchRows = activeBatchIds.length
+      ? await rx
+          .select()
+          .from(inventoryBatches)
+          .where(and(eq(inventoryBatches.tenantId, session.activeTenantId), inArray(inventoryBatches.id, activeBatchIds)))
+      : [];
 
     const divMap = new Map(divRows.map((d) => [d.id, d.divisionName]));
     const prodMap = new Map(prodRows.map((p) => [p.id, p]));
@@ -48,6 +77,7 @@ export async function getStorefrontInventoryData(session: HydratedSessionPayload
     const binMap = new Map(binRows.map((b) => [b.id, b]));
     const suppMap = new Map(suppRows.map((s) => [s.id, s]));
     const batchMap = new Map(batchRows.map((b) => [b.id, b]));
+    const latestCostByProd = new Map(latestCosts.map((c) => [c.productId, c.landedUnitCost]));
 
     const binsByWh = new Map<string, Array<{ id: string; binCode: string; zoneCode: string }>>();
     for (const bin of binRows) {
@@ -85,11 +115,6 @@ export async function getStorefrontInventoryData(session: HydratedSessionPayload
         isActive: r.isActive,
       });
       rulesByProd.set(r.productId, list);
-    }
-
-    const latestCostByProd = new Map<string, string>();
-    for (const b of batchRows) {
-      if (!latestCostByProd.has(b.productId)) latestCostByProd.set(b.productId, b.landedUnitCost);
     }
 
     const reservedByBal = new Map<string, bigint>();

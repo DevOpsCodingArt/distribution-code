@@ -32,8 +32,8 @@ async function fetchMediaApiWithRetry<T>(
   });
 
   if (response.status === 401 && !hasRetried) {
-    await fetch("/api/auth/refresh?next=/api/auth/session", {
-      method: "GET",
+    await fetch("/api/auth/refresh", {
+      method: "POST",
       credentials: "same-origin",
     }).catch(() => null);
     return fetchMediaApiWithRetry<T>(url, init, true);

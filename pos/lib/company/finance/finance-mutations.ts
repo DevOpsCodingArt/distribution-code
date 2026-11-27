@@ -109,10 +109,14 @@ export async function transitionPdcCheque(
     } else if (v.action === "MARK_CLEARED") {
       nextStatus = "CLEARED";
       const amtCents = toCents(cheque.chequeAmount);
+      const amtStr = fromCents(amtCents);
       await tx.update(postDatedChequeVault).set({ status: nextStatus }).where(eq(postDatedChequeVault.id, cheque.id));
       await tx.update(paymentCollections).set({ verificationStatus: "VERIFIED_IN_CASHIER_SAFE" }).where(eq(paymentCollections.id, cheque.collectionId));
       await allocateCollectionFifoInTx(tx, session.activeTenantId, cheque.collectionId, cust.id, amtCents);
-      await tx.update(customers).set({ currentOutstandingBalance: fromCents(toCents(cust.currentOutstandingBalance) - amtCents) }).where(eq(customers.id, cust.id));
+      await tx
+        .update(customers)
+        .set({ currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} - ${amtStr}::numeric(14,2))` })
+        .where(and(eq(customers.id, cust.id), eq(customers.tenantId, session.activeTenantId)));
 
       await postBalancedJournalEntryInTx(tx, {
         tenantId: session.activeTenantId,
@@ -130,6 +134,7 @@ export async function transitionPdcCheque(
     } else if (v.action === "MARK_BOUNCED") {
       nextStatus = "BOUNCED_DISHONORED";
       const penaltyCents = toCents(v.bouncePenaltyRs);
+      const penStr = fromCents(penaltyCents);
       await tx
         .update(postDatedChequeVault)
         .set({ status: nextStatus, bounceReason: v.bounceReason, bouncePenaltyChargedRs: v.bouncePenaltyRs, bouncedAt: new Date() })
@@ -139,9 +144,9 @@ export async function transitionPdcCheque(
         .update(customers)
         .set({
           hasChequeBounceLock: true,
-          currentOutstandingBalance: fromCents(toCents(cust.currentOutstandingBalance) + penaltyCents),
+          currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} + ${penStr}::numeric(14,2))`,
         })
-        .where(eq(customers.id, cust.id));
+        .where(and(eq(customers.id, cust.id), eq(customers.tenantId, session.activeTenantId)));
 
       if (penaltyCents > BI_ZERO) {
         await postBalancedJournalEntryInTx(tx, {
@@ -257,17 +262,13 @@ export async function submitEodCashHandover(
       )
     );
 
-    const custIds = [...creditByCustomer.keys()];
-    const custRows = custIds.length
-      ? await tx.select({ id: customers.id, bal: customers.currentOutstandingBalance }).from(customers).where(inArray(customers.id, custIds))
-      : [];
     await Promise.all(
-      custRows.map((cust) => {
-        const totalCollected = creditByCustomer.get(cust.id) ?? BI_ZERO;
+      [...creditByCustomer.entries()].map(([custId, totalCollected]) => {
+        const colStr = fromCents(totalCollected);
         return tx
           .update(customers)
-          .set({ currentOutstandingBalance: fromCents(toCents(cust.bal) - totalCollected) })
-          .where(eq(customers.id, cust.id));
+          .set({ currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} - ${colStr}::numeric(14,2))` })
+          .where(and(eq(customers.id, custId), eq(customers.tenantId, session.activeTenantId)));
       })
     );
 

@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DatabaseTransaction } from "@/db";
-import { chartOfAccounts, journalEntries, journalLines } from "@/db/schema/08-finance-roznamcha-gl";
 import type { journalSourceTypeEnum } from "@/db/schema/00-enums";
-import { fromCents, toCents } from "./money";
+import { chartOfAccounts, journalEntries, journalLines } from "@/db/schema/08-finance-roznamcha-gl";
+import { fromCents } from "./money";
 
 const BI_ZERO = BigInt(0);
 
@@ -58,6 +58,13 @@ export interface GlJournalLineInput {
   narration?: string;
 }
 
+function formatSignedCents(delta: bigint): string {
+  if (delta < BI_ZERO) {
+    return `-${fromCents(-delta)}`;
+  }
+  return fromCents(delta);
+}
+
 export async function ensureSystemControlAccountsInTx(
   tx: DatabaseTransaction,
   tenantId: string,
@@ -88,13 +95,30 @@ export async function ensureSystemControlAccountsInTx(
         isActive: true,
       };
     });
-    const inserted = await tx.insert(chartOfAccounts).values(rowsToCreate).returning();
+    const inserted = await tx
+      .insert(chartOfAccounts)
+      .values(rowsToCreate)
+      .onConflictDoNothing()
+      .returning();
     for (const created of inserted) {
       byCode.set(created.accountCode, {
         id: created.id,
         category: created.accountCategory,
         currentBalance: created.currentBalance,
       });
+    }
+    if (inserted.length < missingCodes.length) {
+      const reloaded = await tx
+        .select()
+        .from(chartOfAccounts)
+        .where(and(eq(chartOfAccounts.tenantId, tenantId), inArray(chartOfAccounts.accountCode, missingCodes)));
+      for (const row of reloaded) {
+        byCode.set(row.accountCode, {
+          id: row.id,
+          category: row.accountCategory,
+          currentBalance: row.currentBalance,
+        });
+      }
     }
   }
 
@@ -180,11 +204,11 @@ export async function postBalancedJournalEntryInTx(
       .filter(([, delta]) => delta !== BI_ZERO)
       .map(([code, delta]) => {
         const acct = coaMap.get(code)!;
-        const nextBalance = toCents(acct.currentBalance) + delta;
+        const deltaStr = formatSignedCents(delta);
         return tx
           .update(chartOfAccounts)
-          .set({ currentBalance: fromCents(nextBalance) })
-          .where(eq(chartOfAccounts.id, acct.id));
+          .set({ currentBalance: sql`(${chartOfAccounts.currentBalance} + ${deltaStr}::numeric(14,2))` })
+          .where(and(eq(chartOfAccounts.id, acct.id), eq(chartOfAccounts.tenantId, params.tenantId)));
       })
   );
 

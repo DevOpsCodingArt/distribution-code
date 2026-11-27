@@ -1,10 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { PortalShell } from "@/components/shell/PortalShell";
 import { requirePageSession } from "@/lib/auth/page-guard";
-import {
-  getActiveAnnouncementsForSession,
-  getNotificationsForSession,
-} from "@/lib/notifications/queries";
+import { getShellBootstrapAlerts } from "@/lib/notifications/queries";
 
 export default async function PortalLayout({
   children,
@@ -16,10 +13,8 @@ export default async function PortalLayout({
     "/portal"
   );
 
-  const [initialNotifications, initialAnnouncements] = await Promise.all([
-    getNotificationsForSession(session),
-    getActiveAnnouncementsForSession(session),
-  ]);
+  const { initialNotifications, initialAnnouncements } =
+    await getShellBootstrapAlerts(session);
 
   return (
     <PortalShell

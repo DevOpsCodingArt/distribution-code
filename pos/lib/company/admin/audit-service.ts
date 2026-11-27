@@ -1,8 +1,13 @@
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantContext, withTenantRead } from "@/db";
 import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { authRefreshTokens, immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
-import { AuthError, evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/session";
+import {
+  AuthError,
+  evictSessionCache,
+  markSessionIdRevoked,
+  type HydratedSessionPayload,
+} from "@/lib/auth/session";
 import { assertAuditAccess, assertCompanyStaffSession, writeAdminAudit } from "./admin-route-helpers";
 import { revokeSessionSchema, validateAdminSchema } from "./admin-schemas";
 import {
@@ -36,7 +41,7 @@ export async function getAuditLogsWorkspaceData(
   const pageSize = Math.min(100, Math.max(10, Math.floor(filters.pageSize ?? 50)));
   const whereClause = buildAuditWhere(session.activeTenantId, filters);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (tx) => {
     const now = new Date();
     const [logRows, aggRows, moduleRows, memberRows, tokenRows] = await Promise.all([
       tx
@@ -187,7 +192,7 @@ export async function exportAuditLogsCsv(
   }
 
   const whereClause = buildAuditWhere(session.activeTenantId, filters);
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (tx) => {
     const [rows, members] = await Promise.all([
       tx.select().from(immutableAuditLogs).where(whereClause).orderBy(desc(immutableAuditLogs.createdAt)).limit(1000),
       tx
@@ -257,6 +262,9 @@ export async function revokeRefreshSession(
         meta,
       });
 
+      for (const row of updated) {
+        markSessionIdRevoked(row.id);
+      }
       evictSessionCache(v.revokeAllForUserId);
       return { revokedCount: updated.length };
     }
@@ -284,6 +292,7 @@ export async function revokeRefreshSession(
       meta,
     });
 
+    markSessionIdRevoked(tokenRow.id);
     evictSessionCache(tokenRow.globalUserId);
     return { revokedCount: 1 };
   });

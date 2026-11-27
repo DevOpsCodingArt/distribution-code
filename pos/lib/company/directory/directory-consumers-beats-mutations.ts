@@ -11,7 +11,7 @@ import {
   sanitizeCustomerMediaKey,
   writeDirectoryAuditLog,
 } from "./directory-portal-helper";
-import { listConsumersDirectoryData } from "./directory-queries";
+import { getSingleConsumerById } from "./directory-queries";
 import { directConsumerFormSchema, validateWithSchema } from "./directory-zod";
 import { DirectoryDomainError, type AuditMetaInput, type DirectConsumerDto } from "./types";
 import { assertManageB2cPermission, isValidUuid } from "./validators";
@@ -20,8 +20,7 @@ async function findConsumerOrThrow(
   session: HydratedSessionPayload,
   consumerId: string
 ): Promise<DirectConsumerDto> {
-  const payload = await listConsumersDirectoryData(session);
-  const found = payload.consumers.find((c) => c.id === consumerId);
+  const found = await getSingleConsumerById(session, consumerId);
   if (!found) throw new DirectoryDomainError("NOT_FOUND", "Consumer not found.", 404);
   return found;
 }

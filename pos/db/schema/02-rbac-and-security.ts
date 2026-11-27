@@ -145,6 +145,11 @@ export const authRefreshTokens = pgTable(
   (table) => [
     uniqueIndex("uq_refresh_tokens_hash").on(table.tokenHash),
     index("idx_refresh_tokens_user").on(table.globalUserId),
+    index("idx_refresh_tokens_tenant_active").on(
+      table.activeTenantId,
+      table.isRevoked,
+      table.expiresAt
+    ),
   ]
 );
 
@@ -229,6 +234,11 @@ export const immutableAuditLogs = pgTable(
   },
   (table) => [
     index("idx_audit_logs_tenant_created").on(table.tenantId, table.createdAt),
+    index("idx_audit_logs_tenant_module_created").on(
+      table.tenantId,
+      table.moduleName,
+      table.createdAt
+    ),
     index("idx_audit_logs_entity").on(
       table.tenantId,
       table.entityTable,

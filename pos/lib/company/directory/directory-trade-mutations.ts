@@ -11,7 +11,7 @@ import {
   sanitizeCustomerMediaKey,
   writeDirectoryAuditLog,
 } from "./directory-portal-helper";
-import { listTradeDirectoryData } from "./directory-queries";
+import { getSingleTradeAccountById } from "./directory-queries";
 import { tradeAccountFormSchema, validateWithSchema } from "./directory-zod";
 import { DirectoryDomainError, type AuditMetaInput, type TradeAccountDto } from "./types";
 import { assertManageB2bPermission, isValidUuid } from "./validators";
@@ -20,8 +20,7 @@ async function findTradeAccountOrThrow(
   session: HydratedSessionPayload,
   id: string
 ): Promise<TradeAccountDto> {
-  const payload = await listTradeDirectoryData(session);
-  const found = payload.accounts.find((a) => a.id === id);
+  const found = await getSingleTradeAccountById(session, id);
   if (!found) {
     throw new DirectoryDomainError("NOT_FOUND", "Trade account not found.", 404);
   }

@@ -9,16 +9,23 @@ import {
   verifyAccessToken,
 } from "./lib/auth/jwt";
 
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 function resolveTenantSlug(request: NextRequest): string {
-  const explicit = request.headers.get("x-tenant-slug");
-  if (explicit) {
-    return explicit;
+  if (process.env.NODE_ENV !== "production") {
+    const explicit = request.headers.get("x-tenant-slug");
+    if (explicit && /^[a-z0-9-]{2,64}$/i.test(explicit)) {
+      return explicit.toLowerCase();
+    }
   }
 
   const defaultSlug =
     process.env.NEXT_PUBLIC_DEFAULT_TENANT_SLUG ?? "al-meezan";
-  const hostHeader = request.headers.get("host") ?? "localhost:3000";
-  const hostname = hostHeader.split(":")[0].toLowerCase();
+  const hostHeader =
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    "localhost:3000";
+  const hostname = hostHeader.split(",")[0].trim().split(":")[0].toLowerCase();
 
   if (
     !hostname ||
@@ -38,31 +45,78 @@ function resolveTenantSlug(request: NextRequest): string {
   return subdomain === "www" ? defaultSlug : subdomain;
 }
 
+function isValidSameOriginMutation(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true; // Same-site non-browser / CLI or same-origin without Origin
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const targetHost = (
+      request.headers.get("x-forwarded-host") ??
+      request.headers.get("host") ??
+      ""
+    )
+      .split(",")[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(targetHost) && originHost === targetHost;
+  } catch {
+    return false;
+  }
+}
+
+function applySecurityHeaders(response: NextResponse, request: NextRequest, tenantSlug: string): NextResponse {
+  response.headers.set("x-tenant-slug", tenantSlug);
+  response.headers.set("x-frame-options", "DENY");
+  response.headers.set("x-content-type-options", "nosniff");
+  response.headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  response.headers.set("permissions-policy", "camera=(self), geolocation=(self), microphone=()");
+  response.headers.set("x-dns-prefetch-control", "off");
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  if (proto === "https" || request.url.startsWith("https://")) {
+    response.headers.set("strict-transport-security", "max-age=63072000; includeSubDomains");
+  }
+  return response;
+}
+
 function buildJsonAuthError(
-  code: "UNAUTHORIZED" | "FORBIDDEN",
+  code: "UNAUTHORIZED" | "FORBIDDEN" | "CSRF_ORIGIN_MISMATCH",
   message: string,
   status: 401 | 403,
-  tenantSlug: string
+  tenantSlug: string,
+  request: NextRequest
 ): NextResponse {
-  return NextResponse.json(
+  const res = NextResponse.json(
     {
       success: false,
       data: null,
       error: { code, message },
       meta: { timestamp: new Date().toISOString(), tenantSlug },
     },
-    { status, headers: { "x-tenant-slug": tenantSlug } }
+    { status }
   );
+  return applySecurityHeaders(res, request, tenantSlug);
 }
 
 /**
  * Next.js 16+ Edge Proxy (Replaces deprecated middleware.ts per AGENTS.md Rule 3).
- * Resolves white-label tenant context, verifies HS256 session JWTs, refreshes expired
- * access tokens transparently on page routes, and enforces RBAC route permissions.
+ * Enforces CSRF Origin checks, white-label tenant resolution, HS256 JWT verification,
+ * transparent refresh redirect, RBAC route permissions, and HTTP security headers.
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const { pathname, search } = request.nextUrl;
   const baseTenantSlug = resolveTenantSlug(request);
+
+  if (pathname.startsWith("/api/") && MUTATING_METHODS.has(request.method)) {
+    if (!isValidSameOriginMutation(request)) {
+      return buildJsonAuthError(
+        "CSRF_ORIGIN_MISMATCH",
+        "Cross-origin state-changing API request blocked.",
+        403,
+        baseTenantSlug,
+        request
+      );
+    }
+  }
 
   const accessCookie = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   const refreshCookie = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
@@ -81,7 +135,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       "UNAUTHORIZED",
       "Authentication required.",
       401,
-      tenantSlug
+      tenantSlug,
+      request
     );
   }
 
@@ -92,15 +147,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           "UNAUTHORIZED",
           "Authentication required.",
           401,
-          tenantSlug
+          tenantSlug,
+          request
         );
       }
       if (refreshCookie) {
         const refreshUrl = new URL("/api/auth/refresh", request.url);
         refreshUrl.searchParams.set("next", `${pathname}${search}`);
-        return NextResponse.redirect(refreshUrl);
+        return applySecurityHeaders(NextResponse.redirect(refreshUrl), request, tenantSlug);
       }
-      return NextResponse.redirect(new URL("/", request.url));
+      return applySecurityHeaders(NextResponse.redirect(new URL("/", request.url)), request, tenantSlug);
     }
 
     if (!hasRoutePermission(matchedRule, claims.permissions)) {
@@ -109,14 +165,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           "FORBIDDEN",
           `Missing required permission: ${matchedRule.requiredPermissions.join(" or ")}`,
           403,
-          tenantSlug
+          tenantSlug,
+          request
         );
       }
       const safeFallback =
         claims.homeRoute && claims.homeRoute !== pathname
           ? claims.homeRoute
           : "/unauthorized";
-      return NextResponse.redirect(new URL(safeFallback, request.url));
+      return applySecurityHeaders(NextResponse.redirect(new URL(safeFallback, request.url)), request, tenantSlug);
     }
   }
 
@@ -138,11 +195,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     request: { headers: requestHeaders },
   });
 
-  response.headers.set("x-tenant-slug", tenantSlug);
-  response.headers.set("x-frame-options", "DENY");
-  response.headers.set("x-content-type-options", "nosniff");
-
-  return response;
+  return applySecurityHeaders(response, request, tenantSlug);
 }
 
 export const config = {

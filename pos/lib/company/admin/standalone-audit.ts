@@ -4,7 +4,7 @@ import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 export interface StandaloneAuditInput {
   tenantId: string;
   actorUserId: string | null;
-  moduleName: "auth" | "notifications" | "sales" | "audit";
+  moduleName: "auth" | "rbac" | "notifications" | "sales" | "audit";
   actionType: string;
   entityTable: string;
   entityId: string;

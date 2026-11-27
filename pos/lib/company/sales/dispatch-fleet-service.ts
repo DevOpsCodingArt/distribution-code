@@ -1,23 +1,12 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
 import { inventoryBatches, stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
-import {
-  customers,
-  dispatchLoadSheets,
-  salesInvoices,
-  salesOrderLines,
-  salesOrders,
-} from "@/db/schema/06-customer-schemes-sales";
+import { customers, dispatchLoadSheets, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { paymentCollections } from "@/db/schema/08-finance-roznamcha-gl";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
-import {
-  buildSalesPermissions,
-  makeSalesCode,
-  sanitizeEpodPhotoKey,
-  writeSalesAudit,
-} from "./sales-route-helpers";
+import { buildSalesPermissions, makeSalesCode, sanitizeEpodPhotoKey, writeSalesAudit } from "./sales-route-helpers";
 import { createLoadSheetSchema, dispatchActionSchema, validateSalesSchema } from "./sales-schemas";
 import { type SalesAuditMeta, SalesDomainError } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
@@ -72,7 +61,10 @@ export async function createDispatchLoadSheet(
 
     const custIds = [...new Set(ordRows.map((o) => o.customerId))];
     const [custRows, allRes, allLines] = await Promise.all([
-      tx.select().from(customers).where(inArray(customers.id, custIds)),
+      tx
+        .select({ id: customers.id, shopOrBuyerName: customers.shopOrBuyerName })
+        .from(customers)
+        .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.id, custIds))),
       tx
         .select({
           id: stockReservations.id,
@@ -84,13 +76,25 @@ export async function createDispatchLoadSheet(
         })
         .from(stockReservations)
         .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
-        .where(and(inArray(stockReservations.salesOrderId, v.orderIds), eq(stockReservations.status, "ACTIVE_LOCK"))),
-      tx.select().from(salesOrderLines).where(inArray(salesOrderLines.salesOrderId, v.orderIds)),
+        .where(
+          and(
+            eq(stockReservations.tenantId, session.activeTenantId),
+            inArray(stockReservations.salesOrderId, v.orderIds),
+            eq(stockReservations.status, "ACTIVE_LOCK")
+          )
+        ),
+      tx
+        .select({ allocatedBatchId: salesOrderLines.allocatedBatchId })
+        .from(salesOrderLines)
+        .where(and(eq(salesOrderLines.tenantId, session.activeTenantId), inArray(salesOrderLines.salesOrderId, v.orderIds))),
     ]);
 
     const batchIds = [...new Set([...allRes.map((r) => r.batchId), ...allLines.map((l) => l.allocatedBatchId).filter((x): x is string => Boolean(x))])];
     const batchRows = batchIds.length
-      ? await tx.select({ id: inventoryBatches.id, cost: inventoryBatches.landedUnitCost }).from(inventoryBatches).where(inArray(inventoryBatches.id, batchIds))
+      ? await tx
+          .select({ id: inventoryBatches.id, cost: inventoryBatches.landedUnitCost })
+          .from(inventoryBatches)
+          .where(and(eq(inventoryBatches.tenantId, session.activeTenantId), inArray(inventoryBatches.id, batchIds)))
       : [];
     const costMap = new Map(batchRows.map((b) => [b.id, b.cost]));
     const custMap = new Map(custRows.map((c) => [c.id, c]));
@@ -123,18 +127,12 @@ export async function createDispatchLoadSheet(
         const [inv] = await tx
           .insert(salesInvoices)
           .values({
-            tenantId: session.activeTenantId,
-            salesOrderId: ord.id,
-            customerId: ord.customerId,
-            dispatchLoadSheetId: sheet.id,
-            invoiceNumber,
-            invoiceDate: v.dispatchDate,
+            tenantId: session.activeTenantId, salesOrderId: ord.id, customerId: ord.customerId,
+            dispatchLoadSheetId: sheet.id, invoiceNumber, invoiceDate: v.dispatchDate,
             grossAmount: ord.grossTotalAmount,
             totalDiscountAmount: fromCents(toCents(ord.bargainDiscountTotal) + toCents(ord.schemeDiscountTotal)),
-            totalTaxAmount: ord.taxTotalAmount,
-            netPayableAmount: ord.netPayableAmount,
-            balanceDueOnKhata: ord.netPayableAmount,
-            epodStatus: "IN_TRANSIT",
+            totalTaxAmount: ord.taxTotalAmount, netPayableAmount: ord.netPayableAmount,
+            balanceDueOnKhata: ord.netPayableAmount, epodStatus: "IN_TRANSIT",
           })
           .returning({ id: salesInvoices.id });
 
@@ -162,12 +160,14 @@ export async function createDispatchLoadSheet(
 
     await Promise.all(
       [...arDeltaByCust.entries()].map(([custId, delta]) => {
-        const cur = custMap.get(custId);
-        if (!cur) return Promise.resolve();
+        const deltaStr = fromCents(delta);
         return tx
           .update(customers)
-          .set({ currentOutstandingBalance: fromCents(toCents(cur.currentOutstandingBalance) + delta), lastOrderDate: v.dispatchDate })
-          .where(eq(customers.id, custId));
+          .set({
+            currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} + ${deltaStr}::numeric(14,2))`,
+            lastOrderDate: v.dispatchDate,
+          })
+          .where(and(eq(customers.id, custId), eq(customers.tenantId, session.activeTenantId)));
       })
     );
 
@@ -203,9 +203,15 @@ export async function handleDispatchAction(
       if (!sheet) throw new SalesDomainError("NOT_FOUND", "Load sheet not found.", 404);
 
       await tx.update(dispatchLoadSheets).set({ isDispatchedFromGate: true }).where(eq(dispatchLoadSheets.id, sheet.id));
-      const invs = await tx.select({ orderId: salesInvoices.salesOrderId }).from(salesInvoices).where(eq(salesInvoices.dispatchLoadSheetId, sheet.id));
+      const invs = await tx
+        .select({ orderId: salesInvoices.salesOrderId })
+        .from(salesInvoices)
+        .where(and(eq(salesInvoices.tenantId, session.activeTenantId), eq(salesInvoices.dispatchLoadSheetId, sheet.id)));
       if (invs.length > 0) {
-        await tx.update(salesOrders).set({ fulfillmentStatus: "INVOICED_DISPATCHED" }).where(inArray(salesOrders.id, invs.map((i) => i.orderId)));
+        await tx
+          .update(salesOrders)
+          .set({ fulfillmentStatus: "INVOICED_DISPATCHED" })
+          .where(and(eq(salesOrders.tenantId, session.activeTenantId), inArray(salesOrders.id, invs.map((i) => i.orderId))));
       }
       await writeSalesAudit(tx, {
         tenantId: session.activeTenantId,
@@ -220,55 +226,116 @@ export async function handleDispatchAction(
     }
 
     if (!v.invoiceId) throw new SalesDomainError("VALIDATION_ERROR", "invoiceId required.", 400);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${session.activeTenantId}|EPOD|${v.invoiceId}`}))`);
     const [inv] = await tx.select().from(salesInvoices).where(and(eq(salesInvoices.id, v.invoiceId), eq(salesInvoices.tenantId, session.activeTenantId))).limit(1);
     if (!inv) throw new SalesDomainError("NOT_FOUND", "Invoice not found.", 404);
+    if (inv.epodStatus !== "IN_TRANSIT") {
+      throw new SalesDomainError("VALIDATION_ERROR", `Delivery stop for ${inv.invoiceNumber} is already finalized (${inv.epodStatus}).`, 400);
+    }
 
     if (inv.dispatchLoadSheetId && !perms.canManageAllFleet) {
-      const [sheet] = await tx.select({ driver: dispatchLoadSheets.driverUserId }).from(dispatchLoadSheets).where(eq(dispatchLoadSheets.id, inv.dispatchLoadSheetId)).limit(1);
+      const [sheet] = await tx
+        .select({ driver: dispatchLoadSheets.driverUserId })
+        .from(dispatchLoadSheets)
+        .where(and(eq(dispatchLoadSheets.id, inv.dispatchLoadSheetId), eq(dispatchLoadSheets.tenantId, session.activeTenantId)))
+        .limit(1);
       if (sheet && sheet.driver !== session.userId) {
         throw new AuthError("FORBIDDEN", 403, "You can only confirm e-POD stops assigned to your own load sheet.");
       }
     }
 
     const photoKey = sanitizeEpodPhotoKey(session, v.epodPhotoKey);
-    const ordLines = await tx
-      .select({ productId: salesOrderLines.productId, batchId: salesOrderLines.allocatedBatchId, baseQty: salesOrderLines.orderedBaseQty, whId: salesOrders.warehouseId })
-      .from(salesOrderLines)
-      .innerJoin(salesOrders, eq(salesOrderLines.salesOrderId, salesOrders.id))
-      .where(eq(salesOrderLines.salesOrderId, inv.salesOrderId));
+    const consumedSlices = await tx
+      .select({
+        productId: stockReservations.productId,
+        batchId: stockReservations.batchId,
+        qty: stockReservations.reservedBaseQty,
+        whId: stockBalances.warehouseId,
+        landedCost: inventoryBatches.landedUnitCost,
+      })
+      .from(stockReservations)
+      .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
+      .innerJoin(inventoryBatches, eq(stockReservations.batchId, inventoryBatches.id))
+      .where(
+        and(
+          eq(stockReservations.tenantId, session.activeTenantId),
+          eq(stockReservations.salesOrderId, inv.salesOrderId),
+          eq(stockReservations.status, "CONSUMED_BY_INVOICE")
+        )
+      );
 
+    let reversedCogsCents = BI_ZERO;
     await Promise.all(
-      ordLines.map(async (l) => {
-        if (!l.batchId) return;
-        const q = toScale4(l.baseQty);
-        await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: l.whId, productId: l.productId, batchId: l.batchId, bucket: "IN_TRANSIT_GIT", deltaScale4: -q }).catch(() => undefined);
+      consumedSlices.map(async (s) => {
+        const q = toScale4(s.qty);
+        reversedCogsCents += roundDivHalfUp(toCents(s.landedCost) * q, BI_SCALE4);
+        await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: s.whId, productId: s.productId, batchId: s.batchId, bucket: "IN_TRANSIT_GIT", deltaScale4: -q });
         if (v.epodMode === "REJECTED_AT_DOORSTEP") {
-          await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: l.whId, productId: l.productId, batchId: l.batchId, bucket: "SALEABLE", deltaScale4: q });
+          await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: s.whId, productId: s.productId, batchId: s.batchId, bucket: "SALEABLE", deltaScale4: q });
         }
       })
     );
 
+    const isRejected = v.epodMode === "REJECTED_AT_DOORSTEP";
     await tx
       .update(salesInvoices)
-      .set({ epodStatus: v.epodMode, deliveryOtpCode: v.deliveryOtpCode, epodSignatureOrPhotoUrl: photoKey, deliveredAt: new Date() })
+      .set({
+        epodStatus: v.epodMode,
+        deliveryOtpCode: v.deliveryOtpCode,
+        epodSignatureOrPhotoUrl: photoKey,
+        deliveredAt: new Date(),
+        ...(isRejected ? { balanceDueOnKhata: "0.00" } : {}),
+      })
       .where(eq(salesInvoices.id, inv.id));
 
     await tx
       .update(salesOrders)
-      .set({ fulfillmentStatus: v.epodMode === "REJECTED_AT_DOORSTEP" ? "CANCELLED_OR_REJECTED" : "DELIVERED_FULL" })
+      .set({ fulfillmentStatus: isRejected ? "CANCELLED_OR_REJECTED" : "DELIVERED_FULL" })
       .where(eq(salesOrders.id, inv.salesOrderId));
 
-    const codCents = toCents(v.codCollectedRs);
-    if (codCents > BI_ZERO && v.epodMode !== "REJECTED_AT_DOORSTEP") {
-      await tx.insert(paymentCollections).values({
-        tenantId: session.activeTenantId,
-        customerId: inv.customerId,
-        collectedByUserId: session.userId,
-        provisionalReceiptNumber: makeSalesCode("COD"),
-        paymentMode: "CASH",
-        amountCollected: fromCents(codCents),
-        verificationStatus: "PROVISIONAL_COLLECTED_IN_FIELD",
-      });
+    if (isRejected) {
+      const dueCents = toCents(inv.balanceDueOnKhata);
+      if (dueCents > BI_ZERO) {
+        const dueStr = fromCents(dueCents);
+        await tx
+          .update(customers)
+          .set({ currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} - ${dueStr}::numeric(14,2))` })
+          .where(and(eq(customers.id, inv.customerId), eq(customers.tenantId, session.activeTenantId)));
+      }
+      const netCents = toCents(inv.netPayableAmount);
+      const revLines: GlJournalLineInput[] = [];
+      if (netCents > BI_ZERO) {
+        revLines.push({ accountCode: SYSTEM_GL_CODES.SALES_REVENUE, debitCents: netCents });
+        revLines.push({ accountCode: SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE, creditCents: netCents, partyCustomerId: inv.customerId });
+      }
+      if (reversedCogsCents > BI_ZERO) {
+        revLines.push({ accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: reversedCogsCents });
+        revLines.push({ accountCode: SYSTEM_GL_CODES.COGS_DISTRIBUTOR, creditCents: reversedCogsCents });
+      }
+      if (revLines.length >= 2) {
+        await postBalancedJournalEntryInTx(tx, {
+          tenantId: session.activeTenantId,
+          actorUserId: session.userId,
+          entryDate: new Date().toISOString().slice(0, 10),
+          sourceType: "ROUTE_DELIVERY_INVOICE",
+          sourceDocumentId: inv.id,
+          narration: `Doorstep Rejection Reversal ${inv.invoiceNumber}`,
+          lines: revLines,
+        });
+      }
+    } else {
+      const codCents = toCents(v.codCollectedRs);
+      if (codCents > BI_ZERO) {
+        await tx.insert(paymentCollections).values({
+          tenantId: session.activeTenantId,
+          customerId: inv.customerId,
+          collectedByUserId: session.userId,
+          provisionalReceiptNumber: makeSalesCode("COD"),
+          paymentMode: "CASH",
+          amountCollected: fromCents(codCents),
+          verificationStatus: "PROVISIONAL_COLLECTED_IN_FIELD",
+        });
+      }
     }
 
     await writeSalesAudit(tx, {

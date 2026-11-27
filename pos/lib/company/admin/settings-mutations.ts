@@ -1,31 +1,12 @@
 import { and, eq } from "drizzle-orm";
 import { withTenantContext } from "@/db";
-import {
-  brandDivisions,
-  globalUsers,
-  tenantBrandConfigs,
-  tenantBranches,
-  tenants,
-} from "@/db/schema/01-tenant-and-network";
+import { brandDivisions, globalUsers, tenantBrandConfigs, tenantBranches, tenants } from "@/db/schema/01-tenant-and-network";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
-import { hashSecret, verifySecret } from "@/lib/auth/password";
-import { evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/session";
+import { hashSecretAsync, verifySecretAsync } from "@/lib/auth/password";
+import { evictSessionCache, markSessionIdRevoked, type HydratedSessionPayload } from "@/lib/auth/session";
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
-import {
-  assertCompanyStaffSession,
-  assertWhiteLabelAccess,
-  sanitizeAdminMediaKey,
-  writeAdminAudit,
-} from "./admin-route-helpers";
-import {
-  branchSaveSchema,
-  brandingRulesSchema,
-  companyProfileSchema,
-  divisionCreateSchema,
-  passwordChangeSchema,
-  profileUpdateSchema,
-  validateAdminSchema,
-} from "./admin-schemas";
+import { assertCompanyStaffSession, assertWhiteLabelAccess, sanitizeAdminMediaKey, writeAdminAudit } from "./admin-route-helpers";
+import { branchSaveSchema, brandingRulesSchema, companyProfileSchema, divisionCreateSchema, passwordChangeSchema, profileUpdateSchema, validateAdminSchema } from "./admin-schemas";
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
 
 export async function updateMyProfile(
@@ -75,21 +56,25 @@ export async function changeMyPassword(
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
+  const newPasswordHash = await hashSecretAsync(v.newPassword);
+
   return withTenantContext(session.activeTenantId, async (tx) => {
     const [user] = await tx
       .select({ id: globalUsers.id, passwordHash: globalUsers.passwordHash })
       .from(globalUsers)
       .where(eq(globalUsers.id, session.userId))
       .limit(1);
-    if (!user || !verifySecret(v.currentPassword, user.passwordHash)) {
+    if (!user || !(await verifySecretAsync(v.currentPassword, user.passwordHash))) {
       throw new AdminDomainError("INVALID_PASSWORD", "Current password is incorrect.", 400);
     }
 
-    await tx.update(globalUsers).set({ passwordHash: hashSecret(v.newPassword) }).where(eq(globalUsers.id, user.id));
-    await tx
+    await tx.update(globalUsers).set({ passwordHash: newPasswordHash }).where(eq(globalUsers.id, user.id));
+    const revoked = await tx
       .update(authRefreshTokens)
       .set({ isRevoked: true })
-      .where(and(eq(authRefreshTokens.globalUserId, user.id), eq(authRefreshTokens.activeTenantId, session.activeTenantId)));
+      .where(and(eq(authRefreshTokens.globalUserId, user.id), eq(authRefreshTokens.activeTenantId, session.activeTenantId)))
+      .returning({ id: authRefreshTokens.id });
+    for (const r of revoked) markSessionIdRevoked(r.id);
 
     await writeAdminAudit(tx, {
       tenantId: session.activeTenantId,

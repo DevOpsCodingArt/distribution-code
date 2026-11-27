@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantContext, withTenantRead } from "@/db";
 import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { suppliers } from "@/db/schema/05-supplier-procurement-grn";
 import { customers } from "@/db/schema/06-customer-schemes-sales";
@@ -27,6 +27,7 @@ import { assertFinanceView } from "./finance-route-helpers";
 
 const BI_ZERO = BigInt(0);
 const DAY_MS = 86_400_000;
+const seededCoaTenants = new Set<string>();
 
 export async function getFinanceWorkspaceData(session: HydratedSessionPayload): Promise<FinanceWorkspacePayload> {
   assertFinanceView(session);
@@ -35,46 +36,66 @@ export async function getFinanceWorkspaceData(session: HydratedSessionPayload): 
   const canViewCoaAndGl =
     session.permissions.includes("pricing.view_cost") || session.permissions.includes("rbac.manage_users");
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    await ensureSystemControlAccountsInTx(tx, session.activeTenantId, [
-      SYSTEM_GL_CODES.CASH_ON_HAND,
-      SYSTEM_GL_CODES.BANK_MAIN,
-      SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE,
-      SYSTEM_GL_CODES.SUPPLIER_AP,
-    ]);
-
-    const [coaRows, entryRows, pdcRows, handoverRows, pendingCashRows, custRows, suppRows, memberRows] =
-      await Promise.all([
-        tx.select().from(chartOfAccounts).where(eq(chartOfAccounts.tenantId, session.activeTenantId)).orderBy(asc(chartOfAccounts.accountCode)),
-        tx.select().from(journalEntries).where(eq(journalEntries.tenantId, session.activeTenantId)).orderBy(desc(journalEntries.entryDate), desc(journalEntries.createdAt)).limit(150),
-        tx.select().from(postDatedChequeVault).where(eq(postDatedChequeVault.tenantId, session.activeTenantId)).orderBy(asc(postDatedChequeVault.chequeMaturityDate)).limit(150),
-        tx.select().from(salesmanEodHandovers).where(eq(salesmanEodHandovers.tenantId, session.activeTenantId)).orderBy(desc(salesmanEodHandovers.verifiedAt)).limit(60),
-        tx
-          .select({ collectedByUserId: paymentCollections.collectedByUserId, amountCollected: paymentCollections.amountCollected })
-          .from(paymentCollections)
-          .where(
-            and(
-              eq(paymentCollections.tenantId, session.activeTenantId),
-              eq(paymentCollections.paymentMode, "CASH"),
-              eq(paymentCollections.verificationStatus, "PROVISIONAL_COLLECTED_IN_FIELD"),
-              isNull(paymentCollections.eodHandoverId)
-            )
-          ),
-        tx.select({ id: customers.id, customerCode: customers.customerCode, shopOrBuyerName: customers.shopOrBuyerName }).from(customers).where(eq(customers.tenantId, session.activeTenantId)),
-        tx.select({ id: suppliers.id, supplierName: suppliers.supplierName }).from(suppliers).where(eq(suppliers.tenantId, session.activeTenantId)),
-        tx
-          .select({ id: globalUsers.id, fullName: globalUsers.fullName })
-          .from(tenantMemberships)
-          .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
-          .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.isActive, true)))
-          .orderBy(asc(globalUsers.fullName)),
+  if (!seededCoaTenants.has(session.activeTenantId)) {
+    await withTenantContext(session.activeTenantId, async (tx) => {
+      await ensureSystemControlAccountsInTx(tx, session.activeTenantId, [
+        SYSTEM_GL_CODES.CASH_ON_HAND,
+        SYSTEM_GL_CODES.BANK_MAIN,
+        SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE,
+        SYSTEM_GL_CODES.SUPPLIER_AP,
       ]);
+    });
+    seededCoaTenants.add(session.activeTenantId);
+  }
+
+  return withTenantRead(session.activeTenantId, async (rx) => {
+    const [coaRows, entryRows, pdcRows, handoverRows, pendingCashRows, memberRows] = await Promise.all([
+      rx.select().from(chartOfAccounts).where(eq(chartOfAccounts.tenantId, session.activeTenantId)).orderBy(asc(chartOfAccounts.accountCode)),
+      rx.select().from(journalEntries).where(eq(journalEntries.tenantId, session.activeTenantId)).orderBy(desc(journalEntries.entryDate), desc(journalEntries.createdAt)).limit(150),
+      rx.select().from(postDatedChequeVault).where(eq(postDatedChequeVault.tenantId, session.activeTenantId)).orderBy(asc(postDatedChequeVault.chequeMaturityDate)).limit(150),
+      rx.select().from(salesmanEodHandovers).where(eq(salesmanEodHandovers.tenantId, session.activeTenantId)).orderBy(desc(salesmanEodHandovers.verifiedAt)).limit(60),
+      rx
+        .select({ collectedByUserId: paymentCollections.collectedByUserId, amountCollected: paymentCollections.amountCollected })
+        .from(paymentCollections)
+        .where(
+          and(
+            eq(paymentCollections.tenantId, session.activeTenantId),
+            eq(paymentCollections.paymentMode, "CASH"),
+            eq(paymentCollections.verificationStatus, "PROVISIONAL_COLLECTED_IN_FIELD"),
+            isNull(paymentCollections.eodHandoverId)
+          )
+        ),
+      rx
+        .select({ id: globalUsers.id, fullName: globalUsers.fullName })
+        .from(tenantMemberships)
+        .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
+        .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.isActive, true)))
+        .orderBy(asc(globalUsers.fullName)),
+    ]);
 
     const entryIds = entryRows.map((e) => e.id);
     const lineRows =
       entryIds.length > 0
-        ? await tx.select().from(journalLines).where(and(eq(journalLines.tenantId, session.activeTenantId), inArray(journalLines.journalEntryId, entryIds)))
+        ? await rx.select().from(journalLines).where(and(eq(journalLines.tenantId, session.activeTenantId), inArray(journalLines.journalEntryId, entryIds)))
         : [];
+
+    const refCustIds = [...new Set([...pdcRows.map((p) => p.customerId), ...lineRows.map((l) => l.partyCustomerId).filter((id): id is string => Boolean(id))])];
+    const refSuppIds = [...new Set(lineRows.map((l) => l.partySupplierId).filter((id): id is string => Boolean(id)))];
+
+    const [custRows, suppRows] = await Promise.all([
+      refCustIds.length > 0
+        ? rx
+            .select({ id: customers.id, customerCode: customers.customerCode, shopOrBuyerName: customers.shopOrBuyerName })
+            .from(customers)
+            .where(and(eq(customers.tenantId, session.activeTenantId), inArray(customers.id, refCustIds)))
+        : Promise.resolve([]),
+      refSuppIds.length > 0
+        ? rx
+            .select({ id: suppliers.id, supplierName: suppliers.supplierName })
+            .from(suppliers)
+            .where(and(eq(suppliers.tenantId, session.activeTenantId), inArray(suppliers.id, refSuppIds)))
+        : Promise.resolve([]),
+    ]);
 
     const coaById = new Map(coaRows.map((c) => [c.id, c]));
     const coaByCode = new Map(coaRows.map((c) => [c.accountCode, c]));

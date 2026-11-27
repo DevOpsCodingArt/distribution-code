@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantRead } from "@/db";
 import {
   brandDivisions,
   globalUsers,
@@ -17,7 +17,7 @@ const FIELD_ROLES = new Set(["ORDER_TAKER_SFA", "VAN_SALESMAN", "DELIVERY_DRIVER
 
 export async function getStaffWorkspaceData(session: HydratedSessionPayload): Promise<StaffWorkspacePayload> {
   assertStaffAccess(session);
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (tx) => {
     const [memberships, branches, divisions, groups, overrides, beats, vanWarehouses] = await Promise.all([
       tx
         .select({

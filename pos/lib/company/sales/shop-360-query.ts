@@ -1,16 +1,12 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { withTenantRead } from "@/db";
 import { brandDivisions } from "@/db/schema/01-tenant-and-network";
 import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { customers, routeBeats, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { fromCents, fromScale4, toCents, toScale4 } from "@/lib/core-engine/money";
-import {
-  assertSalesWorkspaceAccess,
-  buildSalesPermissions,
-  findAssignedVanWarehouseIdInTx,
-} from "./sales-route-helpers";
+import { assertSalesWorkspaceAccess, buildSalesPermissions } from "./sales-route-helpers";
 import {
   type BuyerTier,
   type SalesCatalogProductDto,
@@ -48,16 +44,36 @@ export async function getShopWorkspaceData(
   params: { customerId: string | null; isWalkIn: boolean; warehouseId: string | null }
 ): Promise<ShopWorkspacePayload> {
   assertSalesWorkspaceAccess(session);
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, session.activeTenantId, session.userId);
-    const perms = buildSalesPermissions(session, lockedVanId);
-    if (perms.isDriverOnly) throw new SalesDomainError("FORBIDDEN", "Delivery drivers cannot open shop billing desk.", 403);
+  return withTenantRead(session.activeTenantId, async (tx) => {
+    const [vanRows, whRows, custRows] = await Promise.all([
+      tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(
+          and(
+            eq(warehouses.tenantId, session.activeTenantId),
+            eq(warehouses.warehouseType, "VAN_VEHICLE"),
+            eq(warehouses.assignedVehicleUserId, session.userId),
+            eq(warehouses.isActive, true)
+          )
+        )
+        .limit(1),
+      tx
+        .select({ id: warehouses.id, warehouseType: warehouses.warehouseType })
+        .from(warehouses)
+        .where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true)))
+        .orderBy(asc(warehouses.warehouseName)),
+      !params.isWalkIn && params.customerId
+        ? tx
+            .select()
+            .from(customers)
+            .where(and(eq(customers.id, params.customerId), eq(customers.tenantId, session.activeTenantId)))
+            .limit(1)
+        : Promise.resolve([]),
+    ]);
 
-    const whRows = await tx
-      .select({ id: warehouses.id, warehouseType: warehouses.warehouseType })
-      .from(warehouses)
-      .where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true)))
-      .orderBy(asc(warehouses.warehouseName));
+    const perms = buildSalesPermissions(session, vanRows[0]?.id ?? null);
+    if (perms.isDriverOnly) throw new SalesDomainError("FORBIDDEN", "Delivery drivers cannot open shop billing desk.", 403);
 
     const selectedWarehouseId =
       perms.lockedVanWarehouseId ??
@@ -71,15 +87,11 @@ export async function getShopWorkspaceData(
 
     if (!params.isWalkIn) {
       if (!params.customerId) throw new SalesDomainError("VALIDATION_ERROR", "Select a shop or Walk-In Cash Desk.", 400);
-      const [c] = await tx
-        .select()
-        .from(customers)
-        .where(and(eq(customers.id, params.customerId), eq(customers.tenantId, session.activeTenantId)))
-        .limit(1);
+      const c = custRows[0];
       if (!c) throw new SalesDomainError("NOT_FOUND", "Shop not found.", 404);
       activeTier = c.buyerTier;
       const [beat] = c.assignedRouteBeatId
-        ? await tx.select({ beatName: routeBeats.beatName }).from(routeBeats).where(eq(routeBeats.id, c.assignedRouteBeatId)).limit(1)
+        ? await tx.select({ beatName: routeBeats.beatName }).from(routeBeats).where(and(eq(routeBeats.id, c.assignedRouteBeatId), eq(routeBeats.tenantId, session.activeTenantId))).limit(1)
         : [];
       const lim = toCents(c.creditLimitAmount);
       const bal = toCents(c.currentOutstandingBalance);
@@ -133,7 +145,8 @@ export async function getShopWorkspaceData(
               and(
                 eq(stockBalances.tenantId, session.activeTenantId),
                 eq(stockBalances.warehouseId, selectedWarehouseId),
-                eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN")
+                eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN"),
+                gt(stockBalances.quantityInBaseUom, "0.0000")
               )
             )
             .orderBy(asc(inventoryBatches.expiryDate))

@@ -12,9 +12,14 @@ export const pgClient =
   globalForDb.postgresClient ??
   postgres(connectionString, {
     max: 10,
-    idle_timeout: 20,
-    connect_timeout: 10,
-    prepare: false, // Required for Supabase transaction pooler (port 6543)
+    idle_timeout: 120,
+    max_lifetime: 60 * 30,
+    connect_timeout: 15,
+    keep_alive: 30,
+    prepare: false, // Required for Supabase / PgBouncer transaction pooler (port 6543)
+    connection: {
+      application_name: "nexapos-web",
+    },
   });
 
 if (!globalForDb.postgresClient) {

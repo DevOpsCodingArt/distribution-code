@@ -6,8 +6,14 @@ import { tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { apiError, apiSuccess, type ApiEnvelope } from "@/lib/api-response";
-import { verifySecret } from "@/lib/auth/password";
+import { verifySecretAsync } from "@/lib/auth/password";
+import {
+  clearAuthFailures,
+  isRateLimited,
+  recordAuthFailure,
+} from "@/lib/auth/rate-limit";
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
+import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { StorageDomainError } from "@/lib/storage/types";
 import { type SalesAuditMeta, SalesDomainError, type SalesPermissionsDto } from "./sales-types";
@@ -81,9 +87,20 @@ export async function findAssignedVanWarehouseIdInTx(
 export async function verifyManagerOverridePinInTx(
   tx: DatabaseTransaction,
   tenantId: string,
-  pin: string | null | undefined
+  pin: string | null | undefined,
+  actorUserId?: string
 ): Promise<string | null> {
   if (!pin || pin.trim().length < 4) return null;
+  const rateKey = `pin:${tenantId}:${actorUserId ?? "staff"}`;
+  const limit = isRateLimited(rateKey, 5);
+  if (limit.limited) {
+    throw new SalesDomainError(
+      "PIN_LOCKED_OUT",
+      `Too many invalid Manager PIN attempts. Try again in ${limit.retryAfterSeconds}s.`,
+      429
+    );
+  }
+
   const managers = await tx
     .select({ userId: tenantMemberships.globalUserId, hash: tenantMemberships.managerOverridePinHash })
     .from(tenantMemberships)
@@ -95,9 +112,24 @@ export async function verifyManagerOverridePinInTx(
         isNotNull(tenantMemberships.managerOverridePinHash)
       )
     );
+  const trimmedPin = pin.trim();
   for (const m of managers) {
-    if (verifySecret(pin.trim(), m.hash)) return m.userId;
+    if (await verifySecretAsync(trimmedPin, m.hash)) {
+      clearAuthFailures(rateKey);
+      return m.userId;
+    }
   }
+
+  const fails = recordAuthFailure(rateKey, 15 * 60_000);
+  void writeStandaloneAuditSafe({
+    tenantId,
+    actorUserId: actorUserId ?? null,
+    moduleName: "rbac",
+    actionType: "MANAGER_PIN_FAILED",
+    entityTable: "tenant_memberships",
+    entityId: actorUserId ?? tenantId,
+    newValues: { failedAttemptsInWindow: fails },
+  });
   return null;
 }
 

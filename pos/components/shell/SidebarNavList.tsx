@@ -45,6 +45,7 @@ export function SidebarNavList({
             ) : null}
             <Link
               href={tab.href}
+              prefetch={false}
               onClick={onNavigate}
               title={collapsed ? tab.label : undefined}
               className={`group flex items-center ${

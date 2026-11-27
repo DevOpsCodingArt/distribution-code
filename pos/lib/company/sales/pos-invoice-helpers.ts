@@ -5,7 +5,7 @@ import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-
 import { customers, posShiftSessions, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { paymentCollections } from "@/db/schema/08-finance-roznamcha-gl";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
-import { fromCents, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, toScale4 } from "@/lib/core-engine/money";
 import { makeSalesCode } from "./sales-route-helpers";
 import type { CreditGateStatus } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
@@ -135,20 +135,28 @@ export async function finalizeImmediateInvoiceInTx(
     .returning({ id: salesInvoices.id });
 
   if (activeShift && params.cashCents > BI_ZERO) {
+    const cashDeltaStr = fromCents(params.cashCents);
     await tx
       .update(posShiftSessions)
-      .set({ systemExpectedCash: fromCents(toCents(activeShift.systemExpectedCash) + params.cashCents) })
-      .where(eq(posShiftSessions.id, activeShift.id));
+      .set({ systemExpectedCash: sql`(${posShiftSessions.systemExpectedCash} + ${cashDeltaStr}::numeric(14,2))` })
+      .where(and(eq(posShiftSessions.id, activeShift.id), eq(posShiftSessions.tenantId, params.tenantId)));
   }
 
   const arDeltaCents = params.mode === "VAN_SALE" ? params.cashCents + params.creditDeltaCents : params.creditDeltaCents;
   if (arDeltaCents > BI_ZERO) {
+    const arDeltaStr = fromCents(arDeltaCents);
     await tx
       .update(customers)
-      .set({ currentOutstandingBalance: fromCents(toCents(params.customerBalance) + arDeltaCents), lastOrderDate: todayIso })
-      .where(eq(customers.id, params.customerId));
+      .set({
+        currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} + ${arDeltaStr}::numeric(14,2))`,
+        lastOrderDate: todayIso,
+      })
+      .where(and(eq(customers.id, params.customerId), eq(customers.tenantId, params.tenantId)));
   } else {
-    await tx.update(customers).set({ lastOrderDate: todayIso }).where(eq(customers.id, params.customerId));
+    await tx
+      .update(customers)
+      .set({ lastOrderDate: todayIso })
+      .where(and(eq(customers.id, params.customerId), eq(customers.tenantId, params.tenantId)));
   }
 
   if (params.mode === "VAN_SALE" && params.cashCents > BI_ZERO) {

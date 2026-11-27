@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gt } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantRead } from "@/db";
 import {
   brandDivisions,
   globalUsers,
@@ -20,10 +20,10 @@ export async function getSettingsWorkspaceData(
     session.permissions.includes("settings.white_label") || session.permissions.includes("rbac.manage_users");
   const canManageAnnouncements = session.permissions.includes("notifications.manage_announcements");
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (rx) => {
     const now = new Date();
-    const [[userRow], myTokens] = await Promise.all([
-      tx
+    const [[userRow], myTokens, tenantRows, brandRows, branchRows, divisionRows] = await Promise.all([
+      rx
         .select({
           id: globalUsers.id,
           fullName: globalUsers.fullName,
@@ -35,7 +35,7 @@ export async function getSettingsWorkspaceData(
         .from(globalUsers)
         .where(eq(globalUsers.id, session.userId))
         .limit(1),
-      tx
+      rx
         .select()
         .from(authRefreshTokens)
         .where(
@@ -48,6 +48,26 @@ export async function getSettingsWorkspaceData(
         )
         .orderBy(desc(authRefreshTokens.createdAt))
         .limit(20),
+      canWhiteLabel
+        ? rx.select().from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1)
+        : Promise.resolve([]),
+      canWhiteLabel
+        ? rx.select().from(tenantBrandConfigs).where(eq(tenantBrandConfigs.tenantId, session.activeTenantId)).limit(1)
+        : Promise.resolve([]),
+      canWhiteLabel
+        ? rx
+            .select()
+            .from(tenantBranches)
+            .where(eq(tenantBranches.tenantId, session.activeTenantId))
+            .orderBy(desc(tenantBranches.isHeadOffice), asc(tenantBranches.branchName))
+        : Promise.resolve([]),
+      canWhiteLabel
+        ? rx
+            .select()
+            .from(brandDivisions)
+            .where(eq(brandDivisions.tenantId, session.activeTenantId))
+            .orderBy(asc(brandDivisions.divisionName))
+        : Promise.resolve([]),
     ]);
 
     if (!userRow) throw new AdminDomainError("NOT_FOUND", "User profile not found.", 404);
@@ -58,21 +78,8 @@ export async function getSettingsWorkspaceData(
     let divisions: SettingsWorkspacePayload["divisions"] = [];
 
     if (canWhiteLabel) {
-      const [[tenantRow], [brandRow], branchRows, divisionRows] = await Promise.all([
-        tx.select().from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
-        tx.select().from(tenantBrandConfigs).where(eq(tenantBrandConfigs.tenantId, session.activeTenantId)).limit(1),
-        tx
-          .select()
-          .from(tenantBranches)
-          .where(eq(tenantBranches.tenantId, session.activeTenantId))
-          .orderBy(desc(tenantBranches.isHeadOffice), asc(tenantBranches.branchName)),
-        tx
-          .select()
-          .from(brandDivisions)
-          .where(eq(brandDivisions.tenantId, session.activeTenantId))
-          .orderBy(asc(brandDivisions.divisionName)),
-      ]);
-
+      const tenantRow = tenantRows[0];
+      const brandRow = brandRows[0];
       if (tenantRow) {
         company = {
           id: tenantRow.id,

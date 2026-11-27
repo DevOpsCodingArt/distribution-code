@@ -107,7 +107,12 @@ export async function createSaleOrOrder(
     const prodMap = new Map(prodRows.map((p) => [p.id, p]));
     const uomMap = new Map(uomRows.map((u) => [`${u.productId}|${u.uomName}`, u.conversionToBaseQty]));
     const tierMap = new Map(tierRows.map((t) => [`${t.productId}|${t.buyerTier}`, t]));
-    const managerPinUserId = await verifyManagerOverridePinInTx(tx, session.activeTenantId, v.managerOverridePin);
+    const managerPinUserId = await verifyManagerOverridePinInTx(
+      tx,
+      session.activeTenantId,
+      v.managerOverridePin,
+      session.userId
+    );
 
     let grossTotalCents = BI_ZERO;
     let itemDiscountTotalCents = BI_ZERO;

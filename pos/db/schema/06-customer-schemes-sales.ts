@@ -620,6 +620,16 @@ export const salesInvoices = pgTable(
       table.customerId,
       table.invoiceDate
     ),
+    index("idx_invoices_tenant_open_khata").on(
+      table.tenantId,
+      table.customerId,
+      table.balanceDueOnKhata
+    ),
+    index("idx_invoices_tenant_date_epod").on(
+      table.tenantId,
+      table.invoiceDate,
+      table.epodStatus
+    ),
     index("idx_invoices_tenant_load_sheet").on(
       table.tenantId,
       table.dispatchLoadSheetId

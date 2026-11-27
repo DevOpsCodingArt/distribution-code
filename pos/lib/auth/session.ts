@@ -1,31 +1,23 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { cookies } from "next/headers";
-import type { NextResponse } from "next/server";
+import { cache } from "react";
 import { db } from "@/db";
-import { globalUsers } from "@/db/schema/01-tenant-and-network";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
+import { applyAuthCookies, clearAuthCookies, isHttpsRequest, REFRESH_LONG_TTL_SECONDS, REFRESH_SHORT_TTL_SECONDS } from "./auth-cookies";
 import { resolveHomeRouteForSession } from "./home-route";
-import {
-  ACCESS_TOKEN_COOKIE,
-  ACCESS_TOKEN_TTL_SECONDS,
-  REFRESH_TOKEN_COOKIE,
-  signAccessToken,
-  verifyAccessToken,
-} from "./jwt";
+import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, signAccessToken, verifyAccessToken } from "./jwt";
 import type { PersonaRoleType } from "./permissions-catalog";
 import {
-  evictSessionCache,
-  getCachedSession,
-  loadTenantAuthContextAndPermissions,
-  loadUserMembershipsAcrossTenants,
-  primeSessionCache,
-  type BrandThemeSummary,
-  type MembershipSummary,
+  buildBrandThemeSummary, computeEffectivePermissions, evictSessionCache, fetchFullSessionInSingleQuery,
+  getCachedSession, isSessionIdRevoked, loadTenantAuthContextAndPermissions, loadUserMembershipsAcrossTenants,
+  markSessionIdRevoked, primeSessionCache, type BrandThemeSummary, type MembershipSummary,
 } from "./session-queries";
 
-export const REFRESH_SHORT_TTL_SECONDS = 60 * 60 * 24; // 24 hours
-export const REFRESH_LONG_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
+export {
+  applyAuthCookies, clearAuthCookies, evictSessionCache, isHttpsRequest, loadTenantAuthContextAndPermissions,
+  loadUserMembershipsAcrossTenants, markSessionIdRevoked, primeSessionCache, REFRESH_LONG_TTL_SECONDS, REFRESH_SHORT_TTL_SECONDS,
+};
 
 export interface PreloadedGlobalUser {
   id: string;
@@ -80,13 +72,6 @@ export class AuthError extends Error {
   }
 }
 
-export {
-  evictSessionCache,
-  loadTenantAuthContextAndPermissions,
-  loadUserMembershipsAcrossTenants,
-  primeSessionCache,
-};
-
 export function hashRefreshToken(rawToken: string): string {
   return createHash("sha256").update(rawToken).digest("hex");
 }
@@ -98,10 +83,10 @@ export function pickActiveMembership(
   return (
     (preferredTenantIdOrSlug
       ? memberships.find(
-        (m) =>
-          m.tenantId === preferredTenantIdOrSlug ||
-          m.tenantSlug === preferredTenantIdOrSlug
-      )
+          (m) =>
+            m.tenantId === preferredTenantIdOrSlug ||
+            m.tenantSlug === preferredTenantIdOrSlug
+        )
       : undefined) ?? memberships[0]
   );
 }
@@ -119,7 +104,7 @@ export function buildHydratedSessionPayload(params: {
   const homeRoute = resolveHomeRouteForSession(active.roleType, permissions);
   const orderScope =
     permissions.includes("orders.scope_self_only") &&
-      !permissions.includes("orders.scope_any_customer")
+    !permissions.includes("orders.scope_any_customer")
       ? "SELF_ONLY"
       : "ANY_CUSTOMER";
 
@@ -159,52 +144,34 @@ export function buildHydratedSessionPayload(params: {
 export async function hydrateSessionForUserAndTenant(
   globalUserId: string,
   preferredTenantIdOrSlug?: string | null,
-  preloadedUser?: PreloadedGlobalUser
+  preloadedUser?: PreloadedGlobalUser,
+  sessionTokenId?: string | null
 ): Promise<HydratedSessionPayload | null> {
-  let userRow = preloadedUser;
-  if (!userRow) {
-    const [fetched] = await db
-      .select({
-        id: globalUsers.id,
-        fullName: globalUsers.fullName,
-        email: globalUsers.email,
-        phone: globalUsers.phone,
-        isPlatformSuperAdmin: globalUsers.isPlatformSuperAdmin,
-        isActive: globalUsers.isActive,
-      })
-      .from(globalUsers)
-      .where(eq(globalUsers.id, globalUserId))
-      .limit(1);
-    userRow = fetched;
-  }
+  if (preloadedUser && !preloadedUser.isActive) return null;
 
-  if (!userRow || !userRow.isActive) {
+  const row = await fetchFullSessionInSingleQuery({
+    globalUserId,
+    preferredTenantIdOrSlug,
+    sessionTokenId,
+  });
+
+  if (!row?.userRow || !row.userRow.isActive || !row.sidValid || !row.activeMembership) {
     return null;
   }
 
-  const memberships = await loadUserMembershipsAcrossTenants(userRow.id);
-  if (memberships.length === 0) {
-    return null;
-  }
-
-  const active = pickActiveMembership(memberships, preferredTenantIdOrSlug);
-  const { brandConfig, branchName, permissions } =
-    await loadTenantAuthContextAndPermissions({
-      tenantId: active.tenantId,
-      membershipId: active.membershipId,
+  const active = row.activeMembership;
+  return buildHydratedSessionPayload({
+    user: row.userRow,
+    memberships: row.memberships ?? [active],
+    active,
+    brandConfig: buildBrandThemeSummary(row.brand, active.tradeName),
+    branchName: row.branchName ?? null,
+    permissions: computeEffectivePermissions({
       roleType: active.roleType,
       permissionGroupId: active.permissionGroupId,
-      branchId: active.branchId,
-      fallbackBrandName: active.tradeName,
-    });
-
-  return buildHydratedSessionPayload({
-    user: userRow,
-    memberships,
-    active,
-    brandConfig,
-    branchName,
-    permissions,
+      groupSlugs: row.groupSlugs,
+      overrides: row.overrides,
+    }),
   });
 }
 
@@ -221,18 +188,22 @@ export async function createSessionTokens(params: {
     : REFRESH_SHORT_TTL_SECONDS;
   const expiresAt = new Date(Date.now() + refreshTtl * 1000);
 
-  await db.insert(authRefreshTokens).values({
-    globalUserId: session.userId,
-    activeTenantId: session.activeTenantId,
-    tokenHash: hashRefreshToken(rawRefreshToken),
-    deviceName: deviceName ?? "Web Browser Terminal",
-    ipAddress: ipAddress ?? null,
-    isRevoked: false,
-    expiresAt,
-  });
+  const [inserted] = await db
+    .insert(authRefreshTokens)
+    .values({
+      globalUserId: session.userId,
+      activeTenantId: session.activeTenantId,
+      tokenHash: hashRefreshToken(rawRefreshToken),
+      deviceName: deviceName ?? "Web Browser Terminal",
+      ipAddress: ipAddress ?? null,
+      isRevoked: false,
+      expiresAt,
+    })
+    .returning({ id: authRefreshTokens.id });
 
   const accessToken = await signAccessToken({
     sub: session.userId,
+    sid: inserted?.id ?? null,
     activeTenantId: session.activeTenantId,
     tenantSlug: session.activeTenantSlug,
     membershipId: session.membershipId,
@@ -246,76 +217,16 @@ export async function createSessionTokens(params: {
   return { accessToken, rawRefreshToken };
 }
 
-export function isHttpsRequest(request: Request): boolean {
-  const forwarded = request.headers.get("x-forwarded-proto");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim() === "https";
-  }
-  return request.url.startsWith("https://");
-}
-
-export function applyAuthCookies(
-  response: NextResponse,
-  params: {
-    accessToken: string;
-    rawRefreshToken?: string;
-    rememberTerminal?: boolean;
-    secure?: boolean;
-  }
-): void {
-  const isSecure = params.secure ?? false;
-  response.cookies.set(ACCESS_TOKEN_COOKIE, params.accessToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure: isSecure,
-    maxAge: ACCESS_TOKEN_TTL_SECONDS,
-  });
-
-  if (params.rawRefreshToken) {
-    response.cookies.set(REFRESH_TOKEN_COOKIE, params.rawRefreshToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      secure: isSecure,
-      maxAge: params.rememberTerminal
-        ? REFRESH_LONG_TTL_SECONDS
-        : REFRESH_SHORT_TTL_SECONDS,
-    });
-  }
-}
-
-export function clearAuthCookies(
-  response: NextResponse,
-  secure = false
-): void {
-  response.cookies.set(ACCESS_TOKEN_COOKIE, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure,
-    maxAge: 0,
-  });
-  response.cookies.set(REFRESH_TOKEN_COOKIE, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    secure,
-    maxAge: 0,
-  });
-}
-
-/**
- * Resolves the authenticated server session from Next.js 16 async `cookies()`.
- * Checks the short-lived server cache first for instant redirect & tab switching.
- */
-export async function getServerSession(): Promise<HydratedSessionPayload | null> {
+async function resolveServerSessionInternal(): Promise<HydratedSessionPayload | null> {
   const cookieStore = await cookies();
   const accessCookie = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
 
   if (accessCookie) {
     const claims = await verifyAccessToken(accessCookie);
     if (claims) {
+      if (isSessionIdRevoked(claims.sid)) {
+        return null;
+      }
       const cached = getCachedSession<HydratedSessionPayload>(
         claims.sub,
         claims.activeTenantId
@@ -323,7 +234,12 @@ export async function getServerSession(): Promise<HydratedSessionPayload | null>
       if (cached) {
         return cached;
       }
-      return hydrateSessionForUserAndTenant(claims.sub, claims.activeTenantId);
+      return hydrateSessionForUserAndTenant(
+        claims.sub,
+        claims.activeTenantId,
+        undefined,
+        claims.sid
+      );
     }
   }
 
@@ -334,6 +250,7 @@ export async function getServerSession(): Promise<HydratedSessionPayload | null>
 
   const [tokenRow] = await db
     .select({
+      id: authRefreshTokens.id,
       globalUserId: authRefreshTokens.globalUserId,
       activeTenantId: authRefreshTokens.activeTenantId,
     })
@@ -347,7 +264,7 @@ export async function getServerSession(): Promise<HydratedSessionPayload | null>
     )
     .limit(1);
 
-  if (!tokenRow) {
+  if (!tokenRow || isSessionIdRevoked(tokenRow.id)) {
     return null;
   }
 
@@ -363,9 +280,18 @@ export async function getServerSession(): Promise<HydratedSessionPayload | null>
 
   return hydrateSessionForUserAndTenant(
     tokenRow.globalUserId,
-    tokenRow.activeTenantId
+    tokenRow.activeTenantId,
+    undefined,
+    tokenRow.id
   );
 }
+
+/**
+ * Per-request memoized (`React.cache`) + 5m LRU cached server session resolver.
+ */
+export const getServerSession: () => Promise<HydratedSessionPayload | null> = cache(
+  resolveServerSessionInternal
+);
 
 export async function requirePermission(
   permissionSlug: string

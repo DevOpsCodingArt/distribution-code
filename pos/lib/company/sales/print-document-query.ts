@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantRead } from "@/db";
 import { globalUsers, tenantBranches, tenantBrandConfigs, tenants } from "@/db/schema/01-tenant-and-network";
 import { products } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
@@ -17,7 +17,7 @@ import type {
   PrintBrandHeaderDto,
   PrintableSalesDocDto,
 } from "./print-document-types";
-import { assertSalesWorkspaceAccess, buildSalesPermissions, findAssignedVanWarehouseIdInTx } from "./sales-route-helpers";
+import { assertSalesWorkspaceAccess, buildSalesPermissions } from "./sales-route-helpers";
 import { SalesDomainError } from "./sales-types";
 
 export type {
@@ -38,18 +38,29 @@ export async function getPrintableDocumentData(
   assertSalesWorkspaceAccess(session);
   const tenantId = session.activeTenantId;
 
-  return withTenantContext(tenantId, async (tx) => {
-    const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, tenantId, session.userId);
-    const perms = buildSalesPermissions(session, lockedVanId);
-    if (!perms.canPrintDocs) {
-      throw new AuthError("FORBIDDEN", 403, "Requires sales.print_documents permission.");
-    }
-
-    const [[tenantRow], [brandRow], [branchRow]] = await Promise.all([
+  return withTenantRead(tenantId, async (tx) => {
+    const [vanRows, [tenantRow], [brandRow], [branchRow]] = await Promise.all([
+      tx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(
+          and(
+            eq(warehouses.tenantId, tenantId),
+            eq(warehouses.warehouseType, "VAN_VEHICLE"),
+            eq(warehouses.assignedVehicleUserId, session.userId),
+            eq(warehouses.isActive, true)
+          )
+        )
+        .limit(1),
       tx.select({ taxNo: tenants.taxRegistrationNumber, strn: tenants.salesTaxNumber }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
       tx.select().from(tenantBrandConfigs).where(eq(tenantBrandConfigs.tenantId, tenantId)).limit(1),
       tx.select().from(tenantBranches).where(eq(tenantBranches.tenantId, tenantId)).orderBy(asc(tenantBranches.createdAt)).limit(1),
     ]);
+
+    const perms = buildSalesPermissions(session, vanRows[0]?.id ?? null);
+    if (!perms.canPrintDocs) {
+      throw new AuthError("FORBIDDEN", 403, "Requires sales.print_documents permission.");
+    }
 
     const brand: PrintBrandHeaderDto = {
       displayBrandName: brandRow?.displayBrandName ?? session.activeTenantTradeName,

@@ -1,11 +1,15 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
 import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { routeBeats } from "@/db/schema/06-customer-schemes-sales";
-import { hashSecret } from "@/lib/auth/password";
-import { evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/session";
+import { hashSecretAsync } from "@/lib/auth/password";
+import {
+  evictSessionCache,
+  markSessionIdRevoked,
+  type HydratedSessionPayload,
+} from "@/lib/auth/session";
 import { assertStaffAccess, writeAdminAudit } from "./admin-route-helpers";
 import {
   fieldAssignmentSchema,
@@ -30,6 +34,11 @@ export async function onboardStaffMember(
     throw new AdminDomainError("FORBIDDEN", "Only RBAC administrators can assign OWNER_CEO.", 403);
   }
 
+  const [passwordHash, pinHash] = await Promise.all([
+    v.password ? hashSecretAsync(v.password) : Promise.resolve(null),
+    v.managerOverridePin ? hashSecretAsync(v.managerOverridePin) : Promise.resolve(null),
+  ]);
+
   return withTenantContext(session.activeTenantId, async (tx) => {
     const [existingUser] = await tx
       .select({ id: globalUsers.id })
@@ -41,12 +50,12 @@ export async function onboardStaffMember(
     if (existingUser) {
       userId = existingUser.id;
     } else {
-      if (!v.password) {
+      if (!passwordHash) {
         throw new AdminDomainError("VALIDATION_ERROR", "Initial password (min 6 chars) is required for a new user.", 400);
       }
       const [createdUser] = await tx
         .insert(globalUsers)
-        .values({ phone: v.phone, email: v.email, fullName: v.fullName, passwordHash: hashSecret(v.password) })
+        .values({ phone: v.phone, email: v.email, fullName: v.fullName, passwordHash })
         .returning({ id: globalUsers.id });
       userId = createdUser.id;
     }
@@ -74,7 +83,7 @@ export async function onboardStaffMember(
         roleType: v.roleType,
         permissionGroupId: v.permissionGroupId,
         employeeCode: v.employeeCode,
-        managerOverridePinHash: v.managerOverridePin ? hashSecret(v.managerOverridePin) : null,
+        managerOverridePinHash: pinHash,
         isActive: true,
       })
       .returning({ id: tenantMemberships.id });
@@ -105,6 +114,11 @@ export async function updateStaffMember(
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
+  const [newPassHash, newPinHash] = await Promise.all([
+    v.newPassword ? hashSecretAsync(v.newPassword) : Promise.resolve(null),
+    v.managerOverridePin ? hashSecretAsync(v.managerOverridePin) : Promise.resolve(null),
+  ]);
+
   return withTenantContext(session.activeTenantId, async (tx) => {
     const [existing] = await tx
       .select()
@@ -121,14 +135,39 @@ export async function updateStaffMember(
       if (cnt <= 1) throw new AdminDomainError("LAST_OWNER_PROTECTED", "Cannot demote the last active Owner / CEO.", 400);
     }
 
-    await tx
-      .update(globalUsers)
-      .set({
-        fullName: v.fullName,
-        email: v.email,
-        ...(v.newPassword ? { passwordHash: hashSecret(v.newPassword) } : {}),
-      })
-      .where(eq(globalUsers.id, existing.globalUserId));
+    await tx.execute(sql`SELECT set_config('app.current_user_id', ${existing.globalUserId}, true)`);
+    const [[targetUser], externalMems] = await Promise.all([
+      tx
+        .select({ isSuper: globalUsers.isPlatformSuperAdmin })
+        .from(globalUsers)
+        .where(eq(globalUsers.id, existing.globalUserId))
+        .limit(1),
+      tx
+        .select({ id: tenantMemberships.id })
+        .from(tenantMemberships)
+        .where(and(eq(tenantMemberships.globalUserId, existing.globalUserId), ne(tenantMemberships.tenantId, session.activeTenantId)))
+        .limit(1),
+    ]);
+
+    const isSharedOrSuper = Boolean(targetUser?.isSuper || externalMems.length > 0);
+    if (isSharedOrSuper && existing.globalUserId !== session.userId) {
+      if (newPassHash) {
+        throw new AdminDomainError(
+          "SHARED_GLOBAL_ACCOUNT",
+          "This user belongs to multiple organizations; they must change their own password in Settings.",
+          403
+        );
+      }
+    } else {
+      await tx
+        .update(globalUsers)
+        .set({
+          fullName: v.fullName,
+          email: v.email,
+          ...(newPassHash ? { passwordHash: newPassHash } : {}),
+        })
+        .where(eq(globalUsers.id, existing.globalUserId));
+    }
 
     await tx
       .update(tenantMemberships)
@@ -138,7 +177,7 @@ export async function updateStaffMember(
         branchId: v.branchId,
         brandDivisionId: v.brandDivisionId,
         permissionGroupId: v.permissionGroupId,
-        ...(v.managerOverridePin ? { managerOverridePinHash: hashSecret(v.managerOverridePin) } : {}),
+        ...(newPinHash ? { managerOverridePinHash: newPinHash } : {}),
       })
       .where(eq(tenantMemberships.id, existing.id));
 
@@ -150,7 +189,7 @@ export async function updateStaffMember(
       entityTable: "tenant_memberships",
       entityId: existing.id,
       oldValues: { roleType: existing.roleType, branchId: existing.branchId, employeeCode: existing.employeeCode, permissionGroupId: existing.permissionGroupId },
-      newValues: { roleType: v.roleType, branchId: v.branchId, employeeCode: v.employeeCode, permissionGroupId: v.permissionGroupId, pinUpdated: Boolean(v.managerOverridePin), passwordReset: Boolean(v.newPassword) },
+      newValues: { roleType: v.roleType, branchId: v.branchId, employeeCode: v.employeeCode, permissionGroupId: v.permissionGroupId, pinUpdated: Boolean(newPinHash), passwordReset: Boolean(newPassHash) },
       meta,
     });
 
@@ -192,10 +231,12 @@ export async function setStaffActiveStatus(
 
     await tx.update(tenantMemberships).set({ isActive: v.isActive }).where(eq(tenantMemberships.id, existing.id));
     if (!v.isActive) {
-      await tx
+      const revoked = await tx
         .update(authRefreshTokens)
         .set({ isRevoked: true })
-        .where(and(eq(authRefreshTokens.globalUserId, existing.globalUserId), eq(authRefreshTokens.activeTenantId, session.activeTenantId)));
+        .where(and(eq(authRefreshTokens.globalUserId, existing.globalUserId), eq(authRefreshTokens.activeTenantId, session.activeTenantId)))
+        .returning({ id: authRefreshTokens.id });
+      for (const r of revoked) markSessionIdRevoked(r.id);
     }
 
     await writeAdminAudit(tx, {

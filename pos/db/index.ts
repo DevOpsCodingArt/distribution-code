@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import type { Sql } from "postgres";
 import { pgClient } from "./client";
 import * as schema from "./schema";
 
@@ -15,8 +16,108 @@ export type DatabaseTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
 >[0];
 
+export type DatabaseReader = PostgresJsDatabase<typeof schema>;
+
+interface QueuedReadItem {
+  query: ReturnType<Sql["unsafe"]>;
+  resolve: (val: unknown) => void;
+  reject: (err: unknown) => void;
+}
+
+function createPipelinedReadProxy(reserved: Awaited<ReturnType<typeof pgClient.reserve>>, tenantId: string): Sql {
+  let queue: QueuedReadItem[] = [];
+  let scheduled = false;
+
+  const flush = (): void => {
+    scheduled = false;
+    const batchItems = queue;
+    queue = [];
+    if (batchItems.length === 0) return;
+
+    const beginQ = reserved.unsafe("BEGIN READ ONLY", [], { prepare: false, simple: false });
+    const rlsQ = reserved.unsafe(
+      "SELECT set_config('app.current_tenant_id', $1, true)",
+      [tenantId],
+      { prepare: false, simple: false }
+    );
+    const commitQ = reserved.unsafe("COMMIT", [], { prepare: false, simple: false });
+
+    void reserved
+      .batch([beginQ, rlsQ, ...batchItems.map((b) => b.query), commitQ])
+      .then((results) => {
+        for (let i = 0; i < batchItems.length; i++) {
+          batchItems[i].resolve(results[i + 2]);
+        }
+      })
+      .catch(async (err) => {
+        await reserved.unsafe("ROLLBACK").catch(() => {});
+        for (const item of batchItems) {
+          item.reject(err);
+        }
+      });
+  };
+
+  const fakeClient = {
+    options: pgClient.options,
+    unsafe(queryStr: string, params: unknown[] = [], opts: Record<string, unknown> = {}) {
+      const rawQuery = reserved.unsafe(queryStr, params as never[], {
+        ...opts,
+        prepare: false,
+        simple: false,
+      });
+
+      let promise: Promise<unknown> | null = null;
+      const enqueue = (): Promise<unknown> => {
+        if (!promise) {
+          promise = new Promise((resolve, reject) => {
+            queue.push({ query: rawQuery, resolve, reject });
+            if (!scheduled) {
+              scheduled = true;
+              queueMicrotask(flush);
+            }
+          });
+        }
+        return promise;
+      };
+
+      return {
+        values() {
+          rawQuery.values();
+          return enqueue();
+        },
+        then(onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
+          return enqueue().then(onFulfilled, onRejected);
+        },
+        catch(onRejected?: (e: unknown) => unknown) {
+          return enqueue().catch(onRejected);
+        },
+      };
+    },
+  };
+
+  return fakeClient as unknown as Sql;
+}
+
 /**
- * Executes a database operation inside an atomic PostgreSQL transaction with
+ * Executes read-only workspace queries in wire-pipelined PostgreSQL batches (`pgClient.batch`).
+ * Collapses N parallel `Promise.all([rx.select()...])` queries + `BEGIN READ ONLY` + RLS `set_config`
+ * + `COMMIT` into a SINGLE network round-trip over 1 leased pool socket.
+ */
+export async function withTenantRead<T>(
+  tenantId: string,
+  operation: (rx: DatabaseReader) => Promise<T>
+): Promise<T> {
+  const reserved = await pgClient.reserve();
+  try {
+    const rx = drizzle(createPipelinedReadProxy(reserved, tenantId), { schema });
+    return await operation(rx);
+  } finally {
+    reserved.release();
+  }
+}
+
+/**
+ * Executes a read-write database operation inside an atomic PostgreSQL transaction with
  * Row-Level Security (`app.current_tenant_id`) enforced at the engine level.
  */
 export async function withTenantContext<T>(

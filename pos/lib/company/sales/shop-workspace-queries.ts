@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { withTenantRead } from "@/db";
 import { globalUsers, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
 import { products } from "@/db/schema/03-catalog-uom-pricing";
 import { stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
@@ -14,11 +14,7 @@ import {
 } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { fromCents, fromScale4, toCents, toScale4 } from "@/lib/core-engine/money";
-import {
-  assertSalesWorkspaceAccess,
-  buildSalesPermissions,
-  findAssignedVanWarehouseIdInTx,
-} from "./sales-route-helpers";
+import { assertSalesWorkspaceAccess, buildSalesPermissions } from "./sales-route-helpers";
 import type {
   LoadSheetRowDto,
   SalesOrderRowDto,
@@ -29,32 +25,42 @@ import type {
 const BI_ZERO = BigInt(0);
 
 export async function getSalesWorkspaceData(session: HydratedSessionPayload): Promise<SalesWorkspacePayload> {
-  assertSalesWorkspaceAccess(session);
+  const basePerms = assertSalesWorkspaceAccess(session);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  return withTenantRead(session.activeTenantId, async (rx) => {
     const now = new Date();
     const todayIso = now.toISOString().slice(0, 10);
-    const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, session.activeTenantId, session.userId);
-    const perms = buildSalesPermissions(session, lockedVanId);
 
     const [
+      vanRows,
       [tenantRow],
       whRows,
       beatRows,
       driverRows,
       custRows,
-      openInvRows,
+      openInvAggRows,
+      [todayCounterAgg],
       shiftRows,
       orderRows,
-      orderLineRows,
       resRows,
       sheetRows,
-      sheetInvRows,
     ] = await Promise.all([
-      tx.select({ rules: tenants.workflowRulesConfig }).from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
-      tx.select().from(warehouses).where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true))).orderBy(asc(warehouses.warehouseName)),
-      tx.select().from(routeBeats).where(and(eq(routeBeats.tenantId, session.activeTenantId), eq(routeBeats.isActive, true))).orderBy(asc(routeBeats.beatName)),
-      tx
+      rx
+        .select({ id: warehouses.id })
+        .from(warehouses)
+        .where(
+          and(
+            eq(warehouses.tenantId, session.activeTenantId),
+            eq(warehouses.warehouseType, "VAN_VEHICLE"),
+            eq(warehouses.assignedVehicleUserId, session.userId),
+            eq(warehouses.isActive, true)
+          )
+        )
+        .limit(1),
+      rx.select({ rules: tenants.workflowRulesConfig }).from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
+      rx.select().from(warehouses).where(and(eq(warehouses.tenantId, session.activeTenantId), eq(warehouses.isActive, true))).orderBy(asc(warehouses.warehouseName)),
+      rx.select().from(routeBeats).where(and(eq(routeBeats.tenantId, session.activeTenantId), eq(routeBeats.isActive, true))).orderBy(asc(routeBeats.beatName)),
+      rx
         .select({ id: globalUsers.id, fullName: globalUsers.fullName })
         .from(tenantMemberships)
         .innerJoin(globalUsers, eq(tenantMemberships.globalUserId, globalUsers.id))
@@ -66,30 +72,45 @@ export async function getSalesWorkspaceData(session: HydratedSessionPayload): Pr
           )
         )
         .orderBy(asc(globalUsers.fullName)),
-      perms.isDriverOnly
+      basePerms.isDriverOnly
         ? Promise.resolve([])
-        : tx.select().from(customers).where(and(eq(customers.tenantId, session.activeTenantId), eq(customers.isVerifiedActive, true))).orderBy(asc(customers.shopOrBuyerName)),
-      tx
+        : rx.select().from(customers).where(and(eq(customers.tenantId, session.activeTenantId), eq(customers.isVerifiedActive, true))).orderBy(asc(customers.shopOrBuyerName)),
+      basePerms.isDriverOnly
+        ? Promise.resolve([])
+        : rx
+            .select({
+              customerId: salesInvoices.customerId,
+              openCount: sql<number>`count(*)::int`,
+              overdueCount: sql<number>`count(*) filter (where (CURRENT_DATE - ${salesInvoices.invoiceDate}) > ${customers.creditAgingLimitDays})::int`,
+            })
+            .from(salesInvoices)
+            .innerJoin(customers, eq(salesInvoices.customerId, customers.id))
+            .where(and(eq(salesInvoices.tenantId, session.activeTenantId), gt(salesInvoices.balanceDueOnKhata, "0.00")))
+            .groupBy(salesInvoices.customerId, customers.creditAgingLimitDays),
+      rx
         .select({
-          customerId: salesInvoices.customerId,
-          invoiceDate: salesInvoices.invoiceDate,
-          balanceDueOnKhata: salesInvoices.balanceDueOnKhata,
-          netPayableAmount: salesInvoices.netPayableAmount,
-          epodStatus: salesInvoices.epodStatus,
+          billsCount: sql<number>`count(*)::int`,
+          salesSum: sql<string>`coalesce(sum(${salesInvoices.netPayableAmount}), 0)::numeric(14,2)::text`,
         })
         .from(salesInvoices)
-        .where(eq(salesInvoices.tenantId, session.activeTenantId)),
-      perms.canDeskBill
-        ? tx
+        .where(
+          and(
+            eq(salesInvoices.tenantId, session.activeTenantId),
+            eq(salesInvoices.invoiceDate, todayIso),
+            eq(salesInvoices.epodStatus, "COUNTER_HANDOVER")
+          )
+        ),
+      basePerms.canDeskBill
+        ? rx
             .select()
             .from(posShiftSessions)
             .where(and(eq(posShiftSessions.tenantId, session.activeTenantId), eq(posShiftSessions.cashierUserId, session.userId), eq(posShiftSessions.isClosed, false)))
             .orderBy(desc(posShiftSessions.openedAt))
             .limit(1)
         : Promise.resolve([]),
-      perms.isDriverOnly
+      basePerms.isDriverOnly
         ? Promise.resolve([])
-        : tx
+        : rx
             .select({
               id: salesOrders.id,
               orderNumber: salesOrders.orderNumber,
@@ -107,68 +128,65 @@ export async function getSalesWorkspaceData(session: HydratedSessionPayload): Pr
             .where(eq(salesOrders.tenantId, session.activeTenantId))
             .orderBy(desc(salesOrders.createdAt))
             .limit(120),
-      perms.isDriverOnly
-        ? Promise.resolve([])
-        : tx
-            .select({ salesOrderId: salesOrderLines.salesOrderId, productName: products.productName, orderedQty: salesOrderLines.orderedQty })
-            .from(salesOrderLines)
-            .innerJoin(products, eq(salesOrderLines.productId, products.id))
-            .where(eq(salesOrderLines.tenantId, session.activeTenantId)),
-      tx
+      rx
         .select({ salesOrderId: stockReservations.salesOrderId, reservedBaseQty: stockReservations.reservedBaseQty, softLockExpiresAt: stockReservations.softLockExpiresAt })
         .from(stockReservations)
         .where(and(eq(stockReservations.tenantId, session.activeTenantId), eq(stockReservations.status, "ACTIVE_LOCK"))),
-      perms.canDispatchFleet
-        ? tx
+      basePerms.canDispatchFleet
+        ? rx
             .select()
             .from(dispatchLoadSheets)
-            .where(and(eq(dispatchLoadSheets.tenantId, session.activeTenantId), ...(perms.canManageAllFleet ? [] : [eq(dispatchLoadSheets.driverUserId, session.userId)])))
+            .where(and(eq(dispatchLoadSheets.tenantId, session.activeTenantId), ...(basePerms.canManageAllFleet ? [] : [eq(dispatchLoadSheets.driverUserId, session.userId)])))
             .orderBy(desc(dispatchLoadSheets.createdAt))
             .limit(40)
         : Promise.resolve([]),
-      perms.canDispatchFleet
-        ? tx
-            .select({
-              id: salesInvoices.id, salesOrderId: salesInvoices.salesOrderId, dispatchLoadSheetId: salesInvoices.dispatchLoadSheetId,
-              invoiceNumber: salesInvoices.invoiceNumber, customerId: salesInvoices.customerId, customerName: customers.shopOrBuyerName,
-              customerPhone: customers.phone, netPayableAmount: salesInvoices.netPayableAmount, balanceDueOnKhata: salesInvoices.balanceDueOnKhata,
-              epodStatus: salesInvoices.epodStatus, deliveredAt: salesInvoices.deliveredAt,
-            })
-            .from(salesInvoices)
-            .innerJoin(customers, eq(salesInvoices.customerId, customers.id))
-            .where(eq(salesInvoices.tenantId, session.activeTenantId))
-        : Promise.resolve([]),
     ]);
 
+    const perms = buildSalesPermissions(session, vanRows[0]?.id ?? null);
+    const orderIds = orderRows.map((o) => o.id);
+    const sheetIds = sheetRows.map((s) => s.id);
     const userIds = new Set<string>();
     for (const w of whRows) if (w.assignedVehicleUserId) userIds.add(w.assignedVehicleUserId);
     for (const o of orderRows) if (o.bookedByUserId) userIds.add(o.bookedByUserId);
     for (const s of sheetRows) userIds.add(s.driverUserId);
-    const userLookup = userIds.size
-      ? await tx.select({ id: globalUsers.id, fullName: globalUsers.fullName }).from(globalUsers).where(inArray(globalUsers.id, [...userIds]))
-      : [];
+
+    const [orderLineRows, sheetInvRows, userLookup] = await Promise.all([
+      orderIds.length > 0
+        ? rx
+            .select({ salesOrderId: salesOrderLines.salesOrderId, productName: products.productName, orderedQty: salesOrderLines.orderedQty })
+            .from(salesOrderLines)
+            .innerJoin(products, eq(salesOrderLines.productId, products.id))
+            .where(and(eq(salesOrderLines.tenantId, session.activeTenantId), inArray(salesOrderLines.salesOrderId, orderIds)))
+        : Promise.resolve([]),
+      sheetIds.length > 0
+        ? rx
+            .select({
+              id: salesInvoices.id,
+              salesOrderId: salesInvoices.salesOrderId,
+              dispatchLoadSheetId: salesInvoices.dispatchLoadSheetId,
+              invoiceNumber: salesInvoices.invoiceNumber,
+              customerId: salesInvoices.customerId,
+              customerName: customers.shopOrBuyerName,
+              customerPhone: customers.phone,
+              netPayableAmount: salesInvoices.netPayableAmount,
+              balanceDueOnKhata: salesInvoices.balanceDueOnKhata,
+              epodStatus: salesInvoices.epodStatus,
+              deliveredAt: salesInvoices.deliveredAt,
+            })
+            .from(salesInvoices)
+            .innerJoin(customers, eq(salesInvoices.customerId, customers.id))
+            .where(and(eq(salesInvoices.tenantId, session.activeTenantId), inArray(salesInvoices.dispatchLoadSheetId, sheetIds)))
+        : Promise.resolve([]),
+      userIds.size > 0
+        ? rx.select({ id: globalUsers.id, fullName: globalUsers.fullName }).from(globalUsers).where(inArray(globalUsers.id, [...userIds]))
+        : Promise.resolve([]),
+    ]);
+
     const userMap = new Map(userLookup.map((u) => [u.id, u.fullName]));
     const whMap = new Map(whRows.map((w) => [w.id, w.warehouseName]));
     const beatMap = new Map(beatRows.map((b) => [b.id, b]));
     const custMap = new Map(custRows.map((c) => [c.id, c]));
-
-    const openStatsByCust = new Map<string, { openCount: number; overdueCount: number }>();
-    let todayCounterBillsCount = 0;
-    let todayCounterSalesCents = BI_ZERO;
-    for (const inv of openInvRows) {
-      if (inv.invoiceDate === todayIso && inv.epodStatus === "COUNTER_HANDOVER") {
-        todayCounterBillsCount += 1;
-        todayCounterSalesCents += toCents(inv.netPayableAmount);
-      }
-      if (toCents(inv.balanceDueOnKhata) > BI_ZERO) {
-        const st = openStatsByCust.get(inv.customerId) ?? { openCount: 0, overdueCount: 0 };
-        st.openCount += 1;
-        const c = custMap.get(inv.customerId);
-        const ageDays = Math.floor((Date.now() - new Date(`${inv.invoiceDate}T00:00:00Z`).getTime()) / 86_400_000);
-        if (c && ageDays > c.creditAgingLimitDays) st.overdueCount += 1;
-        openStatsByCust.set(inv.customerId, st);
-      }
-    }
+    const openStatsByCust = new Map(openInvAggRows.map((r) => [r.customerId, { openCount: r.openCount, overdueCount: r.overdueCount }]));
 
     const shops: ShopCardDto[] = custRows
       .filter((c) => c.customerCode !== "WALKIN-COUNTER")
@@ -216,21 +234,14 @@ export async function getSalesWorkspaceData(session: HydratedSessionPayload): Pr
       const ls = linesByOrder.get(o.id) ?? [];
       const rs = resByOrder.get(o.id);
       return {
-        id: o.id,
-        orderNumber: o.orderNumber,
-        customerId: o.customerId,
-        customerName: c?.shopOrBuyerName ?? "Walk-In Customer",
-        customerCode: c?.customerCode ?? "WALKIN",
-        warehouseId: o.warehouseId,
-        warehouseName: whMap.get(o.warehouseId) ?? "Warehouse",
-        orderChannel: o.orderChannel,
-        appliedBuyerTier: o.appliedBuyerTier,
-        creditGateStatus: o.creditGateStatus,
-        fulfillmentStatus: o.fulfillmentStatus,
+        id: o.id, orderNumber: o.orderNumber, customerId: o.customerId,
+        customerName: c?.shopOrBuyerName ?? "Walk-In Customer", customerCode: c?.customerCode ?? "WALKIN",
+        warehouseId: o.warehouseId, warehouseName: whMap.get(o.warehouseId) ?? "Warehouse",
+        orderChannel: o.orderChannel, appliedBuyerTier: o.appliedBuyerTier,
+        creditGateStatus: o.creditGateStatus, fulfillmentStatus: o.fulfillmentStatus,
         netPayableAmount: o.netPayableAmount,
         bookedByName: o.bookedByUserId ? (userMap.get(o.bookedByUserId) ?? "Staff") : "Self-Service",
-        lineCount: ls.length,
-        totalReservedBaseQty: fromScale4(rs?.totalScale4 ?? BI_ZERO),
+        lineCount: ls.length, totalReservedBaseQty: fromScale4(rs?.totalScale4 ?? BI_ZERO),
         earliestLockExpiresAt: rs?.earliest ? rs.earliest.toISOString() : null,
         isLockExpired: rs?.earliest ? rs.earliest <= now : false,
         createdAt: o.createdAt.toISOString(),
@@ -301,8 +312,8 @@ export async function getSalesWorkspaceData(session: HydratedSessionPayload): Pr
         creditLimitHardBlock: rules?.creditLimitHardBlock ?? false,
       },
       kpis: {
-        todayCounterBillsCount,
-        todayCounterSalesRs: fromCents(todayCounterSalesCents),
+        todayCounterBillsCount: todayCounterAgg?.billsCount ?? 0,
+        todayCounterSalesRs: todayCounterAgg?.salesSum ?? "0.00",
         readyToDispatchOrdersCount: orders.filter((o) => o.fulfillmentStatus === "SOFT_LOCKED_PENDING" || o.fulfillmentStatus === "APPROVED_FOR_PICKING").length,
         activeSoftLockUnits: fromScale4(totalActiveSoftLockUnits),
         inTransitLoadSheetsCount: loadSheets.filter((l) => l.isDispatchedFromGate && !l.isEodSettled).length,
