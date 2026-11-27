@@ -120,6 +120,66 @@ function putBlobDirectWithProgress(
   });
 }
 
+async function executeDirectUpload(params: {
+  file: File;
+  category: MediaCategory;
+  previousUnsavedKey?: string | null;
+  setStage?: (stage: UploadLifecycleStage) => void;
+  setProgressPct?: (pct: number) => void;
+}): Promise<CompletedMediaUpload> {
+  params.setProgressPct?.(0);
+  params.setStage?.("COMPRESSING");
+  const compression = await compressImageForCategory(params.file, params.category);
+
+  params.setStage?.("PRESIGNING");
+  const presign = await fetchMediaApiWithRetry<PresignUploadResult>(
+    "/api/company/media/presign",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        category: params.category,
+        mimeType: compression.mimeType,
+        fileSizeBytes: compression.compressedBytes,
+      }),
+    }
+  );
+
+  params.setStage?.("UPLOADING");
+  await putBlobDirectWithProgress(
+    presign.uploadUrl,
+    compression.blob,
+    compression.mimeType,
+    (pct) => params.setProgressPct?.(pct)
+  );
+
+  params.setStage?.("CONFIRMING");
+  const receipt = await fetchMediaApiWithRetry<ConfirmUploadReceipt>(
+    "/api/company/media/confirm",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        objectKey: presign.objectKey,
+        confirmToken: presign.confirmToken,
+      }),
+    }
+  );
+
+  if (params.previousUnsavedKey && params.previousUnsavedKey !== receipt.objectKey) {
+    await deleteUploadedMediaKey(params.previousUnsavedKey);
+  }
+
+  params.setStage?.("VERIFIED");
+  return { receipt, compression };
+}
+
+export async function uploadDeferredMediaFile(
+  file: File,
+  category: MediaCategory
+): Promise<string> {
+  const res = await executeDirectUpload({ file, category });
+  return res.receipt.objectKey;
+}
+
 export async function runDirectImageUploadFlow(params: {
   file: File;
   category: MediaCategory;
@@ -130,51 +190,15 @@ export async function runDirectImageUploadFlow(params: {
   onSuccess: (res: CompletedMediaUpload) => void;
 }): Promise<void> {
   params.setErrorText(null);
-  params.setProgressPct(0);
-  params.setStage("COMPRESSING");
-
   try {
-    const compression = await compressImageForCategory(params.file, params.category);
-
-    params.setStage("PRESIGNING");
-    const presign = await fetchMediaApiWithRetry<PresignUploadResult>(
-      "/api/company/media/presign",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          category: params.category,
-          mimeType: compression.mimeType,
-          fileSizeBytes: compression.compressedBytes,
-        }),
-      }
-    );
-
-    params.setStage("UPLOADING");
-    await putBlobDirectWithProgress(
-      presign.uploadUrl,
-      compression.blob,
-      compression.mimeType,
-      params.setProgressPct
-    );
-
-    params.setStage("CONFIRMING");
-    const receipt = await fetchMediaApiWithRetry<ConfirmUploadReceipt>(
-      "/api/company/media/confirm",
-      {
-        method: "POST",
-        body: JSON.stringify({
-          objectKey: presign.objectKey,
-          confirmToken: presign.confirmToken,
-        }),
-      }
-    );
-
-    if (params.previousUnsavedKey && params.previousUnsavedKey !== receipt.objectKey) {
-      await deleteUploadedMediaKey(params.previousUnsavedKey);
-    }
-
-    params.setStage("VERIFIED");
-    params.onSuccess({ receipt, compression });
+    const res = await executeDirectUpload({
+      file: params.file,
+      category: params.category,
+      previousUnsavedKey: params.previousUnsavedKey,
+      setStage: params.setStage,
+      setProgressPct: params.setProgressPct,
+    });
+    params.onSuccess(res);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : "Image upload failed.";
     params.setErrorText(msg);

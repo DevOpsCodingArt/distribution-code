@@ -1,5 +1,6 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { getSingleConsumerById, getSingleTradeAccountById } from "./directory-single-queries";
 import type {
   ConsumersDirectoryPayload,
@@ -198,9 +199,14 @@ export async function listTradeDirectoryData(
   session: HydratedSessionPayload
 ): Promise<TradeDirectoryPayload> {
   assertManageB2bPermission(session);
-  return queryTenantSingleRtt<TradeDirectoryPayload>(
-    session.activeTenantId,
-    TRADE_DIRECTORY_SINGLE_RTT_SQL
+  return getOrLoadTenantCache(
+    {
+      tenantId: session.activeTenantId,
+      keyParts: ["directory-trade"],
+      tags: ["directory"],
+      ttlMs: 30_000,
+    },
+    () => queryTenantSingleRtt<TradeDirectoryPayload>(session.activeTenantId, TRADE_DIRECTORY_SINGLE_RTT_SQL)
   );
 }
 
@@ -208,12 +214,22 @@ export async function listConsumersDirectoryData(
   session: HydratedSessionPayload
 ): Promise<ConsumersDirectoryPayload> {
   assertManageB2cPermission(session);
-  const res = await queryTenantSingleRtt<{ consumers: DirectConsumerDto[] }>(
-    session.activeTenantId,
-    CONSUMERS_SINGLE_RTT_SQL
+  return getOrLoadTenantCache(
+    {
+      tenantId: session.activeTenantId,
+      keyParts: ["directory-consumers", session.activeBranchId ?? ""],
+      tags: ["directory"],
+      ttlMs: 30_000,
+    },
+    async () => {
+      const res = await queryTenantSingleRtt<{ consumers: DirectConsumerDto[] }>(
+        session.activeTenantId,
+        CONSUMERS_SINGLE_RTT_SQL
+      );
+      return {
+        consumers: res.consumers ?? [],
+        defaultBranchId: session.activeBranchId,
+      };
+    }
   );
-  return {
-    consumers: res.consumers ?? [],
-    defaultBranchId: session.activeBranchId,
-  };
 }

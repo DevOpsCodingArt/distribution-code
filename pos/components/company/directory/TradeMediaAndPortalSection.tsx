@@ -13,8 +13,12 @@ interface TradeMediaAndPortalSectionProps {
   hasPortalLogin: boolean;
   shopPhotoUrl: string | null;
   setShopPhotoUrl: (v: string | null) => void;
+  pendingShopPhoto?: File | null;
+  onSelectShopPhoto?: (f: File | null) => void;
   documentPhotoUrl: string | null;
   setDocumentPhotoUrl: (v: string | null) => void;
+  pendingDocumentPhoto?: File | null;
+  onSelectDocumentPhoto?: (f: File | null) => void;
   createPortalLogin: boolean;
   setCreatePortalLogin: (v: boolean) => void;
   portalEmail: string;
@@ -23,6 +27,8 @@ interface TradeMediaAndPortalSectionProps {
   setPortalPassword: (v: string) => void;
   portalAvatarUrl: string | null;
   setPortalAvatarUrl: (v: string | null) => void;
+  pendingPortalAvatar?: File | null;
+  onSelectPortalAvatar?: (f: File | null) => void;
   disabled?: boolean;
   errors?: Record<string, string>;
 }
@@ -37,6 +43,8 @@ function PortalCredentialsBlock({
   setPortalPassword,
   portalAvatarUrl,
   setPortalAvatarUrl,
+  pendingPortalAvatar,
+  onSelectPortalAvatar,
   disabled,
   errors,
 }: {
@@ -49,6 +57,8 @@ function PortalCredentialsBlock({
   setPortalPassword: (v: string) => void;
   portalAvatarUrl: string | null;
   setPortalAvatarUrl: (v: string | null) => void;
+  pendingPortalAvatar?: File | null;
+  onSelectPortalAvatar?: (f: File | null) => void;
   disabled?: boolean;
   errors: Record<string, string>;
 }): ReactElement {
@@ -68,7 +78,7 @@ function PortalCredentialsBlock({
           {errors.portalPassword && <p className="mt-1 text-[11px] text-destructive">{errors.portalPassword}</p>}
         </div>
       </div>
-      <ImageUploadField id={`${px}-portal-avatar`} label="Portal User Avatar" category="AVATAR" value={portalAvatarUrl} onChange={setPortalAvatarUrl} disabled={disabled} helperText="Shown in portal header (512px WebP)" />
+      <ImageUploadField id={`${px}-portal-avatar`} label="Portal User Avatar" category="AVATAR" value={portalAvatarUrl} onChange={setPortalAvatarUrl} pendingFile={pendingPortalAvatar} onFileSelect={onSelectPortalAvatar} disabled={disabled} helperText="Uploads on submit (512px WebP)" />
     </div>
   );
 }
@@ -87,8 +97,8 @@ export function TradeMediaAndPortalSection(p: TradeMediaAndPortalSectionProps): 
           {p.mediaSectionTitle ?? "4. Shop Media & Private KYC Documents"}
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <ImageUploadField id={`${px}-shop-photo`} label={p.photoLabel ?? "Shopfront / Store Photo"} category="CUSTOMER_PHOTO" value={p.shopPhotoUrl} onChange={p.setShopPhotoUrl} captureEnvironment disabled={p.disabled} helperText="Public bucket (WebP, max 1024px)" />
-          <ImageUploadField id={`${px}-doc-photo`} label="CNIC / NTN KYC Document" category="CUSTOMER_DOC" value={p.documentPhotoUrl} onChange={p.setDocumentPhotoUrl} captureEnvironment disabled={p.disabled} helperText="Private signed access only" />
+          <ImageUploadField id={`${px}-shop-photo`} label={p.photoLabel ?? "Shopfront / Store Photo"} category="CUSTOMER_PHOTO" value={p.shopPhotoUrl} onChange={p.setShopPhotoUrl} pendingFile={p.pendingShopPhoto} onFileSelect={p.onSelectShopPhoto} captureEnvironment disabled={p.disabled} helperText="Uploads on submit (WebP, max 1024px)" />
+          <ImageUploadField id={`${px}-doc-photo`} label="CNIC / NTN KYC Document" category="CUSTOMER_DOC" value={p.documentPhotoUrl} onChange={p.setDocumentPhotoUrl} pendingFile={p.pendingDocumentPhoto} onFileSelect={p.onSelectDocumentPhoto} captureEnvironment disabled={p.disabled} helperText="Private KYC · Uploads on submit" />
         </div>
       </div>
 
@@ -116,6 +126,8 @@ export function TradeMediaAndPortalSection(p: TradeMediaAndPortalSectionProps): 
             setPortalPassword={p.setPortalPassword}
             portalAvatarUrl={p.portalAvatarUrl}
             setPortalAvatarUrl={p.setPortalAvatarUrl}
+            pendingPortalAvatar={p.pendingPortalAvatar}
+            onSelectPortalAvatar={p.onSelectPortalAvatar}
             disabled={p.disabled}
             errors={err}
           />

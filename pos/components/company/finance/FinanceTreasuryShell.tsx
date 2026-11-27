@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { FinanceWorkspacePayload, JournalLineViewDto, RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
 import { ChequeVaultPanel } from "./ChequeVaultPanel";
 import { CoaAndJournalPanel } from "./CoaAndJournalPanel";
@@ -68,18 +69,60 @@ function FinanceKpiStrip({
   );
 }
 
+function FinanceTabPanel({
+  activeTab,
+  data,
+  rangedEntries,
+  expenseEntries,
+  busy,
+  onSelectEntry,
+  onPdcTransition,
+  onEodHandover,
+  onManualJournal,
+}: {
+  activeTab: FinanceTabMode;
+  data: FinanceWorkspacePayload;
+  rangedEntries: RoznamchaEntryDto[];
+  expenseEntries: RoznamchaEntryDto[];
+  busy: boolean;
+  onSelectEntry: (e: RoznamchaEntryDto) => void;
+  onPdcTransition: (p: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onEodHandover: (p: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+  onManualJournal: (p: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+}): ReactElement | null {
+  if (activeTab === "ROZNAMCHA") {
+    return <RoznamchaAndExpensesTable entries={rangedEntries} emptyTitle="No Roznamcha vouchers in this period" emptyNote="Collections, supplier payouts, expenses, and EOD handovers appear here automatically." onSelectEntry={onSelectEntry} />;
+  }
+  if (activeTab === "EXPENSES") {
+    return <RoznamchaAndExpensesTable entries={expenseEntries} emptyTitle="No operational expenses in this period" emptyNote="Use + Record Expense to log fuel, loading labor, rent, or utilities." onSelectEntry={onSelectEntry} />;
+  }
+  if (activeTab === "PDC") {
+    return <ChequeVaultPanel cheques={data.cheques} canWrite={data.permissions.canWriteFinance} busy={busy} onTransition={onPdcTransition} />;
+  }
+  if (activeTab === "EOD") {
+    return <EodHandoverPanel staffPendingCash={data.staffPendingCash} staffPicker={data.staffPicker} handovers={data.eodHandovers} canWrite={data.permissions.canWriteFinance} busy={busy} onSubmitHandover={onEodHandover} />;
+  }
+  if (activeTab === "COA" && data.permissions.canViewCoaAndGl) {
+    return <CoaAndJournalPanel coa={data.coa} trialBalance={data.trialBalance} canWrite={data.permissions.canWriteFinance} busy={busy} onPostManualJournal={onManualJournal} />;
+  }
+  return null;
+}
+
 export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWorkspacePayload }): ReactElement {
-  const [data, setData] = useState<FinanceWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/finance"],
+    initialData,
+  });
   const [activeTab, setActiveTab] = useState<FinanceTabMode>("ROZNAMCHA");
   const [dateRange, setDateRange] = useState<DateRangeMode>("ALL");
   const [selectedJournal, setSelectedJournal] = useState<RoznamchaEntryDto | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const loadedTabsRef = useRef<Set<string>>(new Set(["ROZNAMCHA", "EXPENSES"]));
+  const loadedTabsRef = useRef<Record<string, boolean>>({ ROZNAMCHA: true, EXPENSES: true });
 
   function ensureFinanceTabLoaded(tab: FinanceTabMode): void {
-    if (loadedTabsRef.current.has(tab)) return;
-    loadedTabsRef.current.add(tab);
+    if (loadedTabsRef.current[tab]) return;
+    loadedTabsRef.current[tab] = true;
     void financeApi<FinanceWorkspacePayload>(`/api/company/finance?tab=${tab}`)
       .then((slice) => {
         setData((prev) => ({
@@ -94,7 +137,7 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
         }));
       })
       .catch(() => {
-        loadedTabsRef.current.delete(tab);
+        loadedTabsRef.current[tab] = false;
       });
   }
 
@@ -115,12 +158,12 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
             roznamcha: prev.roznamcha.map((r) => (r.id === entry.id ? { ...r, lines } : r)),
           }));
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 
   async function refreshWorkspace(): Promise<void> {
-    loadedTabsRef.current = new Set(["ROZNAMCHA", "EXPENSES", "PDC", "EOD", "COA"]);
+    loadedTabsRef.current = { ROZNAMCHA: true, EXPENSES: true, PDC: true, EOD: true, COA: true };
     setData(await financeApi<FinanceWorkspacePayload>("/api/company/finance?tab=ALL"));
   }
 
@@ -197,9 +240,8 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
                   key={r}
                   type="button"
                   onClick={() => setDateRange(r)}
-                  className={`rounded-full px-2.5 py-1 transition-colors ${
-                    dateRange === r ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"
-                  }`}
+                  className={`rounded-full px-2.5 py-1 transition-colors ${dateRange === r ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"
+                    }`}
                 >
                   {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All"}
                 </button>
@@ -237,64 +279,27 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
             type="button"
             onMouseEnter={() => ensureFinanceTabLoaded(t.id)}
             onClick={() => handleSelectTab(t.id)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === t.id
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-            }`}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id
+              ? "bg-primary text-primary-foreground"
+              : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+              }`}
           >
             {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
           </button>
         ))}
       </div>
 
-      {activeTab === "ROZNAMCHA" && (
-        <RoznamchaAndExpensesTable
-          entries={rangedEntries}
-          emptyTitle="No Roznamcha vouchers in this period"
-          emptyNote="Collections, supplier payouts, expenses, and EOD handovers appear here automatically."
-          onSelectEntry={handleSelectJournal}
-        />
-      )}
-
-      {activeTab === "EXPENSES" && (
-        <RoznamchaAndExpensesTable
-          entries={expenseEntries}
-          emptyTitle="No operational expenses in this period"
-          emptyNote="Use + Record Expense to log fuel, loading labor, rent, or utilities."
-          onSelectEntry={handleSelectJournal}
-        />
-      )}
-
-      {activeTab === "PDC" && (
-        <ChequeVaultPanel
-          cheques={data.cheques}
-          canWrite={data.permissions.canWriteFinance}
-          busy={busy}
-          onTransition={handlePdcTransition}
-        />
-      )}
-
-      {activeTab === "EOD" && (
-        <EodHandoverPanel
-          staffPendingCash={data.staffPendingCash}
-          staffPicker={data.staffPicker}
-          handovers={data.eodHandovers}
-          canWrite={data.permissions.canWriteFinance}
-          busy={busy}
-          onSubmitHandover={handleEodHandover}
-        />
-      )}
-
-      {activeTab === "COA" && data.permissions.canViewCoaAndGl && (
-        <CoaAndJournalPanel
-          coa={data.coa}
-          trialBalance={data.trialBalance}
-          canWrite={data.permissions.canWriteFinance}
-          busy={busy}
-          onPostManualJournal={handleManualJournal}
-        />
-      )}
+      <FinanceTabPanel
+        activeTab={activeTab}
+        data={data}
+        rangedEntries={rangedEntries}
+        expenseEntries={expenseEntries}
+        busy={busy}
+        onSelectEntry={handleSelectJournal}
+        onPdcTransition={handlePdcTransition}
+        onEodHandover={handleEodHandover}
+        onManualJournal={handleManualJournal}
+      />
 
       <JournalDetailDrawer entry={selectedJournal} onClose={() => setSelectedJournal(null)} />
 

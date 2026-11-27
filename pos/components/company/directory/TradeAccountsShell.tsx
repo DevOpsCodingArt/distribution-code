@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type {
   RouteBeatDto,
   TradeAccountDto,
@@ -20,7 +21,10 @@ interface TradeAccountsShellProps {
 }
 
 export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): ReactElement {
-  const [data, setData] = useState<TradeDirectoryPayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/retailers"],
+    initialData,
+  });
   const [activeTab, setActiveTab] = useState<"ACCOUNTS" | "BEATS">("ACCOUNTS");
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState("ALL");

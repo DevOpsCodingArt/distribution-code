@@ -8,6 +8,7 @@ import type {
   RouteBeatDto,
   TradeAccountDto,
 } from "@/lib/company/directory/types";
+import { uploadDeferredMediaFile } from "@/lib/storage/upload-client";
 import { B2B_TIER_OPTIONS, CHANNEL_OPTIONS } from "./directory-client";
 import { TradeCreditAndPortalFields } from "./TradeCreditAndPortalFields";
 import { TradeIdentityFields } from "./TradeIdentityFields";
@@ -57,10 +58,15 @@ export function TradeAccountFormDrawer({
   const [portalEmail, setPortalEmail] = useState(() => editing?.portalEmail ?? "");
   const [portalPassword, setPortalPassword] = useState("");
   const [portalAvatarUrl, setPortalAvatarUrl] = useState<string | null>(() => editing?.portalAvatarUrl ?? null);
+  const [pendingShopPhoto, setPendingShopPhoto] = useState<File | null>(null);
+  const [pendingDocumentPhoto, setPendingDocumentPhoto] = useState<File | null>(null);
+  const [pendingPortalAvatar, setPendingPortalAvatar] = useState<File | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formBanner, setFormBanner] = useState<string | null>(null);
 
   if (!open) return null;
+  const locked = busy || uploadingMedia;
 
   function clearErr(key: string): void {
     if (fieldErrors[key]) {
@@ -112,10 +118,45 @@ export function TradeAccountFormDrawer({
 
     setFieldErrors({});
     setFormBanner(null);
+
+    let uploadedShopUrl = validated.data.shopPhotoUrl;
+    let uploadedDocUrl = validated.data.documentPhotoUrl;
+    let uploadedAvatarUrl = validated.data.portalAvatarUrl;
+
+    if (pendingShopPhoto || pendingDocumentPhoto || (createPortalLogin && pendingPortalAvatar)) {
+      setUploadingMedia(true);
+      try {
+        const [nextShop, nextDoc, nextAvatar] = await Promise.all([
+          pendingShopPhoto ? uploadDeferredMediaFile(pendingShopPhoto, "CUSTOMER_PHOTO") : Promise.resolve(uploadedShopUrl),
+          pendingDocumentPhoto ? uploadDeferredMediaFile(pendingDocumentPhoto, "CUSTOMER_DOC") : Promise.resolve(uploadedDocUrl),
+          createPortalLogin && pendingPortalAvatar
+            ? uploadDeferredMediaFile(pendingPortalAvatar, "AVATAR")
+            : Promise.resolve(uploadedAvatarUrl),
+        ]);
+        uploadedShopUrl = nextShop;
+        uploadedDocUrl = nextDoc;
+        uploadedAvatarUrl = nextAvatar;
+        setShopPhotoUrl(nextShop);
+        setDocumentPhotoUrl(nextDoc);
+        setPortalAvatarUrl(nextAvatar);
+        setPendingShopPhoto(null);
+        setPendingDocumentPhoto(null);
+        setPendingPortalAvatar(null);
+      } catch (err: unknown) {
+        setFormBanner(err instanceof Error ? err.message : "Image upload failed. Please try again.");
+        setUploadingMedia(false);
+        return;
+      }
+      setUploadingMedia(false);
+    }
+
     await onSubmit(
       {
         ...(editing ? { id: editing.id } : {}),
         ...validated.data,
+        shopPhotoUrl: uploadedShopUrl,
+        documentPhotoUrl: uploadedDocUrl,
+        portalAvatarUrl: uploadedAvatarUrl,
         ...(editing ? { hasChequeBounceLock: hasBounceLock } : {}),
       },
       Boolean(editing)
@@ -127,7 +168,7 @@ export function TradeAccountFormDrawer({
       <button
         type="button"
         aria-label="Close trade account drawer"
-        onClick={() => { if (!busy) onClose(); }}
+        onClick={() => { if (!locked) onClose(); }}
         className="absolute inset-0 cursor-default bg-foreground/35"
       />
       <div className="relative z-10 h-full w-full max-w-xl overflow-y-auto border-s border-border bg-card p-5 text-card-foreground">
@@ -244,8 +285,12 @@ export function TradeAccountFormDrawer({
             hasPortalLogin={Boolean(editing?.hasPortalLogin)}
             shopPhotoUrl={shopPhotoUrl}
             setShopPhotoUrl={setShopPhotoUrl}
+            pendingShopPhoto={pendingShopPhoto}
+            onSelectShopPhoto={setPendingShopPhoto}
             documentPhotoUrl={documentPhotoUrl}
             setDocumentPhotoUrl={setDocumentPhotoUrl}
+            pendingDocumentPhoto={pendingDocumentPhoto}
+            onSelectDocumentPhoto={setPendingDocumentPhoto}
             createPortalLogin={createPortalLogin}
             setCreatePortalLogin={(v) => { setCreatePortalLogin(v); clearErr("portalPassword"); }}
             portalEmail={portalEmail}
@@ -254,14 +299,16 @@ export function TradeAccountFormDrawer({
             setPortalPassword={(v) => { setPortalPassword(v); clearErr("portalPassword"); }}
             portalAvatarUrl={portalAvatarUrl}
             setPortalAvatarUrl={setPortalAvatarUrl}
-            disabled={busy}
+            pendingPortalAvatar={pendingPortalAvatar}
+            onSelectPortalAvatar={setPendingPortalAvatar}
+            disabled={locked}
             errors={fieldErrors}
           />
 
           <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <button type="button" onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
-              {editing ? "Save Trade Account" : "Create Trade Account"}
+            <button type="button" disabled={locked} onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={locked} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+              {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Trade Account" : "Create Trade Account"}
             </button>
           </div>
         </form>

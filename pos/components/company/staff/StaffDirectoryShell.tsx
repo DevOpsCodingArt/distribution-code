@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { StaffMemberRowDto, StaffWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, ROLE_LABELS, runAdminAction } from "../admin/admin-format";
 import { StaffMemberDrawer } from "./StaffMemberDrawer";
@@ -48,7 +49,10 @@ function StaffKpiStrip({
 }
 
 export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspacePayload }): ReactElement {
-  const [data, setData] = useState<StaffWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/staff"],
+    initialData,
+  });
   const [activeTab, setActiveTab] = useState<StaffTabMode>("DIRECTORY");
   const [roleBucket, setRoleBucket] = useState<RoleBucket>("ALL");
   const [search, setSearch] = useState("");

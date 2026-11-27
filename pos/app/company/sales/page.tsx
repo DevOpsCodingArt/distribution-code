@@ -1,11 +1,11 @@
-import type { ReactElement } from "react";
+import { Suspense, type ReactElement } from "react";
 import { SalesDispatchShell } from "@/components/company/sales/SalesDispatchShell";
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { getSalesWorkspaceData } from "@/lib/company/sales/shop-workspace-queries";
 import { profileSsrPage } from "@/lib/perf/request-profiler";
 
-export default async function CompanySalesPage({
+async function SalesWorkspaceData({
   searchParams,
 }: {
   searchParams: Promise<{ view?: string }>;
@@ -29,4 +29,16 @@ export default async function CompanySalesPage({
   });
 
   return <SalesDispatchShell initialData={initialData} initialView={sp.view} />;
+}
+
+export default function CompanySalesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}): ReactElement {
+  return (
+    <Suspense fallback={<div className="min-h-[360px]" aria-hidden="true" />}>
+      <SalesWorkspaceData searchParams={searchParams} />
+    </Suspense>
+  );
 }

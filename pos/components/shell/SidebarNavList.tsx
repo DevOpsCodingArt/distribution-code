@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactElement } from "react";
 import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
+import { IntentPrefetchLink } from "./IntentPrefetchLink";
 import { SidebarNavIcon } from "./SidebarIcons";
 
 interface SidebarNavListProps {
@@ -43,9 +43,8 @@ export function SidebarNavList({
                 {tab.section}
               </p>
             ) : null}
-            <Link
+            <IntentPrefetchLink
               href={tab.href}
-              prefetch={false}
               onClick={onNavigate}
               title={collapsed ? tab.label : undefined}
               className={`group flex items-center ${
@@ -58,7 +57,7 @@ export function SidebarNavList({
                 <SidebarNavIcon name={tab.icon} className="w-4 h-4 shrink-0" />
                 {!collapsed ? <span className="truncate">{tab.label}</span> : null}
               </span>
-            </Link>
+            </IntentPrefetchLink>
           </div>
         );
       })}

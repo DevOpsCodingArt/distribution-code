@@ -303,15 +303,10 @@ export async function handleDispatchAction(
           .where(and(eq(customers.id, inv.customerId), eq(customers.tenantId, session.activeTenantId)));
       }
       const netCents = toCents(inv.netPayableAmount);
-      const revLines: GlJournalLineInput[] = [];
-      if (netCents > BI_ZERO) {
-        revLines.push({ accountCode: SYSTEM_GL_CODES.SALES_REVENUE, debitCents: netCents });
-        revLines.push({ accountCode: SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE, creditCents: netCents, partyCustomerId: inv.customerId });
-      }
-      if (reversedCogsCents > BI_ZERO) {
-        revLines.push({ accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: reversedCogsCents });
-        revLines.push({ accountCode: SYSTEM_GL_CODES.COGS_DISTRIBUTOR, creditCents: reversedCogsCents });
-      }
+      const revLines: GlJournalLineInput[] = [
+        ...(netCents > BI_ZERO ? [{ accountCode: SYSTEM_GL_CODES.SALES_REVENUE, debitCents: netCents }, { accountCode: SYSTEM_GL_CODES.ACCOUNTS_RECEIVABLE, creditCents: netCents, partyCustomerId: inv.customerId }] : []),
+        ...(reversedCogsCents > BI_ZERO ? [{ accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: reversedCogsCents }, { accountCode: SYSTEM_GL_CODES.COGS_DISTRIBUTOR, creditCents: reversedCogsCents }] : []),
+      ];
       if (revLines.length >= 2) {
         await postBalancedJournalEntryInTx(tx, {
           tenantId: session.activeTenantId,

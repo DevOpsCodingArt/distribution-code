@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { AuditLogRowDto, AuditLogsWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { ActiveSessionsTable } from "./ActiveSessionsTable";
@@ -51,7 +52,12 @@ export function AuditLogsShell({
   initialData: AuditLogsWorkspacePayload;
   initialEntityId?: string;
 }): ReactElement {
-  const [data, setData] = useState<AuditLogsWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: initialEntityId
+      ? `/api/company/logs?entityId=${encodeURIComponent(initialEntityId)}`
+      : ROUTE_API_PREFETCH_MAP["/company/logs"],
+    initialData,
+  });
   const [activeTab, setActiveTab] = useState<LogTab>("AUDIT");
   const [query, setQuery] = useState<FilterQuery>(() => ({
     range: "ALL",

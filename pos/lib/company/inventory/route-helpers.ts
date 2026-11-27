@@ -4,6 +4,7 @@ import type { DatabaseTransaction } from "@/db";
 import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { apiError, apiSuccess, type ApiEnvelope } from "@/lib/api-response";
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { deleteMediaObjectIfOwned } from "@/lib/storage/media-service";
@@ -98,6 +99,9 @@ export async function withInventoryApiSession<T>(
         deviceInfo: request.headers.get("user-agent") ?? null,
       };
       const out = await handler({ session, meta });
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        await invalidateTenantTags(session.activeTenantId, ["inventory", "sales", "logs"]);
+      }
       return {
         response: apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug),
         rawData: out.data,

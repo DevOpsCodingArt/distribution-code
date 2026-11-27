@@ -119,7 +119,7 @@ async function runFullDemoSeed(): Promise<void> {
     seededTransactionsNow: txOut.seededTransactions,
     ...stats,
     demoPassword: process.env.SEED_DEMO_PASSWORD || "DemoPass#2026",
-    managerOverridePin: "1234",
+    managerOverridePin: "7492",
   }, null, 2));
 }
 

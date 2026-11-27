@@ -12,6 +12,7 @@ import {
 } from "react";
 import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { AppQueryProvider } from "@/lib/client/query-provider";
 import type {
   AnnouncementItemDto,
   NotificationSummaryDto,
@@ -178,10 +179,11 @@ export function AppSidebarShell({
   const contextLabel = session.activeBranchName ?? session.activeTenantSlug;
 
   return (
-    <div
-      style={themeVars}
-      className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
-    >
+    <AppQueryProvider tenantId={session.activeTenantId}>
+      <div
+        style={themeVars}
+        className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
+      >
       <div className="shrink-0">
         <AnnouncementTickerBar announcements={initialAnnouncements} />
       </div>
@@ -286,5 +288,6 @@ export function AppSidebarShell({
         </div>
       </div>
     </div>
+    </AppQueryProvider>
   );
 }

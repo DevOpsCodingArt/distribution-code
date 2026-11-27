@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type {
   SalesWorkspacePayload,
   ShopCardDto,
@@ -11,12 +12,10 @@ import type { CompletedSaleReceipt } from "./CheckoutTenderModal";
 import { OrdersAndDispatchHub, type OrdersHubSubTab } from "./OrdersAndDispatchHub";
 import { PosRegisterView } from "./PosRegisterView";
 import { formatRs, loadShop360Payload, runSalesAction, salesApi } from "./sales-format";
-import { SalesIcon, type SalesIconName } from "./SalesIcons";
+import { HubTopBar, type HubMode } from "./SalesHubTopBar";
 import { type PrintDocumentTarget, SalesPrintPreviewModal } from "./SalesPrintPreviewModal";
 import { PosShiftDrawer, StockTransferDrawer } from "./ShiftAndTransferDrawers";
 import { ShopSearchStage } from "./ShopSearchStage";
-
-type HubMode = "DESK" | "ORDERS";
 
 function resolveInitialHubState(
   requestedView: string | undefined,
@@ -28,80 +27,6 @@ function resolveInitialHubState(
   return { mode: "DESK", subTab: "QUEUE" };
 }
 
-function HubTopBar({
-  data,
-  hubMode,
-  onSelectMode,
-  onOpenShift,
-  onOpenTransfer,
-}: {
-  data: SalesWorkspacePayload;
-  hubMode: HubMode;
-  onSelectMode: (m: HubMode) => void;
-  onOpenShift: () => void;
-  onOpenTransfer: () => void;
-}): ReactElement {
-  const tabs: Array<{ id: HubMode; label: string; icon: SalesIconName; count: number | null; visible: boolean }> = [
-    { id: "DESK", label: "Sell", icon: "store", count: null, visible: !data.permissions.isDriverOnly },
-    { id: "ORDERS", label: "Orders & Dispatch", icon: "layers", count: data.kpis.readyToDispatchOrdersCount + data.kpis.inTransitLoadSheetsCount, visible: true },
-  ];
-
-  return (
-    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <div className="flex flex-wrap items-center gap-3.5">
-        <div className="flex items-center gap-2">
-          <h1 className="typo-h1 text-foreground">Sales &amp; POS</h1>
-          <kbd className="rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">F2</kbd>
-        </div>
-
-        <div className="flex items-center gap-1 rounded-xl border border-border-subtle bg-card p-1 shadow-sm">
-          {tabs.filter((t) => t.visible).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onSelectMode(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${hubMode === t.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-                }`}
-            >
-              <SalesIcon name={t.icon} className="h-3.5 w-3.5" />
-              {t.label}
-              {t.count !== null && (
-                <span className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${hubMode === t.id ? "bg-primary-foreground/20" : "bg-card-subtle"}`}>
-                  {t.count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {data.permissions.canDeskBill && (
-          <button
-            type="button"
-            onClick={onOpenShift}
-            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-sm transition ${data.activeShift ? "border-success-border bg-success-subtle text-success" : "border-border bg-card text-foreground hover:bg-card-subtle"
-              }`}
-          >
-            <span className={`h-2 w-2 rounded-full ${data.activeShift ? "bg-success" : "bg-muted-foreground"}`} />
-            {data.activeShift ? `${data.activeShift.shiftNumber} · ${formatRs(data.activeShift.systemExpectedCash)}` : "Open POS Shift"}
-          </button>
-        )}
-        {data.permissions.canTransferStock && (
-          <button
-            type="button"
-            onClick={onOpenTransfer}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-sm transition hover:bg-card-subtle"
-          >
-            <SalesIcon name="transfer" className="h-3.5 w-3.5" />
-            Transfer Stock
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function SalesDispatchShell({
   initialData,
   initialView,
@@ -110,11 +35,18 @@ export function SalesDispatchShell({
   initialView?: string;
 }): ReactElement {
   const initState = resolveInitialHubState(initialView, initialData.permissions);
-  const [data, setData] = useState<SalesWorkspacePayload>(() => initialData);
+  const initialApiUrl =
+    initialView === "orders" || initialView === "queue" || initialView === "dispatch"
+      ? "/api/company/sales?tab=ORDERS"
+      : ROUTE_API_PREFETCH_MAP["/company/sales"];
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: initialApiUrl,
+    initialData,
+  });
   const [hubMode, setHubMode] = useState<HubMode>(() => initState.mode);
   const [ordersSubTab, setOrdersSubTab] = useState<OrdersHubSubTab>(() => initState.subTab);
-  const [ordersLoaded, setOrdersLoaded] = useState<boolean>(() => initState.mode === "ORDERS");
-  const [deskLoaded, setDeskLoaded] = useState<boolean>(() => initState.mode === "DESK");
+  const ordersLoadedRef = useRef<boolean>(initState.mode === "ORDERS");
+  const deskLoadedRef = useRef<boolean>(initState.mode === "DESK");
   const [openedShop, setOpenedShop] = useState<ShopWorkspacePayload | null>(null);
   const [shiftOpen, setShiftOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
@@ -122,14 +54,14 @@ export function SalesDispatchShell({
   const [busy, setBusy] = useState(false);
 
   async function ensureHubSliceLoaded(mode: HubMode): Promise<void> {
-    if (mode === "ORDERS" && !ordersLoaded) {
-      setOrdersLoaded(true);
+    if (mode === "ORDERS" && !ordersLoadedRef.current) {
+      ordersLoadedRef.current = true;
       const slice = await salesApi<SalesWorkspacePayload>("/api/company/sales?tab=ORDERS").catch(() => null);
       if (slice) {
         setData((prev) => ({ ...prev, kpis: slice.kpis, drivers: slice.drivers, orders: slice.orders, loadSheets: slice.loadSheets }));
       }
-    } else if (mode === "DESK" && !deskLoaded) {
-      setDeskLoaded(true);
+    } else if (mode === "DESK" && !deskLoadedRef.current) {
+      deskLoadedRef.current = true;
       const slice = await salesApi<SalesWorkspacePayload>("/api/company/sales?tab=DESK").catch(() => null);
       if (slice) {
         setData((prev) => ({ ...prev, kpis: slice.kpis, shops: slice.shops }));
@@ -143,7 +75,7 @@ export function SalesDispatchShell({
   }
 
   async function refreshAll(reloadShop?: { customerId: string | null; isWalkIn: boolean; warehouseId: string | null }): Promise<void> {
-    const fresh = await salesApi<SalesWorkspacePayload>(`/api/company/sales?tab=${ordersLoaded && deskLoaded ? "ALL" : hubMode}`);
+    const fresh = await salesApi<SalesWorkspacePayload>(`/api/company/sales?tab=${ordersLoadedRef.current && deskLoadedRef.current ? "ALL" : hubMode}`);
     setData((prev) => ({
       ...fresh,
       shops: fresh.shops.length > 0 || hubMode === "DESK" ? fresh.shops : prev.shops,

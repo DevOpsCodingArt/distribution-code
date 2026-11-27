@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { KhataWorkspacePayload } from "@/lib/company/finance/finance-types";
 import { financeApi, formatRs, runFinanceAction } from "../finance/finance-format";
 import { KhataTablesPanel, type KhataTabMode } from "./KhataTablesPanel";
@@ -58,7 +59,10 @@ function KhataKpiRow({
 }
 
 export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspacePayload }): ReactElement {
-  const [data, setData] = useState<KhataWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/khata"],
+    initialData,
+  });
   const [activeTab, setActiveTab] = useState<KhataTabMode>("CUSTOMERS");
   const [search, setSearch] = useState("");
   const [customerFilter, setCustomerFilter] = useState<CustomerStatusFilter>("ALL");
@@ -67,11 +71,11 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const loadedTabsRef = useRef<Set<KhataTabMode>>(new Set(["CUSTOMERS"]));
+  const loadedTabsRef = useRef<Record<string, boolean>>({ CUSTOMERS: true });
 
   function ensureKhataTabLoaded(tab: KhataTabMode): void {
-    if (loadedTabsRef.current.has(tab)) return;
-    loadedTabsRef.current.add(tab);
+    if (loadedTabsRef.current[tab]) return;
+    loadedTabsRef.current[tab] = true;
     void financeApi<KhataWorkspacePayload>(`/api/company/khata?tab=${tab}`)
       .then((slice) => {
         setData((prev) => ({
@@ -84,7 +88,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
         }));
       })
       .catch(() => {
-        loadedTabsRef.current.delete(tab);
+        loadedTabsRef.current[tab] = false;
       });
   }
 
@@ -105,7 +109,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   }, []);
 
   async function refreshWorkspace(): Promise<void> {
-    loadedTabsRef.current = new Set(["CUSTOMERS", "SUPPLIERS", "PENDING", "CRATES"]);
+    loadedTabsRef.current = { CUSTOMERS: true, SUPPLIERS: true, PENDING: true, CRATES: true };
     setData(await financeApi<KhataWorkspacePayload>("/api/company/khata?tab=ALL"));
   }
 
@@ -234,11 +238,10 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
               type="button"
               onMouseEnter={() => ensureKhataTabLoaded(t.id)}
               onClick={() => handleSelectTab(t.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                activeTab === t.id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-              }`}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
+                }`}
             >
               {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
             </button>
@@ -252,11 +255,10 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
                 key={f}
                 type="button"
                 onClick={() => setCustomerFilter(f)}
-                className={`rounded-full border px-3 py-1 transition-colors ${
-                  customerFilter === f
-                    ? "border-primary bg-primary-subtle text-primary"
-                    : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
-                }`}
+                className={`rounded-full border px-3 py-1 transition-colors ${customerFilter === f
+                  ? "border-primary bg-primary-subtle text-primary"
+                  : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 {f === "ALL" ? "All Shops" : f === "DUE" ? "With Due" : f === "OVERDUE" ? "Overdue / Locked" : "Bounce Locked"}
               </button>

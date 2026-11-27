@@ -1,6 +1,7 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { apiError, apiSuccess, type ApiEnvelope } from "@/lib/api-response";
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { DirectoryDomainError, type AuditMetaInput } from "./types";
 
@@ -29,6 +30,15 @@ export async function withDirectoryApiSession<T>(
       };
 
       const result = await handler({ session, meta });
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        await invalidateTenantTags(session.activeTenantId, [
+          "directory",
+          "sales",
+          "khata",
+          "staff",
+          "logs",
+        ]);
+      }
       return {
         response: apiSuccess(result.data, result.status ?? 200, session.activeTenantSlug),
         rawData: result.data,

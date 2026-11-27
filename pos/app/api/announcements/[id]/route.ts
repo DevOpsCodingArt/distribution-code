@@ -1,6 +1,7 @@
 import { after, type NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { AuthError, requirePermission } from "@/lib/auth/session";
+import { invalidateAllTenantCaches, invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import { toggleAnnouncementActiveState } from "@/lib/notifications/queries";
 
@@ -50,6 +51,12 @@ export async function PATCH(
         404,
         session.activeTenantSlug
       );
+    }
+
+    if (session.isPlatformSuperAdmin) {
+      await invalidateAllTenantCaches();
+    } else {
+      await invalidateTenantTags(session.activeTenantId, ["announcements", "settings", "logs"]);
     }
 
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;

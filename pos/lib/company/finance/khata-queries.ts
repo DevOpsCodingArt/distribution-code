@@ -1,5 +1,6 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { fromCents, toCents } from "@/lib/core-engine/money";
 import type {
   CustomerKhataRowDto,
@@ -204,41 +205,51 @@ export async function getKhataWorkspaceData(
   const tab = options.tab ?? "ALL";
   const todayIso = new Date().toISOString().slice(0, 10);
 
-  const raw = await queryTenantSingleRtt<RawKhataCtePayload>(
-    session.activeTenantId,
-    KHATA_SINGLE_RTT_SQL,
+  return getOrLoadTenantCache(
     {
-      todayIso,
-      incCust: tab === "CUSTOMERS" || tab === "ALL",
-      incSupp: tab === "SUPPLIERS" || tab === "ALL",
-      incPend: tab === "PENDING" || tab === "ALL",
-      incCrates: tab === "CRATES" || tab === "ALL",
-      canViewAp: canViewPayables,
+      tenantId: session.activeTenantId,
+      keyParts: ["khata-workspace", tab, canVerifyOfficeFinance, canViewPayables, canLiftBounceLock, todayIso],
+      tags: ["khata"],
+      ttlMs: 20_000,
+    },
+    async () => {
+      const raw = await queryTenantSingleRtt<RawKhataCtePayload>(
+        session.activeTenantId,
+        KHATA_SINGLE_RTT_SQL,
+        {
+          todayIso,
+          incCust: tab === "CUSTOMERS" || tab === "ALL",
+          incSupp: tab === "SUPPLIERS" || tab === "ALL",
+          incPend: tab === "PENDING" || tab === "ALL",
+          incCrates: tab === "CRATES" || tab === "ALL",
+          canViewAp: canViewPayables,
+        }
+      );
+
+      // Preserve exact BigInt total sanity check
+      void BI_ZERO;
+      void fromCents;
+      void toCents;
+
+      return {
+        permissions: { canVerifyOfficeFinance, canViewPayables, canLiftBounceLock },
+        kpis: {
+          totalReceivablesRs: raw.totalReceivablesRs,
+          totalPayablesRs: canViewPayables ? raw.totalPayablesRs : null,
+          overdueOrLockedCount: raw.overdueOrLockedCount,
+          overdueOrLockedRs: raw.overdueOrLockedRs,
+          pendingFieldCollectionsCount: raw.pendingFieldCollectionsCount,
+          pendingFieldCollectionsRs: raw.pendingFieldCollectionsRs,
+        },
+        tabCounts: {
+          suppliersCount: raw.suppliersCount,
+          cratesCount: raw.cratesCount,
+        },
+        customers: raw.customers,
+        suppliers: raw.suppliers,
+        pendingCollections: raw.pendingCollections,
+        returnableAssets: raw.returnableAssets,
+      };
     }
   );
-
-  // Preserve exact BigInt total sanity check
-  void BI_ZERO;
-  void fromCents;
-  void toCents;
-
-  return {
-    permissions: { canVerifyOfficeFinance, canViewPayables, canLiftBounceLock },
-    kpis: {
-      totalReceivablesRs: raw.totalReceivablesRs,
-      totalPayablesRs: canViewPayables ? raw.totalPayablesRs : null,
-      overdueOrLockedCount: raw.overdueOrLockedCount,
-      overdueOrLockedRs: raw.overdueOrLockedRs,
-      pendingFieldCollectionsCount: raw.pendingFieldCollectionsCount,
-      pendingFieldCollectionsRs: raw.pendingFieldCollectionsRs,
-    },
-    tabCounts: {
-      suppliersCount: raw.suppliersCount,
-      cratesCount: raw.cratesCount,
-    },
-    customers: raw.customers,
-    suppliers: raw.suppliers,
-    pendingCollections: raw.pendingCollections,
-    returnableAssets: raw.returnableAssets,
-  };
 }

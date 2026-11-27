@@ -1,6 +1,7 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { TenantWorkflowRulesConfig } from "@/db/schema/01-tenant-and-network";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { fromCents, toCents } from "@/lib/core-engine/money";
 import { assertSalesWorkspaceAccess, buildSalesPermissions } from "./sales-route-helpers";
 import type {
@@ -65,77 +66,88 @@ export async function getSalesWorkspaceData(
   const incDesk = !basePerms.isDriverOnly && (requestedTab === "DESK" || requestedTab === "ALL");
   const incOrders = requestedTab === "ORDERS" || requestedTab === "ALL";
   const todayIso = new Date().toISOString().slice(0, 10);
+  const permSig = Object.values(basePerms).map((v) => (v ? "1" : "0")).join("");
 
-  const raw = await queryTenantSingleRtt<RawSalesCtePayload>(
-    session.activeTenantId,
-    SALES_WORKSPACE_SINGLE_RTT_SQL,
+  return getOrLoadTenantCache(
     {
-      userId: session.userId,
-      todayIso,
-      incDesk,
-      incOrders,
-      canDeskBill: basePerms.canDeskBill,
-      canDispatch: basePerms.canDispatchFleet,
-      allFleet: basePerms.canManageAllFleet,
+      tenantId: session.activeTenantId,
+      keyParts: ["sales-workspace", requestedTab, basePerms.isDriverOnly ? session.userId : "staff", permSig, todayIso],
+      tags: ["sales", "inventory", "khata"],
+      ttlMs: 15_000,
+    },
+    async () => {
+      const raw = await queryTenantSingleRtt<RawSalesCtePayload>(
+        session.activeTenantId,
+        SALES_WORKSPACE_SINGLE_RTT_SQL,
+        {
+          userId: session.userId,
+          todayIso,
+          incDesk,
+          incOrders,
+          canDeskBill: basePerms.canDeskBill,
+          canDispatch: basePerms.canDispatchFleet,
+          allFleet: basePerms.canManageAllFleet,
+        }
+      );
+
+      const perms = buildSalesPermissions(session, raw.vanWhId ?? null);
+      const rules = raw.rules;
+
+      const shops: ShopCardDto[] = (raw.shops ?? [])
+        .map((c) => {
+          const limCents = toCents(c.creditLimitAmount);
+          const outCents = toCents(c.currentOutstandingBalance);
+          const isAssignedToMe =
+            c.beatOrderTakerId === session.userId || c.beatDriverId === session.userId;
+          return {
+            id: c.id,
+            customerCode: c.customerCode,
+            shopOrBuyerName: c.shopOrBuyerName,
+            ownerContactName: c.ownerContactName,
+            phone: c.phone,
+            whatsappPhone: c.whatsappPhone,
+            address: c.address,
+            channelType: c.channelType,
+            shopPhotoUrl: c.shopPhotoUrl,
+            lastOrderDate: c.lastOrderDate,
+            buyerTier: c.buyerTier,
+            beatId: c.beatId,
+            beatName: c.beatName,
+            allowCreditBilling: c.allowCreditBilling,
+            creditLimitAmount: c.creditLimitAmount,
+            creditAgingLimitDays: c.creditAgingLimitDays,
+            maxOpenUnpaidBills: c.maxOpenUnpaidBills,
+            currentOutstandingBalance: c.currentOutstandingBalance,
+            availableCreditRs: fromCents(limCents > outCents ? limCents - outCents : BI_ZERO),
+            openUnpaidBillsCount: c.openUnpaidBillsCount,
+            overdueBillsCount: c.overdueBillsCount,
+            hasChequeBounceLock: c.hasChequeBounceLock,
+            isAssignedToMe,
+          };
+        })
+        .sort(
+          (a, b) =>
+            Number(b.isAssignedToMe) - Number(a.isAssignedToMe) ||
+            a.shopOrBuyerName.localeCompare(b.shopOrBuyerName)
+        );
+
+      return {
+        permissions: perms,
+        workflowRules: {
+          strictFefoEnabled: rules?.strictFefoEnabled ?? true,
+          allowNegativeStockBilling: rules?.allowNegativeStockBilling ?? false,
+          softLockExpiryMinutes: rules?.softLockExpiryMinutes ?? 240,
+          creditLimitHardBlock: rules?.creditLimitHardBlock ?? false,
+        },
+        kpis: raw.kpis,
+        activeShift: raw.activeShift ?? null,
+        warehouses: raw.warehouses ?? [],
+        beats: raw.beats ?? [],
+        drivers: raw.drivers ?? [],
+        shops,
+        orders: raw.orders ?? [],
+        loadSheets: raw.loadSheets ?? [],
+      };
     }
   );
-
-  const perms = buildSalesPermissions(session, raw.vanWhId ?? null);
-  const rules = raw.rules;
-
-  const shops: ShopCardDto[] = (raw.shops ?? [])
-    .map((c) => {
-      const limCents = toCents(c.creditLimitAmount);
-      const outCents = toCents(c.currentOutstandingBalance);
-      const isAssignedToMe =
-        c.beatOrderTakerId === session.userId || c.beatDriverId === session.userId;
-      return {
-        id: c.id,
-        customerCode: c.customerCode,
-        shopOrBuyerName: c.shopOrBuyerName,
-        ownerContactName: c.ownerContactName,
-        phone: c.phone,
-        whatsappPhone: c.whatsappPhone,
-        address: c.address,
-        channelType: c.channelType,
-        shopPhotoUrl: c.shopPhotoUrl,
-        lastOrderDate: c.lastOrderDate,
-        buyerTier: c.buyerTier,
-        beatId: c.beatId,
-        beatName: c.beatName,
-        allowCreditBilling: c.allowCreditBilling,
-        creditLimitAmount: c.creditLimitAmount,
-        creditAgingLimitDays: c.creditAgingLimitDays,
-        maxOpenUnpaidBills: c.maxOpenUnpaidBills,
-        currentOutstandingBalance: c.currentOutstandingBalance,
-        availableCreditRs: fromCents(limCents > outCents ? limCents - outCents : BI_ZERO),
-        openUnpaidBillsCount: c.openUnpaidBillsCount,
-        overdueBillsCount: c.overdueBillsCount,
-        hasChequeBounceLock: c.hasChequeBounceLock,
-        isAssignedToMe,
-      };
-    })
-    .sort(
-      (a, b) =>
-        Number(b.isAssignedToMe) - Number(a.isAssignedToMe) ||
-        a.shopOrBuyerName.localeCompare(b.shopOrBuyerName)
-    );
-
-  return {
-    permissions: perms,
-    workflowRules: {
-      strictFefoEnabled: rules?.strictFefoEnabled ?? true,
-      allowNegativeStockBilling: rules?.allowNegativeStockBilling ?? false,
-      softLockExpiryMinutes: rules?.softLockExpiryMinutes ?? 240,
-      creditLimitHardBlock: rules?.creditLimitHardBlock ?? false,
-    },
-    kpis: raw.kpis,
-    activeShift: raw.activeShift ?? null,
-    warehouses: raw.warehouses ?? [],
-    beats: raw.beats ?? [],
-    drivers: raw.drivers ?? [],
-    shops,
-    orders: raw.orders ?? [],
-    loadSheets: raw.loadSheets ?? [],
-  };
 }

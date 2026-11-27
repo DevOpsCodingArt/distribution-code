@@ -1,6 +1,6 @@
-import Link from "next/link";
 import type { ReactElement, ReactNode } from "react";
 import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
+import { IntentPrefetchLink } from "./IntentPrefetchLink";
 import { SidebarNavIcon, UtilityIcon } from "./SidebarIcons";
 import { SidebarNavList } from "./SidebarNavList";
 
@@ -101,17 +101,16 @@ export function MobileSidebarChrome({
         {primaryTabs.map((tab) => {
           const isActive = isSidebarTabActive(pathname, tab.href);
           return (
-            <Link
+            <IntentPrefetchLink
               key={tab.href}
               href={tab.href}
-              prefetch={false}
               className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
                 isActive ? "text-primary" : "text-muted-foreground"
               }`}
             >
               <SidebarNavIcon name={tab.icon} className="w-4 h-4" />
               <span className="truncate max-w-[68px]">{tab.mobileLabel}</span>
-            </Link>
+            </IntentPrefetchLink>
           );
         })}
 

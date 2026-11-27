@@ -40,7 +40,7 @@ export async function seedBrandingStaffRbac(
   });
   if (logoRes.uploaded) uploaded += 1;
 
-  const pinHash = hashSecret("1234");
+  const pinHash = hashSecret("7492");
   await withTenantContext(tenantId, async (tx) => {
     await tx.update(tenantBrandConfigs).set({ primaryLogoUrl: logoRes.objectKey }).where(eq(tenantBrandConfigs.tenantId, tenantId));
 

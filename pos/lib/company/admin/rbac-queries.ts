@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/permissions-catalog";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { computeEffectivePermissions } from "@/lib/auth/session-queries";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { assertApprovalAccess } from "./admin-route-helpers";
 import {
   COMPANY_STAFF_ROLES,
@@ -210,56 +211,66 @@ export async function getRbacWorkspaceData(
   const canManageRbac = session.permissions.includes("rbac.manage_users");
   const tab = options.tab ?? "ALL";
 
-  const raw = await queryTenantSingleRtt<RawRbacCtePayload>(
-    session.activeTenantId,
-    RBAC_SINGLE_RTT_SQL,
+  return getOrLoadTenantCache(
     {
-      canManage: canManageRbac,
-      incGroups: tab === "GROUPS" || tab === "ALL",
-      incOverrides: tab === "OVERRIDES" || tab === "ALL",
-      incApprovals: tab === "APPROVALS" || tab === "ALL",
+      tenantId: session.activeTenantId,
+      keyParts: ["rbac-workspace", tab, canManageRbac, session.userId, session.roleType],
+      tags: ["rbac"],
+      ttlMs: 45_000,
+    },
+    async () => {
+      const raw = await queryTenantSingleRtt<RawRbacCtePayload>(
+        session.activeTenantId,
+        RBAC_SINGLE_RTT_SQL,
+        {
+          canManage: canManageRbac,
+          incGroups: tab === "GROUPS" || tab === "ALL",
+          incOverrides: tab === "OVERRIDES" || tab === "ALL",
+          incApprovals: tab === "APPROVALS" || tab === "ALL",
+        }
+      );
+
+      const members: RbacMemberDto[] = raw.membersRaw.map((m) => {
+        const baseSlugs =
+          m.permissionGroupId && m.groupSlugs.length > 0
+            ? [...m.groupSlugs].sort()
+            : [...(ROLE_DEFAULT_PERMISSIONS[m.roleType] ?? [])].sort();
+        const effectiveSlugs = computeEffectivePermissions({
+          roleType: m.roleType,
+          permissionGroupId: m.permissionGroupId,
+          groupSlugs: m.groupSlugs,
+          overrides: m.overrides,
+        });
+        return {
+          membershipId: m.membershipId,
+          userId: m.userId,
+          fullName: m.fullName,
+          phone: m.phone,
+          roleType: m.roleType,
+          permissionGroupId: m.permissionGroupId,
+          permissionGroupName: m.permissionGroupName,
+          isActive: m.isActive,
+          baseSlugs,
+          overrides: m.overrides,
+          effectiveSlugs,
+        };
+      });
+
+      return {
+        currentUserId: session.userId,
+        currentUserRole: session.roleType,
+        permissions: { canManageRbac, canApproveRequests: true },
+        kpis: {
+          groupsCount: raw.groupsCount,
+          usersWithOverridesCount: raw.usersWithOverridesCount,
+          pendingApprovalsCount: raw.pendingApprovalsCount,
+          membersCount: raw.membersCount,
+        },
+        catalog: canManageRbac ? STATIC_ASSIGNABLE_CATALOG : [],
+        groups: raw.groups,
+        members,
+        approvals: raw.approvals,
+      };
     }
   );
-
-  const members: RbacMemberDto[] = raw.membersRaw.map((m) => {
-    const baseSlugs =
-      m.permissionGroupId && m.groupSlugs.length > 0
-        ? [...m.groupSlugs].sort()
-        : [...(ROLE_DEFAULT_PERMISSIONS[m.roleType] ?? [])].sort();
-    const effectiveSlugs = computeEffectivePermissions({
-      roleType: m.roleType,
-      permissionGroupId: m.permissionGroupId,
-      groupSlugs: m.groupSlugs,
-      overrides: m.overrides,
-    });
-    return {
-      membershipId: m.membershipId,
-      userId: m.userId,
-      fullName: m.fullName,
-      phone: m.phone,
-      roleType: m.roleType,
-      permissionGroupId: m.permissionGroupId,
-      permissionGroupName: m.permissionGroupName,
-      isActive: m.isActive,
-      baseSlugs,
-      overrides: m.overrides,
-      effectiveSlugs,
-    };
-  });
-
-  return {
-    currentUserId: session.userId,
-    currentUserRole: session.roleType,
-    permissions: { canManageRbac, canApproveRequests: true },
-    kpis: {
-      groupsCount: raw.groupsCount,
-      usersWithOverridesCount: raw.usersWithOverridesCount,
-      pendingApprovalsCount: raw.pendingApprovalsCount,
-      membersCount: raw.membersCount,
-    },
-    catalog: canManageRbac ? STATIC_ASSIGNABLE_CATALOG : [],
-    groups: raw.groups,
-    members,
-    approvals: raw.approvals,
-  };
 }

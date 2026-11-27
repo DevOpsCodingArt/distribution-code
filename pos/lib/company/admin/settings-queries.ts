@@ -1,5 +1,6 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { assertCompanyStaffSession } from "./admin-route-helpers";
 import {
   type ActiveSessionRowDto,
@@ -162,44 +163,62 @@ export async function getSettingsWorkspaceData(
   const canManageAnnouncements = session.permissions.includes("notifications.manage_announcements");
   const tab = options.tab ?? "ALL";
 
-  const raw = await queryTenantSingleRtt<RawSettingsCtePayload>(
-    session.activeTenantId,
-    SETTINGS_SINGLE_RTT_SQL,
+  return getOrLoadTenantCache(
     {
-      userId: session.userId,
-      canWhiteLabel,
-      incProfile: tab === "PROFILE" || tab === "ALL",
-      incOrg: tab === "COMPANY" || tab === "BRANDING" || tab === "ALL",
+      tenantId: session.activeTenantId,
+      keyParts: [
+        "settings-workspace",
+        tab,
+        session.userId,
+        session.roleType,
+        session.employeeCode ?? "",
+        canWhiteLabel,
+        canManageAnnouncements,
+      ],
+      tags: ["settings"],
+      ttlMs: 60_000,
+    },
+    async () => {
+      const raw = await queryTenantSingleRtt<RawSettingsCtePayload>(
+        session.activeTenantId,
+        SETTINGS_SINGLE_RTT_SQL,
+        {
+          userId: session.userId,
+          canWhiteLabel,
+          incProfile: tab === "PROFILE" || tab === "ALL",
+          incOrg: tab === "COMPANY" || tab === "BRANDING" || tab === "ALL",
+        }
+      );
+
+      if (!raw.userRow) throw new AdminDomainError("NOT_FOUND", "User profile not found.", 404);
+      const u = raw.userRow;
+
+      const mySessions: ActiveSessionRowDto[] = raw.mySessions.map((t) => ({
+        ...t,
+        userName: u.fullName,
+        userPhone: u.phone ?? "",
+        roleType: session.roleType,
+        isCurrentUser: true,
+      }));
+
+      return {
+        permissions: { canWhiteLabel, canManageAnnouncements },
+        profile: {
+          userId: u.id,
+          fullName: u.fullName,
+          phone: u.phone ?? "",
+          email: u.email,
+          preferredLocale: u.preferredLocale,
+          avatarUrl: u.avatarUrl,
+          roleType: session.roleType,
+          employeeCode: session.employeeCode,
+        },
+        mySessions,
+        company: canWhiteLabel ? raw.company : null,
+        brand: canWhiteLabel ? raw.brand : null,
+        branches: canWhiteLabel ? raw.branches : [],
+        divisions: canWhiteLabel ? raw.divisions : [],
+      };
     }
   );
-
-  if (!raw.userRow) throw new AdminDomainError("NOT_FOUND", "User profile not found.", 404);
-  const u = raw.userRow;
-
-  const mySessions: ActiveSessionRowDto[] = raw.mySessions.map((t) => ({
-    ...t,
-    userName: u.fullName,
-    userPhone: u.phone ?? "",
-    roleType: session.roleType,
-    isCurrentUser: true,
-  }));
-
-  return {
-    permissions: { canWhiteLabel, canManageAnnouncements },
-    profile: {
-      userId: u.id,
-      fullName: u.fullName,
-      phone: u.phone ?? "",
-      email: u.email,
-      preferredLocale: u.preferredLocale,
-      avatarUrl: u.avatarUrl,
-      roleType: session.roleType,
-      employeeCode: session.employeeCode,
-    },
-    mySessions,
-    company: canWhiteLabel ? raw.company : null,
-    brand: canWhiteLabel ? raw.brand : null,
-    branches: canWhiteLabel ? raw.branches : [],
-    divisions: canWhiteLabel ? raw.divisions : [],
-  };
 }

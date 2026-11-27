@@ -78,7 +78,7 @@ export function StorefrontProductCard({
     <article className="group flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
       <div>
         <div className="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border border-border-subtle/70 bg-background/70">
-          <button type="button" onClick={() => onOpenProduct(product)} className="flex h-full w-full items-center justify-center p-3 text-left">
+          <button type="button" onClick={() => onOpenProduct(product)} className="relative flex h-full w-full items-center justify-center p-3 text-left">
             <CardThumbnail product={product} />
           </button>
           {m.badge && (

@@ -1,5 +1,6 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { fromCents, toCents } from "@/lib/core-engine/money";
 import type {
@@ -241,68 +242,78 @@ export async function getFinanceWorkspaceData(
 
   const tab = options.tab ?? "ALL";
   const todayIso = new Date().toISOString().slice(0, 10);
-  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
 
-  const raw = await queryTenantSingleRtt<RawFinanceCtePayload>(
-    session.activeTenantId,
-    FINANCE_SINGLE_RTT_SQL,
+  return getOrLoadTenantCache(
     {
-      todayIso,
-      incRoz: tab === "ROZNAMCHA" || tab === "ALL",
-      incPdc: tab === "PDC" || tab === "ALL",
-      incEod: tab === "EOD" || tab === "ALL",
-      incCoa: canViewCoaAndGl && (tab === "COA" || tab === "ALL"),
+      tenantId: session.activeTenantId,
+      keyParts: ["finance-workspace", tab, canWriteFinance, canViewCoaAndGl, todayIso],
+      tags: ["finance"],
+      ttlMs: 20_000,
+    },
+    async () => {
+      const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+      const raw = await queryTenantSingleRtt<RawFinanceCtePayload>(
+        session.activeTenantId,
+        FINANCE_SINGLE_RTT_SQL,
+        {
+          todayIso,
+          incRoz: tab === "ROZNAMCHA" || tab === "ALL",
+          incPdc: tab === "PDC" || tab === "ALL",
+          incEod: tab === "EOD" || tab === "ALL",
+          incCoa: canViewCoaAndGl && (tab === "COA" || tab === "ALL"),
+        }
+      );
+
+      const todayInCents = toCents(raw.todayCashInRs);
+      const todayOutCents = toCents(raw.todayCashOutRs);
+
+      let trialBalance: FinanceWorkspacePayload["trialBalance"] = null;
+      if (canViewCoaAndGl && raw.coa.length > 0) {
+        let totalDr = BI_ZERO;
+        let totalCr = BI_ZERO;
+        for (const a of raw.coa) {
+          const bal = toCents(a.currentBalance);
+          const isDr = a.accountCategory === "ASSET" || a.accountCategory === "COST_OF_GOODS_SOLD" || a.accountCategory === "EXPENSE";
+          if (isDr) {
+            if (bal >= BI_ZERO) totalDr += bal;
+            else totalCr += -bal;
+          } else if (bal >= BI_ZERO) totalCr += bal;
+          else totalDr += -bal;
+        }
+        trialBalance = {
+          totalDebitsRs: fromCents(totalDr),
+          totalCreditsRs: fromCents(totalCr),
+          isBalanced: totalDr === totalCr,
+        };
+      }
+
+      return {
+        permissions: { canWriteFinance, canViewCoaAndGl },
+        kpis: {
+          cashInSafeRs: raw.cashInSafeRs,
+          bankBalanceRs: raw.bankBalanceRs,
+          todayCashInRs: raw.todayCashInRs,
+          todayCashOutRs: raw.todayCashOutRs,
+          todayNetFlowRs: fromCents(todayInCents - todayOutCents),
+          pdcMaturing7dCount: raw.pdcMaturing7dCount,
+          pdcMaturing7dRs: raw.pdcMaturing7dRs,
+        },
+        tabCounts: {
+          chequesCount: raw.chequesCount,
+          eodPendingStaffCount: raw.eodPendingStaffCount,
+          coaCount: raw.coaCount,
+        },
+        roznamcha: raw.roznamcha.map((r) => ({ ...r, lines: [] })),
+        cheques: raw.cheques.map((p) => {
+          const matMs = Date.parse(`${p.chequeMaturityDate}T00:00:00Z`);
+          return { ...p, daysUntilMaturity: Number.isFinite(matMs) ? Math.floor((matMs - todayMs) / DAY_MS) : 0 };
+        }),
+        eodHandovers: raw.eodHandovers,
+        staffPendingCash: raw.staffPendingCash,
+        staffPicker: raw.staffPicker,
+        coa: canViewCoaAndGl ? raw.coa : [],
+        trialBalance,
+      };
     }
   );
-
-  const todayInCents = toCents(raw.todayCashInRs);
-  const todayOutCents = toCents(raw.todayCashOutRs);
-
-  let trialBalance: FinanceWorkspacePayload["trialBalance"] = null;
-  if (canViewCoaAndGl && raw.coa.length > 0) {
-    let totalDr = BI_ZERO;
-    let totalCr = BI_ZERO;
-    for (const a of raw.coa) {
-      const bal = toCents(a.currentBalance);
-      const isDr = a.accountCategory === "ASSET" || a.accountCategory === "COST_OF_GOODS_SOLD" || a.accountCategory === "EXPENSE";
-      if (isDr) {
-        if (bal >= BI_ZERO) totalDr += bal;
-        else totalCr += -bal;
-      } else if (bal >= BI_ZERO) totalCr += bal;
-      else totalDr += -bal;
-    }
-    trialBalance = {
-      totalDebitsRs: fromCents(totalDr),
-      totalCreditsRs: fromCents(totalCr),
-      isBalanced: totalDr === totalCr,
-    };
-  }
-
-  return {
-    permissions: { canWriteFinance, canViewCoaAndGl },
-    kpis: {
-      cashInSafeRs: raw.cashInSafeRs,
-      bankBalanceRs: raw.bankBalanceRs,
-      todayCashInRs: raw.todayCashInRs,
-      todayCashOutRs: raw.todayCashOutRs,
-      todayNetFlowRs: fromCents(todayInCents - todayOutCents),
-      pdcMaturing7dCount: raw.pdcMaturing7dCount,
-      pdcMaturing7dRs: raw.pdcMaturing7dRs,
-    },
-    tabCounts: {
-      chequesCount: raw.chequesCount,
-      eodPendingStaffCount: raw.eodPendingStaffCount,
-      coaCount: raw.coaCount,
-    },
-    roznamcha: raw.roznamcha.map((r) => ({ ...r, lines: [] })),
-    cheques: raw.cheques.map((p) => {
-      const matMs = Date.parse(`${p.chequeMaturityDate}T00:00:00Z`);
-      return { ...p, daysUntilMaturity: Number.isFinite(matMs) ? Math.floor((matMs - todayMs) / DAY_MS) : 0 };
-    }),
-    eodHandovers: raw.eodHandovers,
-    staffPendingCash: raw.staffPendingCash,
-    staffPicker: raw.staffPicker,
-    coa: canViewCoaAndGl ? raw.coa : [],
-    trialBalance,
-  };
 }

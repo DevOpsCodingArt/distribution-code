@@ -1,5 +1,6 @@
 import { queryTenantSingleRtt } from "@/db/single-rtt";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import { assertStaffAccess } from "./admin-route-helpers";
 import {
   type BeatAssignmentDto,
@@ -144,31 +145,42 @@ export async function getStaffWorkspaceData(
 ): Promise<StaffWorkspacePayload> {
   assertStaffAccess(session);
   const tab = options.tab ?? "ALL";
-  const raw = await queryTenantSingleRtt<RawStaffCtePayload>(
-    session.activeTenantId,
-    STAFF_SINGLE_RTT_SQL,
+  const canManageRbac = session.permissions.includes("rbac.manage_users");
+  return getOrLoadTenantCache(
     {
-      incDir: tab === "DIRECTORY" || tab === "ALL",
-      incAssign: tab === "ASSIGNMENTS" || tab === "ALL",
-      incPickers: tab === "PICKERS" || tab === "ALL",
+      tenantId: session.activeTenantId,
+      keyParts: ["staff-workspace", tab, canManageRbac],
+      tags: ["staff"],
+      ttlMs: 45_000,
+    },
+    async () => {
+      const raw = await queryTenantSingleRtt<RawStaffCtePayload>(
+        session.activeTenantId,
+        STAFF_SINGLE_RTT_SQL,
+        {
+          incDir: tab === "DIRECTORY" || tab === "ALL",
+          incAssign: tab === "ASSIGNMENTS" || tab === "ALL",
+          incPickers: tab === "PICKERS" || tab === "ALL",
+        }
+      );
+
+      return {
+        permissions: { canManageRbac },
+        kpis: {
+          activeTeamCount: raw.activeTeamCount,
+          inactiveTeamCount: raw.inactiveTeamCount,
+          fieldForceCount: raw.fieldForceCount,
+          officeCounterCount: Math.max(0, raw.activeTeamCount - raw.fieldForceCount),
+          unassignedFieldSlotsCount: raw.unassignedFieldSlotsCount,
+          assignmentsCount: raw.assignmentsCount,
+        },
+        members: raw.members,
+        branches: raw.branches,
+        divisions: raw.divisions,
+        permissionGroups: raw.permissionGroups,
+        beats: raw.beats,
+        vehicles: raw.vehicles,
+      };
     }
   );
-
-  return {
-    permissions: { canManageRbac: session.permissions.includes("rbac.manage_users") },
-    kpis: {
-      activeTeamCount: raw.activeTeamCount,
-      inactiveTeamCount: raw.inactiveTeamCount,
-      fieldForceCount: raw.fieldForceCount,
-      officeCounterCount: Math.max(0, raw.activeTeamCount - raw.fieldForceCount),
-      unassignedFieldSlotsCount: raw.unassignedFieldSlotsCount,
-      assignmentsCount: raw.assignmentsCount,
-    },
-    members: raw.members,
-    branches: raw.branches,
-    divisions: raw.divisions,
-    permissionGroups: raw.permissionGroups,
-    beats: raw.beats,
-    vehicles: raw.vehicles,
-  };
 }

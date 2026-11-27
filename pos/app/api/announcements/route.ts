@@ -1,6 +1,7 @@
 import { after, type NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { AuthError, getServerSession, requirePermission } from "@/lib/auth/session";
+import { invalidateAllTenantCaches, invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import {
   createAnnouncementRecord,
@@ -121,6 +122,12 @@ export async function POST(request: NextRequest) {
       endsAt: typeof body.endsAt === "string" ? body.endsAt : null,
       isGlobalPlatform: Boolean(body.isGlobalPlatform),
     });
+
+    if (created.tenantId === null) {
+      await invalidateAllTenantCaches();
+    } else {
+      await invalidateTenantTags(session.activeTenantId, ["announcements", "settings", "logs"]);
+    }
 
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? request.headers.get("x-real-ip") ?? null;
     const ua = request.headers.get("user-agent") ?? null;

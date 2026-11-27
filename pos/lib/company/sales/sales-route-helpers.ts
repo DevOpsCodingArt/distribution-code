@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth/rate-limit";
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
 import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { StorageDomainError } from "@/lib/storage/types";
@@ -187,6 +188,15 @@ export async function withSalesApiSession<T>(
         deviceInfo: request.headers.get("user-agent") ?? null,
       };
       const out = await handler({ session, meta });
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        await invalidateTenantTags(session.activeTenantId, [
+          "sales",
+          "inventory",
+          "khata",
+          "finance",
+          "logs",
+        ]);
+      }
       return {
         response: apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug),
         rawData: out.data,

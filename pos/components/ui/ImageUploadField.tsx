@@ -18,6 +18,8 @@ interface ImageUploadFieldProps {
   category: MediaCategory;
   value: string | null;
   onChange: (nextObjectKey: string | null) => void;
+  pendingFile?: File | null;
+  onFileSelect?: (nextFile: File | null) => void;
   onBusyChange?: (busy: boolean) => void;
   helperText?: string;
   disabled?: boolean;
@@ -39,12 +41,61 @@ function getStageText(stage: UploadLifecycleStage, pct: number): string {
   return "";
 }
 
+function UploadPreviewRow({
+  previewUrl,
+  label,
+  pendingFile,
+  lastUpload,
+  value,
+}: {
+  previewUrl: string;
+  label: string;
+  pendingFile: File | null;
+  lastUpload: CompletedMediaUpload | null;
+  value: string | null;
+}): ReactElement {
+  return (
+    <div className="flex items-center gap-3 pt-1">
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded border border-border bg-background">
+        <Image unoptimized src={previewUrl} alt={label} width={56} height={56} className="h-full w-full object-cover" />
+      </div>
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {pendingFile ? (
+          <>
+            <div className="inline-flex items-center gap-1.5 rounded border border-info/30 bg-info/10 px-2 py-0.5 text-[11px] font-semibold text-info">
+              <span>Ready to upload on submit · {formatByteSize(pendingFile.size)}</span>
+            </div>
+            <div className="truncate font-mono text-[10px] text-muted-foreground">{pendingFile.name}</div>
+          </>
+        ) : lastUpload ? (
+          <>
+            <div className="inline-flex items-center gap-1.5 rounded border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
+              <span>
+                Verified in bucket · {formatByteSize(lastUpload.compression.originalBytes)} →{" "}
+                {formatByteSize(lastUpload.receipt.verifiedBytes)} ({lastUpload.receipt.contentType})
+              </span>
+            </div>
+            <div className="truncate font-mono text-[10px] text-muted-foreground">{value}</div>
+          </>
+        ) : (
+          <>
+            <div className="text-[11px] font-medium text-muted-foreground">Stored image attached</div>
+            <div className="truncate font-mono text-[10px] text-muted-foreground">{value}</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ImageUploadField({
   id,
   label,
   category,
   value,
   onChange,
+  pendingFile = null,
+  onFileSelect,
   onBusyChange,
   helperText,
   disabled = false,
@@ -54,10 +105,14 @@ export function ImageUploadField({
   const [progressPct, setProgressPct] = useState(0);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [lastUpload, setLastUpload] = useState<CompletedMediaUpload | null>(null);
+  const [localPreview, setLocalPreview] = useState<{ file: File; url: string } | null>(null);
   const unsavedKeyRef = useRef<string | null>(null);
 
   const isBusy = BUSY_STAGES.has(stage);
-  const previewUrl = value ? buildMediaViewUrl(value) : "";
+  const activePendingPreview =
+    pendingFile && localPreview?.file === pendingFile ? localPreview.url : null;
+  const previewUrl = activePendingPreview || (value ? buildMediaViewUrl(value) : "");
+  const hasAttachment = Boolean(value || pendingFile);
 
   function updateStage(next: UploadLifecycleStage): void {
     setStage(next);
@@ -68,6 +123,21 @@ export function ImageUploadField({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+
+    if (onFileSelect) {
+      setErrorText(null);
+      setLastUpload(null);
+      updateStage("IDLE");
+      onFileSelect(file);
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          setLocalPreview({ file, url: reader.result });
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
 
     void runDirectImageUploadFlow({
       file,
@@ -85,6 +155,10 @@ export function ImageUploadField({
   }
 
   function handleRemove(): void {
+    setLocalPreview(null);
+    if (onFileSelect) {
+      onFileSelect(null);
+    }
     if (unsavedKeyRef.current) {
       void deleteUploadedMediaKey(unsavedKeyRef.current);
       unsavedKeyRef.current = null;
@@ -115,7 +189,7 @@ export function ImageUploadField({
             onChange={handleFileChange}
             className="text-[11px] file:mr-2 file:rounded file:border-0 file:bg-primary file:px-2.5 file:py-1 file:text-[11px] file:font-semibold file:text-primary-foreground hover:file:opacity-90 disabled:opacity-50"
           />
-          {value ? (
+          {hasAttachment ? (
             <button
               type="button"
               disabled={disabled || isBusy}
@@ -150,31 +224,13 @@ export function ImageUploadField({
       ) : null}
 
       {previewUrl ? (
-        <div className="flex items-center gap-3 pt-1">
-          <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded border border-border bg-background">
-            <Image
-              unoptimized
-              src={previewUrl}
-              alt={label}
-              width={56}
-              height={56}
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <div className="min-w-0 flex-1 space-y-0.5">
-            {lastUpload ? (
-              <div className="inline-flex items-center gap-1.5 rounded border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
-                <span>
-                  Verified in bucket · {formatByteSize(lastUpload.compression.originalBytes)} →{" "}
-                  {formatByteSize(lastUpload.receipt.verifiedBytes)} ({lastUpload.receipt.contentType})
-                </span>
-              </div>
-            ) : (
-              <div className="text-[11px] font-medium text-muted-foreground">Stored image attached</div>
-            )}
-            <div className="truncate font-mono text-[10px] text-muted-foreground">{value}</div>
-          </div>
-        </div>
+        <UploadPreviewRow
+          previewUrl={previewUrl}
+          label={label}
+          pendingFile={pendingFile}
+          lastUpload={lastUpload}
+          value={value}
+        />
       ) : null}
     </div>
   );

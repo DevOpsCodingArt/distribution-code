@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useRef,
   useState,
@@ -8,6 +9,7 @@ import {
   type ReactElement,
 } from "react";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { abortAllWorkspaceFetches } from "@/lib/client/abort-registry";
 import { UtilityIcon } from "./SidebarIcons";
 
 interface ShellActionsProps {
@@ -78,6 +80,7 @@ export function ShellActions({
   collapsed = false,
 }: ShellActionsProps): ReactElement {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const isDark = useSyncExternalStore(
     subscribeToDarkClass,
     getDarkSnapshot,
@@ -118,6 +121,8 @@ export function ShellActions({
         return;
       }
 
+      abortAllWorkspaceFetches();
+      queryClient.clear();
       router.push(json.data.homeRoute);
       router.refresh();
     } catch {
@@ -142,6 +147,8 @@ export function ShellActions({
         setIsSigningOut(false);
         return;
       }
+      abortAllWorkspaceFetches();
+      queryClient.clear();
       router.push("/");
       router.refresh();
     } catch {

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { StorefrontPayloadDto, StorefrontProductDto } from "@/lib/company/inventory/inventory-types";
 import { runStorefrontAction, storefrontApi } from "./inventory-format";
 import { ProductFormDrawer } from "./ProductFormDrawer";
@@ -100,7 +101,10 @@ export function StorefrontInventoryShell({
 }: {
   initialData: StorefrontPayloadDto;
 }): ReactElement {
-  const [data, setData] = useState<StorefrontPayloadDto>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/inventory"],
+    initialData,
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [stockFilter, setStockFilter] = useState<StockFilterMode>("ALL");
@@ -109,19 +113,19 @@ export function StorefrontInventoryShell({
   const [page, setPage] = useState(1);
   const [productDrawer, setProductDrawer] = useState<{ open: boolean; editing: StorefrontProductDto | null }>({ open: false, editing: null });
   const [batchDrawer, setBatchDrawer] = useState<{ open: boolean; productId: string | null }>({ open: false, productId: null });
-  const [pickersLoaded, setPickersLoaded] = useState<boolean>(() => initialData.suppliers.length > 0);
+  const pickersLoadedRef = useRef<boolean>(initialData.suppliers.length > 0);
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   function openReceiveBatchDrawer(productId: string | null): void {
     setBatchDrawer({ open: true, productId });
-    if (!pickersLoaded) {
-      setPickersLoaded(true);
+    if (!pickersLoadedRef.current) {
+      pickersLoadedRef.current = true;
       void storefrontApi<StorefrontPayloadDto>("/api/company/inventory/storefront?tab=PICKERS")
         .then((slice) => {
           setData((prev) => ({ ...prev, warehouses: slice.warehouses, suppliers: slice.suppliers }));
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 

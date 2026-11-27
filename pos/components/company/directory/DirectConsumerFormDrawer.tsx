@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from "react";
 import { directConsumerFormSchema, validateWithSchema } from "@/lib/company/directory/directory-zod";
 import type { B2cBuyerTier, DirectConsumerDto } from "@/lib/company/directory/types";
+import { uploadDeferredMediaFile } from "@/lib/storage/upload-client";
 import { ConsumerIdentityFields } from "./ConsumerIdentityFields";
 import { TradeCreditAndPortalFields } from "./TradeCreditAndPortalFields";
 import { TradeMediaAndPortalSection } from "./TradeMediaAndPortalSection";
@@ -91,10 +92,15 @@ export function DirectConsumerFormDrawer({
   onSubmit,
 }: DirectConsumerFormDrawerProps): ReactElement | null {
   const [draft, setDraft] = useState<ConsumerDraftState>(() => buildInitialDraft(editing));
+  const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
+  const [pendingDocumentPhoto, setPendingDocumentPhoto] = useState<File | null>(null);
+  const [pendingPortalAvatar, setPendingPortalAvatar] = useState<File | null>(null);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formBanner, setFormBanner] = useState<string | null>(null);
 
   if (!open) return null;
+  const locked = busy || uploadingMedia;
 
   function setField<K extends keyof ConsumerDraftState>(key: K, value: ConsumerDraftState[K], errKey?: string): void {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -127,10 +133,48 @@ export function DirectConsumerFormDrawer({
 
     setFieldErrors({});
     setFormBanner(null);
+
+    let uploadedPhotoUrl = validated.data.photoUrl;
+    let uploadedDocUrl = validated.data.documentPhotoUrl;
+    let uploadedAvatarUrl = validated.data.portalAvatarUrl;
+
+    if (pendingPhoto || pendingDocumentPhoto || (draft.createPortalLogin && pendingPortalAvatar)) {
+      setUploadingMedia(true);
+      try {
+        const [nextPhoto, nextDoc, nextAvatar] = await Promise.all([
+          pendingPhoto ? uploadDeferredMediaFile(pendingPhoto, "CUSTOMER_PHOTO") : Promise.resolve(uploadedPhotoUrl),
+          pendingDocumentPhoto ? uploadDeferredMediaFile(pendingDocumentPhoto, "CUSTOMER_DOC") : Promise.resolve(uploadedDocUrl),
+          draft.createPortalLogin && pendingPortalAvatar
+            ? uploadDeferredMediaFile(pendingPortalAvatar, "AVATAR")
+            : Promise.resolve(uploadedAvatarUrl),
+        ]);
+        uploadedPhotoUrl = nextPhoto;
+        uploadedDocUrl = nextDoc;
+        uploadedAvatarUrl = nextAvatar;
+        setDraft((prev) => ({
+          ...prev,
+          photoUrl: nextPhoto,
+          documentPhotoUrl: nextDoc,
+          portalAvatarUrl: nextAvatar,
+        }));
+        setPendingPhoto(null);
+        setPendingDocumentPhoto(null);
+        setPendingPortalAvatar(null);
+      } catch (err: unknown) {
+        setFormBanner(err instanceof Error ? err.message : "Image upload failed. Please try again.");
+        setUploadingMedia(false);
+        return;
+      }
+      setUploadingMedia(false);
+    }
+
     await onSubmit(
       {
         ...(editing ? { id: editing.id } : {}),
         ...validated.data,
+        photoUrl: uploadedPhotoUrl,
+        documentPhotoUrl: uploadedDocUrl,
+        portalAvatarUrl: uploadedAvatarUrl,
         ...(editing ? { hasChequeBounceLock: draft.hasBounceLock } : {}),
       },
       Boolean(editing)
@@ -139,7 +183,7 @@ export function DirectConsumerFormDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close consumer drawer" onClick={() => { if (!busy) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
+      <button type="button" aria-label="Close consumer drawer" onClick={() => { if (!locked) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
       <div className="relative z-10 h-full w-full max-w-xl overflow-y-auto border-s border-border bg-card p-5 text-card-foreground">
         <ConsumerDrawerHeader editing={editing} onClose={onClose} />
 
@@ -201,8 +245,12 @@ export function DirectConsumerFormDrawer({
             hasPortalLogin={Boolean(editing?.hasPortalLogin)}
             shopPhotoUrl={draft.photoUrl}
             setShopPhotoUrl={(v) => setField("photoUrl", v)}
+            pendingShopPhoto={pendingPhoto}
+            onSelectShopPhoto={setPendingPhoto}
             documentPhotoUrl={draft.documentPhotoUrl}
             setDocumentPhotoUrl={(v) => setField("documentPhotoUrl", v)}
+            pendingDocumentPhoto={pendingDocumentPhoto}
+            onSelectDocumentPhoto={setPendingDocumentPhoto}
             createPortalLogin={draft.createPortalLogin}
             setCreatePortalLogin={(v) => setField("createPortalLogin", v, "portalPassword")}
             portalEmail={draft.portalEmail}
@@ -211,14 +259,16 @@ export function DirectConsumerFormDrawer({
             setPortalPassword={(v) => setField("portalPassword", v)}
             portalAvatarUrl={draft.portalAvatarUrl}
             setPortalAvatarUrl={(v) => setField("portalAvatarUrl", v)}
-            disabled={busy}
+            pendingPortalAvatar={pendingPortalAvatar}
+            onSelectPortalAvatar={setPendingPortalAvatar}
+            disabled={locked}
             errors={fieldErrors}
           />
 
           <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <button type="button" onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
-              {editing ? "Save Consumer" : "Create Consumer"}
+            <button type="button" disabled={locked} onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={locked} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+              {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Consumer" : "Create Consumer"}
             </button>
           </div>
         </form>

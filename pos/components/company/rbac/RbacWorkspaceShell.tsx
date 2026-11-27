@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { PermissionGroupDto, RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
@@ -10,7 +11,12 @@ import { UserOverridesPanel } from "./UserOverridesPanel";
 type RbacTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
 
 export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspacePayload }): ReactElement {
-  const [data, setData] = useState<RbacWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: initialData.permissions.canManageRbac
+      ? ROUTE_API_PREFETCH_MAP["/company/rbac"]
+      : "/api/company/rbac?tab=APPROVALS",
+    initialData,
+  });
   const canManageRbac = data.permissions.canManageRbac;
   const [activeTab, setActiveTab] = useState<RbacTab>(() => (initialData.permissions.canManageRbac ? "GROUPS" : "APPROVALS"));
   const [groupDrawer, setGroupDrawer] = useState<{
@@ -19,13 +25,14 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
     cloneFrom: PermissionGroupDto | null;
   }>({ open: false, editing: null, cloneFrom: null });
   const [busy, setBusy] = useState(false);
-  const loadedTabsRef = useRef<Set<RbacTab>>(
-    new Set([initialData.permissions.canManageRbac ? "GROUPS" : "APPROVALS"])
-  );
+  const loadedTabsRef = useRef<Record<string, boolean>>({
+    GROUPS: initialData.permissions.canManageRbac,
+    APPROVALS: !initialData.permissions.canManageRbac,
+  });
 
   function ensureRbacTabLoaded(tab: RbacTab): void {
-    if (loadedTabsRef.current.has(tab)) return;
-    loadedTabsRef.current.add(tab);
+    if (loadedTabsRef.current[tab]) return;
+    loadedTabsRef.current[tab] = true;
     void adminApi<RbacWorkspacePayload>(`/api/company/rbac?tab=${tab}`)
       .then((slice) => {
         setData((prev) => ({
@@ -37,7 +44,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
         }));
       })
       .catch(() => {
-        loadedTabsRef.current.delete(tab);
+        loadedTabsRef.current[tab] = false;
       });
   }
 
@@ -47,7 +54,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   }
 
   async function refresh(): Promise<void> {
-    loadedTabsRef.current = new Set(["GROUPS", "OVERRIDES", "APPROVALS"]);
+    loadedTabsRef.current = { GROUPS: true, OVERRIDES: true, APPROVALS: true };
     setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac?tab=ALL"));
   }
 

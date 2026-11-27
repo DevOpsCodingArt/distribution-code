@@ -1,5 +1,6 @@
 import { pgClient } from "@/db/client";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { getOrLoadTenantCache } from "@/lib/cache/tenant-cache";
 import type {
   AnnouncementAudience,
   AnnouncementItemDto,
@@ -21,7 +22,14 @@ export async function getActiveAnnouncementsForSession(
   session: HydratedSessionPayload
 ): Promise<AnnouncementItemDto[]> {
   const audiences = getAllowedAudiencesForSession(session);
-  return pgClient<AnnouncementItemDto[]>`
+  return getOrLoadTenantCache(
+    {
+      tenantId: session.activeTenantId,
+      keyParts: ["announcements-active", audiences.join(",")],
+      tags: ["announcements"],
+      ttlMs: 60_000,
+    },
+    () => pgClient<AnnouncementItemDto[]>`
     WITH _rls AS MATERIALIZED (
       SELECT set_config('app.current_tenant_id', ${session.activeTenantId}, true) AS ok
     )
@@ -56,13 +64,21 @@ export async function getActiveAnnouncementsForSession(
       sa.priority_order ASC,
       sa.created_at DESC
     LIMIT 10
-  `;
+  `
+  );
 }
 
 export async function listTenantAnnouncements(
   session: HydratedSessionPayload
 ): Promise<AnnouncementItemDto[]> {
-  return pgClient<AnnouncementItemDto[]>`
+  return getOrLoadTenantCache(
+    {
+      tenantId: session.activeTenantId,
+      keyParts: ["announcements-list"],
+      tags: ["announcements"],
+      ttlMs: 60_000,
+    },
+    () => pgClient<AnnouncementItemDto[]>`
     WITH _rls AS MATERIALIZED (
       SELECT set_config('app.current_tenant_id', ${session.activeTenantId}, true) AS ok
     )
@@ -85,7 +101,8 @@ export async function listTenantAnnouncements(
       AND sa.tenant_id = ${session.activeTenantId}
     ORDER BY sa.is_active DESC, sa.created_at DESC
     LIMIT 25
-  `;
+  `
+  );
 }
 
 export async function createAnnouncementRecord(

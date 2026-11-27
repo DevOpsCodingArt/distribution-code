@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { ConsumersDirectoryPayload, DirectConsumerDto } from "@/lib/company/directory/types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { B2C_TIER_OPTIONS, directoryApiFetch, formatRs, runDirectoryWithBusy } from "./directory-client";
@@ -12,7 +13,10 @@ interface DirectConsumersShellProps {
 }
 
 export function DirectConsumersShell({ initialData }: DirectConsumersShellProps): ReactElement {
-  const [data, setData] = useState<ConsumersDirectoryPayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/end-users"],
+    initialData,
+  });
   const [search, setSearch] = useState("");
   const [tierFilter, setTierFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");

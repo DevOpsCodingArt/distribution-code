@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactElement } from "react";
+import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import { AnnouncementManager } from "@/components/notifications/AnnouncementManager";
 import type { SettingsWorkspacePayload } from "@/lib/company/admin/admin-types";
 import type { AnnouncementItemDto } from "@/lib/notifications/types";
@@ -20,7 +21,10 @@ export function SettingsWorkspaceShell({
   initialAnnouncements: AnnouncementItemDto[];
 }): ReactElement {
   const router = useRouter();
-  const [data, setData] = useState<SettingsWorkspacePayload>(() => initialData);
+  const { data, setData } = useWorkspaceQuery({
+    apiUrl: ROUTE_API_PREFETCH_MAP["/company/settings"],
+    initialData,
+  });
   const [announcements, setAnnouncements] = useState<AnnouncementItemDto[]>(() => initialAnnouncements);
   const [announcementsReady, setAnnouncementsReady] = useState<boolean>(() => initialAnnouncements.length > 0);
   const [activeTab, setActiveTab] = useState<SettingsTab>("PROFILE");
