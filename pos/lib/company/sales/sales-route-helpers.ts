@@ -190,6 +190,7 @@ export async function withSalesApiSession<T>(
       const out = await handler({ session, meta });
       if (request.method !== "GET" && request.method !== "HEAD") {
         await invalidateTenantTags(session.activeTenantId, [
+          "dashboard",
           "sales",
           "inventory",
           "khata",

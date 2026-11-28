@@ -32,6 +32,7 @@ export async function withDirectoryApiSession<T>(
       const result = await handler({ session, meta });
       if (request.method !== "GET" && request.method !== "HEAD") {
         await invalidateTenantTags(session.activeTenantId, [
+          "dashboard",
           "directory",
           "sales",
           "khata",

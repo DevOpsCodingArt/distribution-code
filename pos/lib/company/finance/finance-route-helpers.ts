@@ -100,6 +100,7 @@ export async function withFinanceApiSession<T>(
       const out = await handler({ session, meta });
       if (request.method !== "GET" && request.method !== "HEAD") {
         await invalidateTenantTags(session.activeTenantId, [
+          "dashboard",
           "finance",
           "khata",
           "sales",

@@ -1,4 +1,5 @@
 export type TenantCacheTag =
+  | "dashboard"
   | "sales"
   | "inventory"
   | "khata"

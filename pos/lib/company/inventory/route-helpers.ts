@@ -100,7 +100,7 @@ export async function withInventoryApiSession<T>(
       };
       const out = await handler({ session, meta });
       if (request.method !== "GET" && request.method !== "HEAD") {
-        await invalidateTenantTags(session.activeTenantId, ["inventory", "sales", "logs"]);
+        await invalidateTenantTags(session.activeTenantId, ["dashboard", "inventory", "sales", "logs"]);
       }
       return {
         response: apiSuccess(out.data, out.status ?? 200, session.activeTenantSlug),

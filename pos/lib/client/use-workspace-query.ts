@@ -6,6 +6,7 @@ import { fetchApiWithAbort } from "./abort-registry";
 import { useWorkspaceTenantId } from "./query-provider";
 
 export const ROUTE_API_PREFETCH_MAP: Record<string, string> = {
+  "/company": "/api/company/dashboard?range=7D",
   "/company/sales": "/api/company/sales?tab=DESK",
   "/company/inventory": "/api/company/inventory/storefront?tab=CATALOG",
   "/company/retailers": "/api/company/directory/trade-accounts",

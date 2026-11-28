@@ -6,6 +6,7 @@ import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/sc
 import { ROLE_DEFAULT_PERMISSIONS } from "@/lib/auth/permissions-catalog";
 import { hydrateSessionForUserAndTenant, type HydratedSessionPayload } from "@/lib/auth/session";
 import { getAuditLogsWorkspaceData } from "@/lib/company/admin/audit-service";
+import { getExecutiveDashboardData } from "@/lib/company/dashboard/dashboard-queries";
 import { getRbacWorkspaceData } from "@/lib/company/admin/rbac-queries";
 import { getSettingsWorkspaceData } from "@/lib/company/admin/settings-queries";
 import { getStaffWorkspaceData } from "@/lib/company/admin/staff-queries";
@@ -113,6 +114,7 @@ async function runHttpBenchmark(baseUrl: string): Promise<RouteBenchmarkRow[]> {
   const cookies = loginRes.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
   const apiTargets: Array<[string, string]> = [
+    ["/company", "/api/company/dashboard?range=7D"],
     ["/company/sales", "/api/company/sales"],
     ["/company/inventory", "/api/company/inventory/storefront"],
     ["/company/finance", "/api/company/finance"],
@@ -166,6 +168,7 @@ async function main(): Promise<void> {
     const session = await resolveOwnerSession();
     const targets: Array<[string, () => Promise<unknown>]> = [
       ["layout:alerts", async () => ({ skippedInSsrLayout: true })],
+      ["/company", () => getExecutiveDashboardData(session, { range: "7D" })],
       ["/company/sales", () => getSalesWorkspaceData(session, { tab: "DESK" })],
       ["/company/sales?walkIn=1", () => getShopWorkspaceData(session, { customerId: null, isWalkIn: true, warehouseId: null })],
       ["/company/inventory", () => getStorefrontInventoryData(session, { tab: "CATALOG" })],
