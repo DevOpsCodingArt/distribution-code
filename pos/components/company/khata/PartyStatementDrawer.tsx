@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody } from "@/components/ui/ResponsiveSheet";
 import type { PartyStatementPayload } from "@/lib/company/finance/finance-types";
 import {
   computeCreditPct,
@@ -29,8 +30,25 @@ function StatementLedgerTable({ statement }: { statement: PartyStatementPayload 
     );
   }
   return (
-    <div className="overflow-x-auto rounded-xl border border-border-subtle">
-      <table className="w-full text-left text-xs">
+    <>
+      <div className="space-y-2 md:hidden">
+        {statement.lines.map((l) => (
+          <div key={l.lineId} className="space-y-1.5 rounded-xl border border-border-subtle bg-card-subtle/60 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2 font-mono">
+              <span className="font-bold text-foreground">{l.voucherNumber}</span>
+              <span className="text-[11px] text-muted-foreground">{formatShortDate(l.entryDate)}</span>
+            </div>
+            <p className="text-muted-foreground">{SOURCE_TYPE_LABELS[l.sourceType]} · {l.narration}</p>
+            <div className="grid grid-cols-3 gap-2 border-t border-border-subtle pt-1.5 font-mono text-[11px]">
+              <div><p className="font-sans text-[10px] text-muted-foreground">Debit</p><p className="font-semibold text-foreground">{Number(l.debitRs) > 0 ? formatRs(l.debitRs) : "-"}</p></div>
+              <div><p className="font-sans text-[10px] text-muted-foreground">Credit</p><p className="font-semibold text-success">{Number(l.creditRs) > 0 ? formatRs(l.creditRs) : "-"}</p></div>
+              <div><p className="font-sans text-[10px] text-muted-foreground">Running</p><p className="font-bold text-foreground">{formatRs(l.runningBalanceRs)}</p></div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-border-subtle">
+        <table className="w-full text-left text-xs">
         <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
             <th className="px-3 py-2">Date</th>
@@ -57,7 +75,8 @@ function StatementLedgerTable({ statement }: { statement: PartyStatementPayload 
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -148,111 +167,88 @@ export function PartyStatementDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close statement drawer"
-        onClick={onClose}
-        className="fixed inset-0 bg-foreground/25"
-      />
-      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              {target.partyType === "CUSTOMER" ? "Customer Khata Statement" : "Supplier Ledger Statement"}
-            </p>
-            <h2 className="text-base font-bold text-foreground">{statement?.partyName ?? ""}</h2>
-            {statement && (
-              <p className="font-mono text-xs text-muted-foreground">
-                {statement.partyCode} {statement.phone ? `· ${statement.phone}` : ""}
-              </p>
-            )}
+    <ResponsiveSheet
+      open={Boolean(target)}
+      title={statement?.partyName ?? (target.partyType === "CUSTOMER" ? "Customer Statement" : "Supplier Statement")}
+      subtitle={statement ? `${statement.partyCode}${statement.phone ? ` · ${statement.phone}` : ""}` : undefined}
+      onClose={onClose}
+      desktopWidthClass="md:max-w-2xl"
+      headerExtra={
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="min-h-11 md:min-h-8 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground hover:bg-card-subtle"
+        >
+          Print
+        </button>
+      }
+    >
+      <ResponsiveSheetBody className="space-y-5 pb-safe">
+        {errorMsg && (
+          <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-3 text-xs font-medium text-destructive">
+            {errorMsg}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
-            >
-              Print
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
-            >
-              Close
-            </button>
-          </div>
-        </div>
+        )}
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-          {errorMsg && (
-            <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-3 text-xs font-medium text-destructive">
-              {errorMsg}
-            </div>
-          )}
-
-          {statement && (
-            <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Current Balance</p>
-                  <p className="mt-1 font-mono text-xl font-bold text-foreground">{formatRs(statement.currentBalanceRs)}</p>
+        {statement && (
+          <>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Current Balance</p>
+                <p className="mt-1 font-mono text-xl font-bold text-foreground">{formatRs(statement.currentBalanceRs)}</p>
+              </div>
+              <div className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
+                <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span>Credit Limit</span>
+                  <span className="font-mono text-foreground">{pct}%</span>
                 </div>
-                <div className="rounded-xl border border-border-subtle bg-card-subtle p-3.5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    <span>Credit Limit</span>
-                    <span className="font-mono text-foreground">{pct}%</span>
-                  </div>
-                  <p className="mt-1 font-mono text-base font-bold text-foreground">{formatRs(statement.creditLimitRs)}</p>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                  </div>
+                <p className="mt-1 font-mono text-base font-bold text-foreground">{formatRs(statement.creditLimitRs)}</p>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
                 </div>
               </div>
+            </div>
 
-              {statement.hasChequeBounceLock && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-3">
-                  <div>
-                    <p className="text-xs font-bold text-destructive">Gate-Stop Freeze Active (Cheque Bounce)</p>
-                    <p className="text-xs text-destructive">New credit orders and dispatches are blocked until office override.</p>
-                  </div>
-                  {canLiftBounceLock && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleLift()}
-                      className="rounded-full bg-destructive px-3.5 py-1.5 text-xs font-semibold text-destructive-foreground disabled:opacity-50"
-                    >
-                      Lift Bounce Lock
-                    </button>
-                  )}
+            {statement.hasChequeBounceLock && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-3">
+                <div>
+                  <p className="text-xs font-bold text-destructive">Gate-Stop Freeze Active (Cheque Bounce)</p>
+                  <p className="text-xs text-destructive">New credit orders and dispatches are blocked until office override.</p>
                 </div>
-              )}
-
-              {statement.partyType === "CUSTOMER" && (
-                <div className="flex justify-end">
+                {canLiftBounceLock && (
                   <button
                     type="button"
-                    onClick={() => onCollectCustomer(statement.partyId)}
-                    className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                    disabled={busy}
+                    onClick={() => void handleLift()}
+                    className="min-h-11 md:min-h-8 rounded-xl bg-destructive px-3.5 text-xs font-semibold text-destructive-foreground disabled:opacity-50"
                   >
-                    + Record Collection
+                    Lift Bounce Lock
                   </button>
-                </div>
-              )}
-
-              <StatementSubSections statement={statement} />
-
-              <div>
-                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Running Khata Ledger</h3>
-                <StatementLedgerTable statement={statement} />
+                )}
               </div>
-            </>
-          )}
-        </div>
-      </aside>
-    </div>
+            )}
+
+            {statement.partyType === "CUSTOMER" && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onCollectCustomer(statement.partyId)}
+                  className="min-h-11 md:min-h-9 w-full sm:w-auto rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+                >
+                  + Record Collection
+                </button>
+              </div>
+            )}
+
+            <StatementSubSections statement={statement} />
+
+            <div>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Running Khata Ledger</h3>
+              <StatementLedgerTable statement={statement} />
+            </div>
+          </>
+        )}
+      </ResponsiveSheetBody>
+    </ResponsiveSheet>
   );
 }

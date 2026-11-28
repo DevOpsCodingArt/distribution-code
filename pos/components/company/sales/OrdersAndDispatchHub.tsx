@@ -36,11 +36,11 @@ export function OrdersAndDispatchHub({
     <div className="flex min-h-0 flex-1 flex-col space-y-3.5">
       {!data.permissions.isDriverOnly && data.permissions.canDispatchFleet && (
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-card p-1 shadow-sm">
+          <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap rounded-xl border border-border-subtle bg-card p-1 shadow-sm no-scrollbar">
             <button
               type="button"
               onClick={() => setSubTab("QUEUE")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-11 md:min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 activeTab === "QUEUE" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
               }`}
             >
@@ -54,7 +54,7 @@ export function OrdersAndDispatchHub({
             <button
               type="button"
               onClick={() => setSubTab("DISPATCH")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-11 md:min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 activeTab === "DISPATCH" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
               }`}
             >

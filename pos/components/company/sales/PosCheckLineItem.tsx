@@ -103,6 +103,7 @@ function LineInlineConfigurator({
             {line.discountType !== "NONE" && (
               <input
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max={line.discountType === "PERCENT" ? "99.99" : undefined}
                 step="0.01"
@@ -110,7 +111,7 @@ function LineInlineConfigurator({
                 value={line.discountValue}
                 onChange={(e) => onUpdate({ discountValue: e.target.value })}
                 placeholder={line.discountType === "PERCENT" ? "e.g. 5" : "e.g. 50"}
-                className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+                className="min-h-10 md:min-h-0 min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
               />
             )}
           </div>
@@ -201,9 +202,9 @@ export function PosCheckLineItem({
             type="button"
             aria-label={`Remove ${line.productName}`}
             onClick={onRemove}
-            className="rounded-md p-1 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+            className="inline-flex min-h-10 min-w-10 md:min-h-0 md:min-w-0 items-center justify-center rounded-md p-1 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
           >
-            <SalesIcon name="x" className="h-3 w-3" />
+            <SalesIcon name="x" className="h-3.5 w-3.5 md:h-3 md:w-3" />
           </button>
         </div>
       </div>
@@ -214,12 +215,13 @@ export function PosCheckLineItem({
             type="button"
             aria-label={`Decrease ${line.productName} quantity`}
             onClick={() => stepQty(-1)}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card-subtle"
+            className="flex h-10 w-10 md:h-6 md:w-6 items-center justify-center rounded-md text-foreground hover:bg-card-subtle"
           >
-            <SalesIcon name="minus" className="h-3 w-3" />
+            <SalesIcon name="minus" className="h-3.5 w-3.5 md:h-3 md:w-3" />
           </button>
           <input
             type="number"
+            inputMode="numeric"
             min="1"
             step="1"
             aria-label={`Quantity for ${line.productName}`}
@@ -234,16 +236,16 @@ export function PosCheckLineItem({
             type="button"
             aria-label={`Increase ${line.productName} quantity`}
             onClick={() => stepQty(1)}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card-subtle"
+            className="flex h-10 w-10 md:h-6 md:w-6 items-center justify-center rounded-md text-foreground hover:bg-card-subtle"
           >
-            <SalesIcon name="plus" className="h-3 w-3" />
+            <SalesIcon name="plus" className="h-3.5 w-3.5 md:h-3 md:w-3" />
           </button>
         </div>
 
         <button
           type="button"
           onClick={onToggleExpand}
-          className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-card px-2 py-1 text-[10px] font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground"
+          className="inline-flex min-h-10 md:min-h-0 items-center gap-1 rounded-lg border border-border-subtle bg-card px-2.5 py-1 text-[10px] font-semibold text-muted-foreground hover:border-primary/40 hover:text-foreground"
         >
           <SalesIcon name="tag" className="h-3 w-3" />
           {expanded ? "Hide Options" : p.lineDiscount > 0 ? "Edit Pack / Disc" : "Pack & Discount"}

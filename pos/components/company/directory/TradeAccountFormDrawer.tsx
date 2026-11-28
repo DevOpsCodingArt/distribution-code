@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { tradeAccountFormSchema, validateWithSchema } from "@/lib/company/directory/directory-zod";
 import type {
   B2bBuyerTier,
@@ -164,33 +165,17 @@ export function TradeAccountFormDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close trade account drawer"
-        onClick={() => { if (!locked) onClose(); }}
-        className="absolute inset-0 cursor-default bg-foreground/35"
-      />
-      <div className="relative z-10 h-full w-full max-w-xl overflow-y-auto border-s border-border bg-card p-5 text-card-foreground">
-        <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-          <div>
-            <h3 className="text-base font-bold text-foreground">
-              {editing ? `Edit Trade Account — ${editing.customerCode}` : "Add Trade Account"}
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Register wholesale, retail, or institutional B2B buyer with credit rules, media &amp; portal access.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-border bg-card-subtle px-2.5 py-1 text-xs font-semibold hover:bg-muted"
-          >
-            Close
-          </button>
-        </div>
-
-        <form noValidate onSubmit={(e) => void handleFormSubmit(e)} className="space-y-4 text-xs">
+    <ResponsiveSheet
+      open={open}
+      title={editing ? `Edit Trade Account — ${editing.customerCode}` : "Add Trade Account"}
+      subtitle="Register wholesale, retail, or institutional B2B buyer with credit rules, media & portal access."
+      onClose={onClose}
+      closeDisabled={locked}
+      mobileFullScreen
+      desktopWidthClass="md:max-w-xl"
+    >
+      <form noValidate onSubmit={(e) => void handleFormSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
+        <ResponsiveSheetBody className="space-y-4">
           {formBanner && (
             <div className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">
               {formBanner}
@@ -245,7 +230,7 @@ export function TradeAccountFormDrawer({
               </div>
               <div>
                 <label htmlFor="trd-seq" className="mb-1 block font-semibold text-muted-foreground">Visit Sequence Order</label>
-                <input id="trd-seq" type="number" min={1} value={visitSeq} onChange={(e) => { setVisitSeq(e.target.value); clearErr("visitSequenceOrder"); }} className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${fieldErrors.visitSequenceOrder ? "border-destructive" : "border-input"}`} />
+                <input id="trd-seq" type="number" inputMode="numeric" min={1} value={visitSeq} onChange={(e) => { setVisitSeq(e.target.value); clearErr("visitSequenceOrder"); }} className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${fieldErrors.visitSequenceOrder ? "border-destructive" : "border-input"}`} />
                 {fieldErrors.visitSequenceOrder && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.visitSequenceOrder}</p>}
               </div>
               <div>
@@ -253,8 +238,8 @@ export function TradeAccountFormDrawer({
                 <input id="trd-ntn" value={taxRegistrationNo} onChange={(e) => { setTaxRegistrationNo(e.target.value); clearErr("taxRegistrationNo"); }} placeholder="1234567-8" className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${fieldErrors.taxRegistrationNo ? "border-destructive" : "border-input"}`} />
                 {fieldErrors.taxRegistrationNo && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.taxRegistrationNo}</p>}
               </div>
-              <div className="flex items-center gap-2 pt-5">
-                <input id="trd-filer" type="checkbox" checked={isTaxFiler} onChange={(e) => setIsTaxFiler(e.target.checked)} />
+              <div className="flex items-center gap-2 pt-2 sm:pt-5">
+                <input id="trd-filer" type="checkbox" checked={isTaxFiler} onChange={(e) => setIsTaxFiler(e.target.checked)} className="h-4 w-4 accent-primary" />
                 <label htmlFor="trd-filer" className="font-semibold text-foreground">Registered Tax Filer</label>
               </div>
             </div>
@@ -304,15 +289,15 @@ export function TradeAccountFormDrawer({
             disabled={locked}
             errors={fieldErrors}
           />
+        </ResponsiveSheetBody>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <button type="button" disabled={locked} onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold disabled:opacity-50">Cancel</button>
-            <button type="submit" disabled={locked} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
-              {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Trade Account" : "Create Trade Account"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={locked} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border bg-muted px-4 text-xs font-semibold disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={locked} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Trade Account" : "Create Trade Account"}
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

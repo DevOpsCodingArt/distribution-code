@@ -42,8 +42,8 @@ export function PortalNavChrome({
 
   return (
     <>
-      <header className="shrink-0 relative z-30 border-b border-border bg-card">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="shrink-0 relative z-30 border-b border-border bg-card pt-safe">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-[52px] md:h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-6 min-w-0">
             <Link href="/portal" className="flex items-center gap-3 min-w-0">
               <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm">
@@ -94,7 +94,7 @@ export function PortalNavChrome({
                 href={accountTab.href}
                 aria-label="Account & Claims"
                 title="Account & Claims"
-                className={`md:hidden inline-flex items-center justify-center w-9 h-9 rounded-sm border transition-colors ${
+                className={`md:hidden inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg border transition-colors ${
                   pathname === accountTab.href
                     ? "bg-primary text-primary-foreground border-primary"
                     : "border-border bg-card text-foreground hover:bg-card-hover"
@@ -114,7 +114,7 @@ export function PortalNavChrome({
       {mobileBottomTabs.length > 0 ? (
         <nav
           aria-label="Mobile customer navigation"
-          className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card flex items-stretch"
+          className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card pb-safe flex items-stretch px-1"
         >
           {mobileBottomTabs.map((tab) => {
             const isActive = pathname === tab.href;
@@ -122,8 +122,8 @@ export function PortalNavChrome({
               <Link
                 key={tab.href}
                 href={tab.href}
-                className={`flex-1 min-h-[54px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                  isActive ? "text-primary" : "text-muted-foreground"
+                className={`flex-1 min-h-[56px] min-w-11 flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
+                  isActive ? "text-primary font-semibold" : "text-muted-foreground"
                 }`}
               >
                 <SidebarNavIcon name={tab.icon} className="w-4 h-4" />

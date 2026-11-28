@@ -80,6 +80,7 @@ function BillDiscountRow({
           </div>
           <input
             type="number"
+            inputMode="decimal"
             min="0"
             max={activeMode === "PERCENT" ? "99.99" : undefined}
             step="0.01"
@@ -91,7 +92,7 @@ function BillDiscountRow({
               onChangeValue(next);
             }}
             placeholder={activeMode === "PERCENT" ? "Bill % off" : "Bill Rs. off"}
-            className="min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+            className="min-h-10 md:min-h-0 min-w-0 flex-1 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-xs font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
           />
           {value !== "" && (
             <button
@@ -147,7 +148,7 @@ function CheckActionFooter({
           type="button"
           disabled={disabled}
           onClick={onBookOrder}
-          className={`w-full rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-45 ${bookOnly
+          className={`min-h-11 md:min-h-0 w-full rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-45 ${bookOnly
             ? "h-11 bg-primary font-bold text-primary-foreground shadow-sm hover:bg-primary-hover"
             : "border border-receipt-border bg-background text-receipt-ink hover:bg-card-subtle"
             }`}

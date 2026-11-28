@@ -36,6 +36,72 @@ function getServerDarkSnapshot(): boolean {
   return false;
 }
 
+async function requestTenantSwitch(
+  nextTenantId: string
+): Promise<{ ok: true; homeRoute: string } | { ok: false; message: string }> {
+  try {
+    const response = await fetch("/api/auth/switch-tenant", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tenantId: nextTenantId }),
+    });
+    const json = (await response.json()) as {
+      success: boolean;
+      data: { homeRoute: string } | null;
+      error: { message: string } | null;
+    };
+    if (!response.ok || !json.success || !json.data?.homeRoute) {
+      return { ok: false, message: json.error?.message ?? "Failed to switch store." };
+    }
+    return { ok: true, homeRoute: json.data.homeRoute };
+  } catch {
+    return { ok: false, message: "Network error switching store." };
+  }
+}
+
+async function requestLogout(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/auth/logout", { method: "POST" });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+function resolveActionStyles(compact: boolean): {
+  wrapper: string;
+  row: string;
+  labelVis: string;
+  selectTone: string;
+  btnTone: string;
+  logoutTone: string;
+} {
+  if (compact) {
+    return {
+      wrapper: "flex flex-col gap-2 w-full",
+      row: "grid grid-cols-2 gap-2 md:gap-1.5",
+      labelVis: "inline",
+      selectTone:
+        "min-h-11 md:min-h-0 w-full px-3 md:px-2.5 py-2 md:py-1.5 text-xs rounded-lg md:rounded-sm border border-sidebar-border bg-sidebar-accent text-sidebar-foreground focus:outline-none focus:ring-2 focus:ring-sidebar-ring",
+      btnTone:
+        "inline-flex min-h-11 md:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg md:rounded-sm text-xs font-medium border border-sidebar-border bg-sidebar-accent text-sidebar-foreground hover:border-sidebar-ring cursor-pointer transition-colors",
+      logoutTone:
+        "inline-flex min-h-11 md:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg md:rounded-sm text-xs font-semibold border border-sidebar-border bg-destructive/15 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors",
+    };
+  }
+  return {
+    wrapper: "flex flex-wrap items-center gap-2",
+    row: "flex items-center gap-2",
+    labelVis: "hidden md:inline",
+    selectTone:
+      "min-h-11 md:min-h-0 px-2.5 py-1.5 text-xs rounded-lg md:rounded-sm border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+    btnTone:
+      "inline-flex min-h-11 min-w-11 md:min-h-0 md:min-w-0 items-center justify-center gap-1.5 md:px-2.5 md:py-1.5 rounded-lg md:rounded-sm text-xs font-medium border border-border bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors",
+    logoutTone:
+      "inline-flex min-h-11 min-w-11 md:min-h-0 md:min-w-0 items-center justify-center gap-1.5 md:px-2.5 md:py-1.5 rounded-lg md:rounded-sm text-xs font-semibold border border-border bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors",
+  };
+}
+
 function CollapsedActionColumn({
   isDark,
   isSigningOut,
@@ -96,66 +162,37 @@ export function ShellActions({
   }
 
   async function handleTenantChange(nextTenantId: string): Promise<void> {
-    if (!nextTenantId || nextTenantId === activeTenantId || isSwitching) {
-      return;
-    }
-
+    if (!nextTenantId || nextTenantId === activeTenantId || isSwitching) return;
     setActionError(null);
     setIsSwitching(true);
-
-    try {
-      const response = await fetch("/api/auth/switch-tenant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tenantId: nextTenantId }),
-      });
-      const json = (await response.json()) as {
-        success: boolean;
-        data: { homeRoute: string } | null;
-        error: { message: string } | null;
-      };
-
-      if (!response.ok || !json.success || !json.data?.homeRoute) {
-        setActionError(json.error?.message ?? "Failed to switch store.");
-        setIsSwitching(false);
-        return;
-      }
-
-      abortAllWorkspaceFetches();
-      queryClient.clear();
-      router.push(json.data.homeRoute);
-      router.refresh();
-    } catch {
-      setActionError("Network error switching store.");
+    const res = await requestTenantSwitch(nextTenantId);
+    if (!res.ok) {
+      setActionError(res.message);
       setIsSwitching(false);
+      return;
     }
+    abortAllWorkspaceFetches();
+    queryClient.clear();
+    router.push(res.homeRoute);
+    router.refresh();
   }
 
   async function handleSignOut(): Promise<void> {
-    if (isSigningOut || signOutPendingRef.current) {
-      return;
-    }
+    if (isSigningOut || signOutPendingRef.current) return;
     signOutPendingRef.current = true;
     setActionError(null);
     setIsSigningOut(true);
-
-    try {
-      const response = await fetch("/api/auth/logout", { method: "POST" });
-      if (!response.ok) {
-        signOutPendingRef.current = false;
-        setActionError("Sign out failed.");
-        setIsSigningOut(false);
-        return;
-      }
-      abortAllWorkspaceFetches();
-      queryClient.clear();
-      router.push("/");
-      router.refresh();
-    } catch {
+    const ok = await requestLogout();
+    if (!ok) {
       signOutPendingRef.current = false;
       setActionError("Sign out failed.");
       setIsSigningOut(false);
+      return;
     }
+    abortAllWorkspaceFetches();
+    queryClient.clear();
+    router.push("/");
+    router.refresh();
   }
 
   if (collapsed) {
@@ -169,18 +206,11 @@ export function ShellActions({
     );
   }
 
-  const selectTone = compact
-    ? "w-full px-2.5 py-1.5 text-xs rounded-sm border border-sidebar-border bg-sidebar-accent text-sidebar-foreground focus:outline-none focus:ring-2 focus:ring-sidebar-ring"
-    : "px-2.5 py-1.5 text-xs rounded-sm border border-border bg-card text-foreground focus:outline-none focus:ring-2 focus:ring-ring";
-  const btnTone = compact
-    ? "inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-medium border border-sidebar-border bg-sidebar-accent text-sidebar-foreground hover:border-sidebar-ring cursor-pointer transition-colors"
-    : "inline-flex items-center justify-center gap-1.5 w-9 h-9 md:w-auto md:h-auto md:px-2.5 md:py-1.5 rounded-sm text-xs font-medium border border-border bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors";
-  const logoutTone = compact
-    ? "inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-sm text-xs font-semibold border border-sidebar-border bg-destructive/15 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors"
-    : "inline-flex items-center justify-center gap-1.5 w-9 h-9 md:w-auto md:h-auto md:px-2.5 md:py-1.5 rounded-sm text-xs font-semibold border border-border bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground disabled:opacity-60 cursor-pointer transition-colors";
+  const styles = resolveActionStyles(compact);
+  const themeLabel = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
 
   return (
-    <div className={compact ? "flex flex-col gap-2 w-full" : "flex flex-wrap items-center gap-2"}>
+    <div className={styles.wrapper}>
       {actionError ? (
         <span className="text-xs text-destructive font-medium">{actionError}</span>
       ) : null}
@@ -190,8 +220,8 @@ export function ShellActions({
           aria-label="Switch store"
           disabled={isSwitching}
           value={activeTenantId}
-          onChange={(e) => handleTenantChange(e.target.value)}
-          className={selectTone}
+          onChange={(e) => void handleTenantChange(e.target.value)}
+          className={styles.selectTone}
         >
           {availableTenants.map((tenant) => (
             <option key={tenant.tenantId} value={tenant.tenantId}>
@@ -201,16 +231,16 @@ export function ShellActions({
         </select>
       ) : null}
 
-      <div className={compact ? "grid grid-cols-2 gap-1.5" : "flex items-center gap-2"}>
+      <div className={styles.row}>
         <button
           type="button"
-          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label={themeLabel}
+          title={themeLabel}
           onClick={handleToggleTheme}
-          className={btnTone}
+          className={styles.btnTone}
         >
           <UtilityIcon kind={isDark ? "sun" : "moon"} className="w-4 h-4 md:w-3.5 md:h-3.5" />
-          <span className="hidden md:inline">{isDark ? "Light" : "Dark"}</span>
+          <span className={styles.labelVis}>{isDark ? "Light" : "Dark"}</span>
         </button>
 
         <button
@@ -218,11 +248,11 @@ export function ShellActions({
           aria-label="Sign Out"
           title="Sign Out"
           disabled={isSigningOut}
-          onClick={handleSignOut}
-          className={logoutTone}
+          onClick={() => void handleSignOut()}
+          className={styles.logoutTone}
         >
           <UtilityIcon kind="logout" className="w-4 h-4 md:w-3.5 md:h-3.5" />
-          <span className="hidden md:inline">
+          <span className={styles.labelVis}>
             {isSigningOut ? "Signing out..." : "Sign Out"}
           </span>
         </button>

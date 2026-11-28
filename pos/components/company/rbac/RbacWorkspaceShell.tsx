@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, type ReactElement } from "react";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
+import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { PermissionGroupDto, RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
@@ -102,25 +104,37 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
 
   const tabs: RbacTab[] = canManageRbac ? ["GROUPS", "OVERRIDES", "APPROVALS"] : ["APPROVALS"];
 
+  const mobileKpis: MobileKpiItem[] = [
+    ...(canManageRbac
+      ? [
+          { id: "grp", label: "Perm Groups", value: String(data.kpis.groupsCount), sub: "Templates", onClick: () => selectTab("GROUPS") },
+          { id: "ovr", label: "Overrides", value: String(data.kpis.usersWithOverridesCount), sub: "Custom grants/denies", valueClass: "text-primary", onClick: () => selectTab("OVERRIDES") },
+        ]
+      : []),
+    { id: "app", label: "Pending Approvals", value: String(data.kpis.pendingApprovalsCount), sub: "Maker-checker queue", valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => selectTab("APPROVALS") },
+  ];
+
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <section className="space-y-3.5 sm:space-y-5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="typo-h1 text-foreground">Roles & Access Control</h1>
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Roles &amp; Access Control</h1>
           <p className="text-xs text-muted-foreground">Permission groups, per-user GRANT/DENY overrides, and maker-checker approvals.</p>
         </div>
         {canManageRbac && (
           <button
             type="button"
             onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: null })}
-            className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+            className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 md:px-5 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
           >
             + New Permission Group
           </button>
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <MobileKpiGrid items={mobileKpis} />
+
+      <div className="hidden md:grid md:grid-cols-3 gap-4">
         {canManageRbac && (
           <>
             <button type="button" onClick={() => selectTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
@@ -142,19 +156,17 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onMouseEnter={() => ensureRbacTabLoaded(t)}
-            onClick={() => selectTab(t)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
-          >
-            {t === "GROUPS" ? `Permission Groups (${data.kpis.groupsCount})` : t === "OVERRIDES" ? `User Overrides (${data.members.length || (data.kpis.membersCount ?? 0)})` : `Approvals (${data.kpis.pendingApprovalsCount})`}
-          </button>
-        ))}
-      </div>
+      <ScrollableTabStrip
+        tabs={tabs.map((t) => ({
+          id: t,
+          label: t === "GROUPS" ? "Permission Groups" : t === "OVERRIDES" ? "User Overrides" : "Approvals",
+          count: t === "GROUPS" ? data.kpis.groupsCount : t === "OVERRIDES" ? (data.members.length || (data.kpis.membersCount ?? 0)) : data.kpis.pendingApprovalsCount,
+        }))}
+        activeId={activeTab}
+        onHover={ensureRbacTabLoaded}
+        onSelect={selectTab}
+        ariaLabel="RBAC workspace views"
+      />
 
       {activeTab === "GROUPS" && canManageRbac && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -179,7 +191,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
                     type="button"
                     disabled={busy}
                     onClick={() => handleDeleteGroup(g)}
-                    className="rounded-full border border-destructive-border bg-destructive-subtle px-3 py-1 text-xs font-semibold text-destructive disabled:opacity-50"
+                    className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-destructive-border bg-destructive-subtle px-3 py-1 text-xs font-semibold text-destructive disabled:opacity-50"
                   >
                     Delete
                   </button>
@@ -188,7 +200,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
                   type="button"
                   disabled={busy}
                   onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: g })}
-                  className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-card-subtle hover:text-foreground disabled:opacity-50"
+                  className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-card-subtle hover:text-foreground disabled:opacity-50"
                 >
                   Clone
                 </button>
@@ -196,7 +208,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
                   type="button"
                   disabled={busy}
                   onClick={() => setGroupDrawer({ open: true, editing: g, cloneFrom: null })}
-                  className="rounded-full border border-border bg-background px-3.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
+                  className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
                 >
                   Edit Matrix
                 </button>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
+import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { KhataWorkspacePayload } from "@/lib/company/finance/finance-types";
 import { financeApi, formatRs, runFinanceAction } from "../finance/finance-format";
@@ -21,7 +23,7 @@ function KhataKpiRow({
   onOpenPending: () => void;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-4">
       <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total Receivables (Khata)</p>
         <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.totalReceivablesRs)}</p>
@@ -175,26 +177,19 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
     { id: "CRATES", label: "Returnable Crates", count: data.returnableAssets.length ? filteredCrates.length : (data.tabCounts?.cratesCount ?? 0), visible: true },
   ];
 
-  return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="typo-h1 text-foreground">Party Ledgers (Khata)</h1>
-          <span className="rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F8</span>
-        </div>
+  const mobileKpis: MobileKpiItem[] = [
+    { id: "ar", label: "Receivables", value: formatRs(data.kpis.totalReceivablesRs), sub: `${data.customers.length} customers` },
+    { id: "ap", label: "Payables (AP)", value: data.kpis.totalPayablesRs !== null ? formatRs(data.kpis.totalPayablesRs) : "Restricted", sub: data.permissions.canViewPayables ? `${data.suppliers.length} suppliers` : "Office only" },
+    { id: "ovd", label: "Overdue / Locked", value: formatRs(data.kpis.overdueOrLockedRs), sub: `${data.kpis.overdueOrLockedCount} shops`, valueClass: "text-destructive", borderClass: "border-destructive-border", onClick: () => { handleSelectTab("CUSTOMERS"); setCustomerFilter("OVERDUE"); } },
+    { id: "pnd", label: "Pending Field", value: formatRs(data.kpis.pendingFieldCollectionsRs), sub: `${data.kpis.pendingFieldCollectionsCount} receipts`, valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => handleSelectTab("PENDING") },
+  ];
 
-        <div className="relative w-full max-w-xl flex-1">
-          <input
-            ref={searchRef}
-            aria-label="Search customer, supplier, phone, or receipt number"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search shop name, party code, phone, or receipt..."
-            className="w-full rounded-full border border-input bg-card py-2.5 pl-4 pr-14 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-          />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
-            ⌘K
-          </kbd>
+  return (
+    <section className="space-y-3.5 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Party Ledgers (Khata)</h1>
+          <span className="hidden md:inline-block rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F8</span>
         </div>
 
         <div className="flex shrink-0 items-center gap-2">
@@ -202,11 +197,8 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
             <button
               type="button"
               onMouseEnter={() => ensureKhataTabLoaded("SUPPLIERS")}
-              onClick={() => {
-                ensureKhataTabLoaded("SUPPLIERS");
-                setPayDrawer({ open: true, supplierId: null });
-              }}
-              className="rounded-full border border-border bg-card px-4 py-2.5 text-sm font-semibold text-foreground shadow-sm hover:bg-card-subtle"
+              onClick={() => { ensureKhataTabLoaded("SUPPLIERS"); setPayDrawer({ open: true, supplierId: null }); }}
+              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs sm:text-sm font-semibold text-foreground shadow-xs hover:bg-card-subtle"
             >
               + Pay Supplier
             </button>
@@ -214,48 +206,43 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
           <button
             type="button"
             onClick={() => setCollectDrawer({ open: true, customerId: null })}
-            className="rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+            className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 md:px-5 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
           >
-            + Record Collection
+            + Collect
           </button>
         </div>
       </div>
 
-      <KhataKpiRow
-        data={data}
-        onFilterOverdue={() => {
-          handleSelectTab("CUSTOMERS");
-          setCustomerFilter("OVERDUE");
-        }}
-        onOpenPending={() => handleSelectTab("PENDING")}
-      />
+      <MobileKpiGrid items={mobileKpis} />
+      <KhataKpiRow data={data} onFilterOverdue={() => { handleSelectTab("CUSTOMERS"); setCustomerFilter("OVERDUE"); }} onOpenPending={() => handleSelectTab("PENDING")} />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-          {tabs.filter((t) => t.visible).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onMouseEnter={() => ensureKhataTabLoaded(t.id)}
-              onClick={() => handleSelectTab(t.id)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-                }`}
-            >
-              {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
-            </button>
-          ))}
-        </div>
+      <div className="relative w-full">
+        <input
+          ref={searchRef}
+          type="search"
+          enterKeyHint="search"
+          aria-label="Search customer, supplier, phone, or receipt number"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search shop name, party code, phone, or receipt..."
+          className="min-h-11 md:min-h-10 w-full rounded-xl md:rounded-full border border-input bg-card py-2 pl-4 pr-12 text-base md:text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+        />
+        <kbd className="hidden md:inline-block pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
+          ⌘K
+        </kbd>
+      </div>
+
+      <div className="space-y-2.5">
+        <ScrollableTabStrip tabs={tabs} activeId={activeTab} onSelect={handleSelectTab} onHover={ensureKhataTabLoaded} ariaLabel="Khata views" />
 
         {activeTab === "CUSTOMERS" && (
-          <div className="flex items-center gap-1.5 text-xs font-semibold">
+          <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
             {(["ALL", "DUE", "OVERDUE", "LOCKED"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setCustomerFilter(f)}
-                className={`rounded-full border px-3 py-1 transition-colors ${customerFilter === f
+                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${customerFilter === f
                   ? "border-primary bg-primary-subtle text-primary"
                   : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
                   }`}

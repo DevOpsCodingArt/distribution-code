@@ -164,19 +164,19 @@ function WorkflowRulesCard({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="rl-sl" className="block text-xs font-semibold text-foreground">Soft-Lock Expiry (min)</label>
-          <input id="rl-sl" type="number" min={15} max={1440} value={rules.softLockExpiryMinutes} onChange={(e) => patchRules({ softLockExpiryMinutes: Number(e.target.value) || 240 })} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
+          <input id="rl-sl" type="number" inputMode="numeric" min={15} max={1440} value={rules.softLockExpiryMinutes} onChange={(e) => patchRules({ softLockExpiryMinutes: Number(e.target.value) || 240 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
         </div>
         <div>
           <label htmlFor="rl-clm" className="block text-xs font-semibold text-foreground">Instant Spot Claim Limit (Rs.)</label>
-          <input id="rl-clm" type="number" min={0} value={rules.instantSpotClaimThresholdRs} onChange={(e) => patchRules({ instantSpotClaimThresholdRs: Number(e.target.value) || 0 })} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
+          <input id="rl-clm" type="number" inputMode="decimal" min={0} value={rules.instantSpotClaimThresholdRs} onChange={(e) => patchRules({ instantSpotClaimThresholdRs: Number(e.target.value) || 0 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
         </div>
         <div>
           <label htmlFor="rl-geo" className="block text-xs font-semibold text-foreground">Geofence Radius (meters)</label>
-          <input id="rl-geo" type="number" min={20} max={5000} value={rules.geofenceRadiusMeters} onChange={(e) => patchRules({ geofenceRadiusMeters: Number(e.target.value) || 100 })} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
+          <input id="rl-geo" type="number" inputMode="numeric" min={20} max={5000} value={rules.geofenceRadiusMeters} onChange={(e) => patchRules({ geofenceRadiusMeters: Number(e.target.value) || 100 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
         </div>
         <div>
           <label htmlFor="rl-sch" className="block text-xs font-semibold text-foreground">Scheme Return Policy</label>
-          <select id="rl-sch" value={rules.schemeReturnPolicy} onChange={(e) => patchRules({ schemeReturnPolicy: e.target.value as "PRO_RATA_NET_REFUND" | "CLAWBACK_FREE_GOODS" })} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground">
+          <select id="rl-sch" value={rules.schemeReturnPolicy} onChange={(e) => patchRules({ schemeReturnPolicy: e.target.value as "PRO_RATA_NET_REFUND" | "CLAWBACK_FREE_GOODS" })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground">
             <option value="PRO_RATA_NET_REFUND">Pro-Rata Net Refund</option>
             <option value="CLAWBACK_FREE_GOODS">Clawback Free Goods</option>
           </select>
@@ -230,8 +230,8 @@ export function BrandingRulesPanel({
         <WorkflowRulesCard draft={draft} setDraft={setDraft} />
       </div>
       <div className="flex justify-end">
-        <button type="submit" disabled={busy || mediaBusy} className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
-          Save Branding & Business Rules
+        <button type="submit" disabled={busy || mediaBusy} className="min-h-11 md:min-h-0 w-full sm:w-auto rounded-xl md:rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
+          Save Branding &amp; Business Rules
         </button>
       </div>
     </form>

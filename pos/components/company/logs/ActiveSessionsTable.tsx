@@ -3,6 +3,7 @@
 import { useState, type ReactElement } from "react";
 import type { ActiveSessionRowDto } from "@/lib/company/admin/admin-types";
 import { formatDateTime } from "../admin/admin-format";
+import { ActiveSessionsMobileCards } from "./AuditAndSessionMobileCards";
 
 type SessionStatusFilter = "ACTIVE" | "REVOKED" | "ALL";
 
@@ -45,7 +46,7 @@ export function ActiveSessionsTable({
               key={st}
               type="button"
               onClick={() => setStatusFilter(st)}
-              className={`rounded-full px-3 py-1 transition-colors ${
+              className={`min-h-10 md:min-h-0 rounded-full px-3 py-1 transition-colors ${
                 statusFilter === st ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -53,7 +54,7 @@ export function ActiveSessionsTable({
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted-foreground">{visibleSessions.length} session(s) shown</span>
+        <span className="text-xs text-muted-foreground">{visibleSessions.length} session(s)</span>
       </div>
 
       {visibleSessions.length === 0 ? (
@@ -62,7 +63,15 @@ export function ActiveSessionsTable({
           <p className="mt-1 text-xs text-muted-foreground">Refresh token sessions appear here as staff log in across web, desktop, or mobile.</p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+        <>
+          <ActiveSessionsMobileCards
+            sessions={visibleSessions}
+            canRevokeAny={canRevokeAny}
+            busy={busy}
+            onRevokeSession={onRevokeSession}
+            onRevokeAllForUser={onRevokeAllForUser}
+          />
+          <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
           <table className="w-full text-left">
             <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -138,7 +147,8 @@ export function ActiveSessionsTable({
               })}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );

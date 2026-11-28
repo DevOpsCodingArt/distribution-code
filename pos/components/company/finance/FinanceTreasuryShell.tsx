@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, type ReactElement } from "react";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
+import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { FinanceWorkspacePayload, JournalLineViewDto, RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
 import { ChequeVaultPanel } from "./ChequeVaultPanel";
@@ -36,7 +38,7 @@ function FinanceKpiStrip({
 }): ReactElement {
   const netNum = Number(data.kpis.todayNetFlowRs);
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-4">
       <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Cash in Safe (1001)</p>
         <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.cashInSafeRs)}</p>
@@ -224,69 +226,64 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
     { id: "COA", label: "COA & Trial Balance", count: data.coa.length || (data.tabCounts?.coaCount ?? 0), visible: data.permissions.canViewCoaAndGl },
   ];
 
+  const netNum = Number(data.kpis.todayNetFlowRs);
+  const mobileKpis: MobileKpiItem[] = [
+    { id: "safe", label: "Cash in Safe", value: formatRs(data.kpis.cashInSafeRs), sub: "GL 1001" },
+    { id: "bank", label: "Bank & Wallet", value: formatRs(data.kpis.bankBalanceRs), sub: "GL 1010" },
+    { id: "net", label: "Today Net Flow", value: formatRs(data.kpis.todayNetFlowRs), sub: `+${formatRs(data.kpis.todayCashInRs)}`, valueClass: netNum >= 0 ? "text-success" : "text-destructive" },
+    { id: "pdc", label: "PDC (7 Days)", value: formatRs(data.kpis.pdcMaturing7dRs), sub: `${data.kpis.pdcMaturing7dCount} cheques`, valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => handleSelectTab("PDC") },
+  ];
+
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="typo-h1 text-foreground">Finance & Treasury</h1>
-          <span className="rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F9</span>
+    <section className="space-y-3.5 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Finance &amp; Treasury</h1>
+          <span className="hidden md:inline-block rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F9</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(activeTab === "ROZNAMCHA" || activeTab === "EXPENSES") && (
-            <div className="flex items-center gap-1 rounded-full border border-border-subtle bg-card p-1 text-xs font-semibold">
-              {(["TODAY", "7D", "MONTH", "ALL"] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setDateRange(r)}
-                  className={`rounded-full px-2.5 py-1 transition-colors ${dateRange === r ? "bg-primary-subtle text-primary" : "text-muted-foreground hover:text-foreground"
-                    }`}
-                >
-                  {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All"}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {data.permissions.canWriteFinance && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleSelectTab("EOD")}
-                className="rounded-full border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground shadow-sm hover:bg-card-subtle"
-              >
-                + EOD Handover
-              </button>
-              <button
-                type="button"
-                onClick={() => setExpenseOpen(true)}
-                className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
-              >
-                + Record Expense
-              </button>
-            </>
-          )}
-        </div>
+        {data.permissions.canWriteFinance && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectTab("EOD")}
+              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs font-semibold text-foreground shadow-xs hover:bg-card-subtle"
+            >
+              + EOD
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpenseOpen(true)}
+              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
+            >
+              + Expense
+            </button>
+          </div>
+        )}
       </div>
 
+      <MobileKpiGrid items={mobileKpis} />
       <FinanceKpiStrip data={data} onOpenPdc={() => handleSelectTab("PDC")} />
 
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-        {tabs.filter((t) => t.visible).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onMouseEnter={() => ensureFinanceTabLoaded(t.id)}
-            onClick={() => handleSelectTab(t.id)}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"
-              }`}
-          >
-            {t.label} <span className="ml-1 font-mono opacity-80">({t.count})</span>
-          </button>
-        ))}
+      <div className="space-y-2.5">
+        <ScrollableTabStrip tabs={tabs} activeId={activeTab} onSelect={handleSelectTab} onHover={ensureFinanceTabLoaded} ariaLabel="Finance views" />
+
+        {(activeTab === "ROZNAMCHA" || activeTab === "EXPENSES") && (
+          <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
+            {(["TODAY", "7D", "MONTH", "ALL"] as const).map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setDateRange(r)}
+                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${
+                  dateRange === r ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All Dates"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <FinanceTabPanel

@@ -8,6 +8,7 @@ import type {
   SupplierKhataRowDto,
 } from "@/lib/company/finance/finance-types";
 import { computeCreditPct, formatRs, formatShortDate } from "../finance/finance-format";
+import { KhataMobileCards } from "./KhataMobileCards";
 
 export type KhataTabMode = "CUSTOMERS" | "SUPPLIERS" | "PENDING" | "CRATES";
 
@@ -112,7 +113,7 @@ function KhataTableCard({
   children: ReactElement | ReactElement[];
 }): ReactElement {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+    <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
       <table className="w-full text-left">
         <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -297,18 +298,7 @@ function ReturnableCratesTable({ rows }: { rows: ReturnableAssetRowDto[] }): Rea
   );
 }
 
-export function KhataTablesPanel({
-  activeTab,
-  customers,
-  suppliers,
-  pendingCollections,
-  returnableAssets,
-  canPaySupplier,
-  onCollectCustomer,
-  onOpenCustomerStatement,
-  onPaySupplier,
-  onOpenSupplierStatement,
-}: {
+export function KhataTablesPanel(props: {
   activeTab: KhataTabMode;
   customers: CustomerKhataRowDto[];
   suppliers: SupplierKhataRowDto[];
@@ -320,23 +310,19 @@ export function KhataTablesPanel({
   onPaySupplier: (s: SupplierKhataRowDto) => void;
   onOpenSupplierStatement: (s: SupplierKhataRowDto) => void;
 }): ReactElement {
-  if (activeTab === "SUPPLIERS") {
-    return (
-      <SuppliersTable
-        suppliers={suppliers}
-        canPay={canPaySupplier}
-        onPay={onPaySupplier}
-        onStatement={onOpenSupplierStatement}
-      />
-    );
-  }
-  if (activeTab === "PENDING") return <PendingCollectionsTable rows={pendingCollections} />;
-  if (activeTab === "CRATES") return <ReturnableCratesTable rows={returnableAssets} />;
+  const { activeTab, customers, suppliers, pendingCollections, returnableAssets } = props;
   return (
-    <CustomersTable
-      customers={customers}
-      onCollect={onCollectCustomer}
-      onStatement={onOpenCustomerStatement}
-    />
+    <>
+      <KhataMobileCards {...props} />
+      {activeTab === "SUPPLIERS" ? (
+        <SuppliersTable suppliers={suppliers} canPay={props.canPaySupplier} onPay={props.onPaySupplier} onStatement={props.onOpenSupplierStatement} />
+      ) : activeTab === "PENDING" ? (
+        <PendingCollectionsTable rows={pendingCollections} />
+      ) : activeTab === "CRATES" ? (
+        <ReturnableCratesTable rows={returnableAssets} />
+      ) : (
+        <CustomersTable customers={customers} onCollect={props.onCollectCustomer} onStatement={props.onOpenCustomerStatement} />
+      )}
+    </>
   );
 }

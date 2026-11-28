@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
+import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { StaffMemberRowDto, StaffWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, ROLE_LABELS, runAdminAction } from "../admin/admin-format";
@@ -23,7 +25,7 @@ function StaffKpiStrip({
   onOpenAssignments: () => void;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-4">
       <button type="button" onClick={() => onSelectBucket("ALL")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Active Team</p>
         <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{kpis.activeTeamCount}</p>
@@ -148,72 +150,73 @@ export function StaffDirectoryShell({ initialData }: { initialData: StaffWorkspa
     });
   }
 
-  return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="typo-h1 text-foreground">Team Members</h1>
-          <span className="rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F10</span>
-        </div>
+  const mobileKpis: MobileKpiItem[] = [
+    { id: "act", label: "Active Team", value: String(data.kpis.activeTeamCount), sub: `${data.kpis.inactiveTeamCount} suspended`, onClick: () => { setActiveTab("DIRECTORY"); setRoleBucket("ALL"); } },
+    { id: "fld", label: "Field Force", value: String(data.kpis.fieldForceCount), sub: "SFA, van & delivery", valueClass: "text-primary", onClick: () => { setActiveTab("DIRECTORY"); setRoleBucket("FIELD"); } },
+    { id: "off", label: "Counter & Office", value: String(data.kpis.officeCounterCount), sub: "POS, stock & finance", onClick: () => { setActiveTab("DIRECTORY"); setRoleBucket("OFFICE"); } },
+    { id: "un", label: "Open Slots", value: String(data.kpis.unassignedFieldSlotsCount), sub: "Unassigned beats/vans", valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => { ensureAssignmentsLoaded(); setActiveTab("ASSIGNMENTS"); } },
+  ];
 
-        <div className="relative w-full max-w-xl flex-1">
-          <input
-            ref={searchRef}
-            aria-label="Search team member name, phone, code, role, or branch"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search name, phone, employee code, role, or branch..."
-            className="w-full rounded-full border border-input bg-card py-2.5 pl-4 pr-14 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-          />
-          <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
-            ⌘K
-          </kbd>
+  return (
+    <section className="space-y-3.5 sm:space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Team Members</h1>
+          <span className="hidden md:inline-block rounded-full bg-card-subtle px-3 py-1 text-xs font-semibold text-muted-foreground">F10</span>
         </div>
 
         <button
           type="button"
           onClick={() => openStaffDrawer(null)}
-          className="shrink-0 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover"
+          className="min-h-11 md:min-h-0 shrink-0 rounded-xl md:rounded-full bg-primary px-4 md:px-5 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
         >
           + Onboard Staff
         </button>
       </div>
 
+      <MobileKpiGrid items={mobileKpis} />
       <StaffKpiStrip
         kpis={data.kpis}
-        onSelectBucket={(b) => {
-          setActiveTab("DIRECTORY");
-          setRoleBucket(b);
-        }}
-        onOpenAssignments={() => {
-          ensureAssignmentsLoaded();
-          setActiveTab("ASSIGNMENTS");
-        }}
+        onSelectBucket={(b) => { setActiveTab("DIRECTORY"); setRoleBucket(b); }}
+        onOpenAssignments={() => { ensureAssignmentsLoaded(); setActiveTab("ASSIGNMENTS"); }}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-          {(["DIRECTORY", "ASSIGNMENTS"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onMouseEnter={() => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); }}
-              onClick={() => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); setActiveTab(t); }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
-            >
-              {t === "DIRECTORY" ? `Team Directory (${filteredMembers.length})` : `Beats & Fleet (${(data.beats.length + data.vehicles.length) || (data.kpis.assignmentsCount ?? 0)})`}
-            </button>
-          ))}
-        </div>
+      <div className="relative w-full">
+        <input
+          ref={searchRef}
+          type="search"
+          enterKeyHint="search"
+          aria-label="Search team member name, phone, code, role, or branch"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, phone, employee code, role, or branch..."
+          className="min-h-11 md:min-h-10 w-full rounded-xl md:rounded-full border border-input bg-card py-2 pl-4 pr-12 text-base md:text-sm text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+        />
+        <kbd className="hidden md:inline-block pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[11px] font-semibold text-kbd-foreground">
+          ⌘K
+        </kbd>
+      </div>
+
+      <div className="space-y-2.5">
+        <ScrollableTabStrip
+          tabs={[
+            { id: "DIRECTORY", label: "Team Directory", count: filteredMembers.length },
+            { id: "ASSIGNMENTS", label: "Beats & Fleet", count: (data.beats.length + data.vehicles.length) || (data.kpis.assignmentsCount ?? 0) },
+          ]}
+          activeId={activeTab}
+          onHover={(t) => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); }}
+          onSelect={(t) => { if (t === "ASSIGNMENTS") ensureAssignmentsLoaded(); setActiveTab(t); }}
+          ariaLabel="Staff workspace views"
+        />
 
         {activeTab === "DIRECTORY" && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+          <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
             {(["ALL", "FIELD", "OFFICE", "MANAGEMENT", "INACTIVE"] as const).map((b) => (
               <button
                 key={b}
                 type="button"
                 onClick={() => setRoleBucket(b)}
-                className={`rounded-full border px-3 py-1 transition-colors ${roleBucket === b ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
+                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${roleBucket === b ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
               >
                 {b === "ALL" ? "All" : b === "FIELD" ? "Field" : b === "OFFICE" ? "Office / Counter" : b === "MANAGEMENT" ? "Management" : "Suspended"}
               </button>

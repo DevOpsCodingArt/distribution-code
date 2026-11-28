@@ -3,6 +3,7 @@
 import type { ReactElement } from "react";
 import type { AuditLogRowDto, AuditRiskLevel } from "@/lib/company/admin/admin-types";
 import { formatDateTime } from "../admin/admin-format";
+import { AuditLogsMobileCards } from "./AuditAndSessionMobileCards";
 
 const AUDIT_COLUMNS = [
   { label: "Timestamp", right: false },
@@ -45,7 +46,8 @@ export function AuditLogsTable({
 
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+      <AuditLogsMobileCards logs={logs} onSelectLog={onSelectLog} />
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
         <table className="w-full text-left">
           <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             <tr>
@@ -106,7 +108,7 @@ export function AuditLogsTable({
             type="button"
             disabled={page <= 1}
             onClick={() => onPageChange(Math.max(1, page - 1))}
-            className="rounded-full border border-border bg-background px-3 py-1 font-semibold text-foreground hover:bg-card-subtle disabled:opacity-40"
+            className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1 font-semibold text-foreground hover:bg-card-subtle disabled:opacity-40"
           >
             Prev
           </button>
@@ -114,7 +116,7 @@ export function AuditLogsTable({
             type="button"
             disabled={page >= totalPages}
             onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-            className="rounded-full border border-border bg-background px-3 py-1 font-semibold text-foreground hover:bg-card-subtle disabled:opacity-40"
+            className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1 font-semibold text-foreground hover:bg-card-subtle disabled:opacity-40"
           >
             Next
           </button>

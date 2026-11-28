@@ -36,22 +36,22 @@ export function TradeCreditAndPortalFields(p: TradeCreditAndPortalFieldsProps): 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div>
           <label htmlFor={`${px}-cl`} className="mb-1 block font-semibold text-muted-foreground">Credit Limit (Rs)</label>
-          <input id={`${px}-cl`} type="number" step="0.01" value={p.creditLimitAmount} onChange={(e) => p.setCreditLimitAmount(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.creditLimitAmount ? "border-destructive" : "border-input"}`} />
+          <input id={`${px}-cl`} type="number" inputMode="decimal" step="0.01" value={p.creditLimitAmount} onChange={(e) => p.setCreditLimitAmount(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.creditLimitAmount ? "border-destructive" : "border-input"}`} />
           {err.creditLimitAmount && <p className="mt-1 text-[11px] text-destructive">{err.creditLimitAmount}</p>}
         </div>
         <div>
           <label htmlFor={`${px}-age`} className="mb-1 block font-semibold text-muted-foreground">Aging (Days)</label>
-          <input id={`${px}-age`} type="number" min={0} value={p.agingDays} onChange={(e) => p.setAgingDays(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.creditAgingLimitDays ? "border-destructive" : "border-input"}`} />
+          <input id={`${px}-age`} type="number" inputMode="numeric" min={0} value={p.agingDays} onChange={(e) => p.setAgingDays(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.creditAgingLimitDays ? "border-destructive" : "border-input"}`} />
           {err.creditAgingLimitDays && <p className="mt-1 text-[11px] text-destructive">{err.creditAgingLimitDays}</p>}
         </div>
         <div>
           <label htmlFor={`${px}-bills`} className="mb-1 block font-semibold text-muted-foreground">Max Open Bills</label>
-          <input id={`${px}-bills`} type="number" min={0} value={p.maxOpenBills} onChange={(e) => p.setMaxOpenBills(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.maxOpenUnpaidBills ? "border-destructive" : "border-input"}`} />
+          <input id={`${px}-bills`} type="number" inputMode="numeric" min={0} value={p.maxOpenBills} onChange={(e) => p.setMaxOpenBills(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.maxOpenUnpaidBills ? "border-destructive" : "border-input"}`} />
           {err.maxOpenUnpaidBills && <p className="mt-1 text-[11px] text-destructive">{err.maxOpenUnpaidBills}</p>}
         </div>
         <div>
           <label htmlFor={`${px}-ret`} className="mb-1 block font-semibold text-muted-foreground">Return Cap (%)</label>
-          <input id={`${px}-ret`} type="number" step="0.01" value={p.returnCapPct} onChange={(e) => p.setReturnCapPct(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.maxAnnualDamageReturnPct ? "border-destructive" : "border-input"}`} />
+          <input id={`${px}-ret`} type="number" inputMode="decimal" step="0.01" value={p.returnCapPct} onChange={(e) => p.setReturnCapPct(e.target.value)} className={`w-full rounded border bg-background px-2 py-1.5 font-mono ${err.maxAnnualDamageReturnPct ? "border-destructive" : "border-input"}`} />
           {err.maxAnnualDamageReturnPct && <p className="mt-1 text-[11px] text-destructive">{err.maxAnnualDamageReturnPct}</p>}
         </div>
       </div>

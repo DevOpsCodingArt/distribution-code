@@ -126,18 +126,18 @@ function LoadSheetInspector({
               {epodInvId === st.invoiceId && (
                 <form onSubmit={(e) => void submitEpod(e, st.invoiceId)} className="mt-3 space-y-3 border-t border-border-subtle pt-3 text-xs">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <select aria-label="e-POD outcome" value={epodMode} onChange={(e) => setEpodMode(e.target.value as typeof epodMode)} className="rounded-xl border border-input bg-input-background px-2.5 py-2 text-xs text-foreground">
+                    <select aria-label="e-POD outcome" value={epodMode} onChange={(e) => setEpodMode(e.target.value as typeof epodMode)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 text-xs text-foreground">
                       <option value="DELIVERED_OTP_VERIFIED">Delivered (OTP)</option>
                       <option value="DELIVERED_SIGNATURE_VERIFIED">Delivered (Photo / Sign)</option>
                       <option value="REJECTED_AT_DOORSTEP">Rejected at Doorstep</option>
                     </select>
-                    <input aria-label="Delivery OTP" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="OTP (optional)" className="rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
-                    <input aria-label="COD Cash Collected" type="number" min="0" step="0.01" value={codRs} onChange={(e) => setCodRs(e.target.value)} placeholder="COD Cash Rs." className="rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
+                    <input aria-label="Delivery OTP" inputMode="numeric" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="OTP (optional)" className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
+                    <input aria-label="COD Cash Collected" type="number" inputMode="decimal" min="0" step="0.01" value={codRs} onChange={(e) => setCodRs(e.target.value)} placeholder="COD Cash Rs." className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
                   </div>
                   <ImageUploadField id={`epod-${st.invoiceId}`} label="e-POD Signature / Doorstep Photo" category="EPOD_SIGNATURE" value={photoKey} onChange={setPhotoKey} onBusyChange={setMediaBusy} disabled={busy} captureEnvironment />
                   <div className="flex justify-end gap-2">
-                    <button type="button" onClick={() => setEpodInvId(null)} className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold">Cancel</button>
-                    <button type="submit" disabled={busy || mediaBusy} className="rounded-xl bg-success px-4 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50">Save e-POD</button>
+                    <button type="button" onClick={() => setEpodInvId(null)} className="min-h-11 md:min-h-0 rounded-xl border border-border px-3.5 py-1.5 text-xs font-semibold">Cancel</button>
+                    <button type="submit" disabled={busy || mediaBusy} className="min-h-11 md:min-h-0 rounded-xl bg-success px-4 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50">Save e-POD</button>
                   </div>
                 </form>
               )}

@@ -113,7 +113,7 @@ export function ProfileSecurityPanel({
             </select>
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={busy || mediaBusy} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            <button type="submit" disabled={busy || mediaBusy} className="min-h-11 md:min-h-0 w-full sm:w-auto rounded-xl md:rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
               Save Profile
             </button>
           </div>
@@ -121,24 +121,24 @@ export function ProfileSecurityPanel({
 
         <form onSubmit={(e) => void handlePasswordSubmit(e)} className="space-y-4 rounded-2xl border border-border-subtle bg-card p-5 shadow-sm">
           <div>
-            <h2 className="text-sm font-bold text-foreground">Password & Account Security</h2>
+            <h2 className="text-sm font-bold text-foreground">Password &amp; Account Security</h2>
             <p className="text-xs text-muted-foreground">Changing your password revokes other signed-in devices.</p>
           </div>
           {passErr && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive">{passErr}</p>}
           <div>
             <label htmlFor="pw-cur" className="block text-xs font-semibold text-foreground">Current Password *</label>
-            <input id="pw-cur" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+            <input id="pw-cur" type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
           </div>
           <div>
             <label htmlFor="pw-new" className="block text-xs font-semibold text-foreground">New Password (min 8 chars) *</label>
-            <input id="pw-new" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+            <input id="pw-new" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
           </div>
           <div>
             <label htmlFor="pw-cnf" className="block text-xs font-semibold text-foreground">Confirm New Password *</label>
-            <input id="pw-cnf" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+            <input id="pw-cnf" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
           </div>
           <div className="flex justify-end">
-            <button type="submit" disabled={busy} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            <button type="submit" disabled={busy} className="min-h-11 md:min-h-0 w-full sm:w-auto rounded-xl md:rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
               Update Password
             </button>
           </div>

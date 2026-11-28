@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { directConsumerFormSchema, validateWithSchema } from "@/lib/company/directory/directory-zod";
 import type { B2cBuyerTier, DirectConsumerDto } from "@/lib/company/directory/types";
 import { uploadDeferredMediaFile } from "@/lib/storage/upload-client";
@@ -66,22 +67,6 @@ function buildInitialDraft(editing: DirectConsumerDto | null): ConsumerDraftStat
     portalPassword: "",
     portalAvatarUrl: editing?.portalAvatarUrl ?? null,
   };
-}
-
-function ConsumerDrawerHeader({ editing, onClose }: { editing: DirectConsumerDto | null; onClose: () => void }): ReactElement {
-  return (
-    <div className="mb-4 flex items-center justify-between border-b border-border pb-3">
-      <div>
-        <h3 className="text-base font-bold text-foreground">
-          {editing ? `Edit Consumer — ${editing.customerCode}` : "Add Direct Consumer"}
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          B2C consumer profile with MRP / VIP pricing, credit control, media &amp; portal login.
-        </p>
-      </div>
-      <button type="button" onClick={onClose} className="rounded border border-border bg-card-subtle px-2.5 py-1 text-xs font-semibold hover:bg-muted">Close</button>
-    </div>
-  );
 }
 
 export function DirectConsumerFormDrawer({
@@ -182,12 +167,17 @@ export function DirectConsumerFormDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close consumer drawer" onClick={() => { if (!locked) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
-      <div className="relative z-10 h-full w-full max-w-xl overflow-y-auto border-s border-border bg-card p-5 text-card-foreground">
-        <ConsumerDrawerHeader editing={editing} onClose={onClose} />
-
-        <form noValidate onSubmit={(e) => void handleFormSubmit(e)} className="space-y-4 text-xs">
+    <ResponsiveSheet
+      open={open}
+      title={editing ? `Edit Consumer — ${editing.customerCode}` : "Add Direct Consumer"}
+      subtitle="B2C consumer profile with MRP / VIP pricing, credit control, media & portal login."
+      onClose={onClose}
+      closeDisabled={locked}
+      mobileFullScreen
+      desktopWidthClass="md:max-w-xl"
+    >
+      <form noValidate onSubmit={(e) => void handleFormSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
+        <ResponsiveSheetBody className="space-y-4">
           {formBanner && <div className="rounded border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">{formBanner}</div>}
 
           <ConsumerIdentityFields
@@ -264,15 +254,15 @@ export function DirectConsumerFormDrawer({
             disabled={locked}
             errors={fieldErrors}
           />
+        </ResponsiveSheetBody>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-3">
-            <button type="button" disabled={locked} onClick={onClose} className="rounded border border-border bg-muted px-3 py-1.5 font-semibold disabled:opacity-50">Cancel</button>
-            <button type="submit" disabled={locked} className="rounded bg-primary px-4 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
-              {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Consumer" : "Create Consumer"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={locked} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border bg-muted px-4 text-xs font-semibold disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={locked} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+            {uploadingMedia ? "Uploading Images..." : busy ? "Saving..." : editing ? "Save Consumer" : "Create Consumer"}
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

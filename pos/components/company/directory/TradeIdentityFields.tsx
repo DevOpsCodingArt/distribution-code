@@ -71,6 +71,8 @@ export function TradeIdentityFields(p: TradeIdentityFieldsProps): ReactElement {
           </label>
           <input
             id="trd-phone"
+            type="tel"
+            inputMode="tel"
             value={p.phone}
             onChange={(e) => p.setPhone(e.target.value)}
             placeholder="+923001234567"
@@ -84,6 +86,8 @@ export function TradeIdentityFields(p: TradeIdentityFieldsProps): ReactElement {
           </label>
           <input
             id="trd-wa"
+            type="tel"
+            inputMode="tel"
             value={p.whatsappPhone}
             onChange={(e) => p.setWhatsappPhone(e.target.value)}
             placeholder="+923001234567"

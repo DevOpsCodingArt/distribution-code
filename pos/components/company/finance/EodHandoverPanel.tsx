@@ -4,6 +4,7 @@ import { useState, type ReactElement } from "react";
 import { eodHandoverSchema, validateFinanceSchema } from "@/lib/company/finance/finance-schemas";
 import type { EodHandoverRowDto, StaffPendingCashDto } from "@/lib/company/finance/finance-types";
 import { formatRs, formatShortDate, PKR_DENOMS } from "./finance-format";
+import { EodHandoverMobileCards } from "./FinanceMobileCards";
 
 function makeZeroDenoms(): Record<string, number> {
   const out: Record<string, number> = {};
@@ -108,6 +109,7 @@ export function EodHandoverPanel({
                   <input
                     id={`denom-${d}`}
                     type="number"
+                    inputMode="numeric"
                     min="0"
                     max="100000"
                     value={count}
@@ -115,7 +117,7 @@ export function EodHandoverPanel({
                       const v = Math.max(0, Math.floor(Number(e.target.value) || 0));
                       setDenoms((prev) => ({ ...prev, [String(d)]: v }));
                     }}
-                    className="mt-1 w-full rounded-lg border border-input bg-input-background px-2 py-1 font-mono text-sm text-foreground"
+                    className="mt-1 min-h-10 md:min-h-0 w-full rounded-lg border border-input bg-input-background px-2 py-1 font-mono text-sm text-foreground"
                   />
                   <p className="mt-1 font-mono text-[11px] text-muted-foreground">{formatRs(d * count)}</p>
                 </div>
@@ -148,15 +150,17 @@ export function EodHandoverPanel({
             <button
               type="submit"
               disabled={busy || !fieldStaffUserId || (expectedRs === 0 && physicalRs === 0)}
-              className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+              className="min-h-11 md:min-h-0 w-full sm:w-auto rounded-xl md:rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
             >
-              Verify & Post EOD Handover
+              Verify &amp; Post EOD Handover
             </button>
           </div>
         </form>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+      <EodHandoverMobileCards handovers={handovers} />
+
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
         <table className="w-full text-left">
           <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             <tr>

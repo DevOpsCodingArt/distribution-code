@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { manualJournalSchema, validateFinanceSchema } from "@/lib/company/finance/finance-schemas";
 import type { CoaAccountDto, GlAccountCategory } from "@/lib/company/finance/finance-types";
 import { COA_CATEGORY_LABELS, formatRs } from "./finance-format";
@@ -67,138 +68,106 @@ function ManualJournalDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close journal drawer"
-        disabled={busy}
-        onClick={() => !busy && onClose()}
-        className="fixed inset-0 bg-foreground/25"
-      />
-      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-foreground">Post Manual Journal Voucher (JV)</h2>
-            <p className="text-xs text-muted-foreground">Strict double-entry: Total Debit must equal Total Credit.</p>
-          </div>
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
-            Close
-          </button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            {errMsg && (
-              <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2 text-xs font-medium text-destructive">
-                {errMsg}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label htmlFor="jv-date" className="block text-xs font-semibold text-foreground">Date</label>
-                <input
-                  id="jv-date"
-                  type="date"
-                  value={entryDate}
-                  onChange={(e) => setEntryDate(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label htmlFor="jv-nar" className="block text-xs font-semibold text-foreground">Narration *</label>
-                <input
-                  id="jv-nar"
-                  value={narration}
-                  onChange={(e) => setNarration(e.target.value)}
-                  placeholder="Month-end bank transfer / adjustment"
-                  className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground"
-                />
-              </div>
+    <ResponsiveSheet
+      open={open}
+      title="Post Manual Journal Voucher (JV)"
+      subtitle="Strict double-entry: Total Debit must equal Total Credit."
+      onClose={onClose}
+      closeDisabled={busy}
+      desktopWidthClass="md:max-w-2xl"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-4">
+          {errMsg && (
+            <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2 text-xs font-medium text-destructive">
+              {errMsg}
             </div>
+          )}
 
-            <div className="space-y-2">
-              {lines.map((line, idx) => (
-                <div key={line.id} className="grid grid-cols-12 gap-2 rounded-xl border border-border-subtle bg-card-subtle p-2.5">
-                  <select
-                    aria-label={`Line ${idx + 1} Account`}
-                    value={line.accountCode}
-                    onChange={(e) => updateLine(line.id, { accountCode: e.target.value })}
-                    className="col-span-5 rounded-lg border border-input bg-input-background px-2 py-1.5 text-xs text-foreground"
-                  >
-                    {coa.map((acc) => (
-                      <option key={acc.id} value={acc.accountCode}>
-                        {acc.accountCode} · {acc.accountName}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    aria-label={`Line ${idx + 1} Debit`}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Debit"
-                    value={line.debitRs}
-                    onChange={(e) => updateLine(line.id, { debitRs: e.target.value, creditRs: e.target.value ? "" : line.creditRs })}
-                    className="col-span-3 rounded-lg border border-input bg-input-background px-2 py-1.5 font-mono text-xs text-foreground"
-                  />
-                  <input
-                    aria-label={`Line ${idx + 1} Credit`}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="Credit"
-                    value={line.creditRs}
-                    onChange={(e) => updateLine(line.id, { creditRs: e.target.value, debitRs: e.target.value ? "" : line.debitRs })}
-                    className="col-span-3 rounded-lg border border-input bg-input-background px-2 py-1.5 font-mono text-xs text-foreground"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove line ${idx + 1}`}
-                    disabled={lines.length <= 2}
-                    onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
-                    className="col-span-1 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:text-destructive disabled:opacity-30"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => {
-                  const id = `jv-${nextLineIdRef.current}`;
-                  nextLineIdRef.current += 1;
-                  setLines((prev) => [...prev, { id, accountCode: coa[0]?.accountCode ?? "1001", debitRs: "", creditRs: "", narration: "" }]);
-                }}
-                className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle"
-              >
-                + Add Line
-              </button>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="jv-date" className="block text-xs font-semibold text-foreground">Date</label>
+              <input id="jv-date" type="date" value={entryDate} onChange={(e) => setEntryDate(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground" />
             </div>
-
-            <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-card-subtle px-4 py-2.5 text-xs">
-              <span className="font-mono font-bold text-foreground">DR {formatRs(totalDr)} / CR {formatRs(totalCr)}</span>
-              <span className={`font-semibold ${balanced ? "text-success" : "text-destructive"}`}>
-                {balanced ? "Balanced" : "Unbalanced"}
-              </span>
+            <div className="sm:col-span-2">
+              <label htmlFor="jv-nar" className="block text-xs font-semibold text-foreground">Narration *</label>
+              <input id="jv-nar" value={narration} onChange={(e) => setNarration(e.target.value)} placeholder="Month-end bank transfer / adjustment" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground" />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
-            <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-4 py-2 text-xs font-semibold">
-              Cancel
-            </button>
+          <div className="space-y-2">
+            {lines.map((line, idx) => (
+              <div key={line.id} className="grid grid-cols-12 gap-2 rounded-xl border border-border-subtle bg-card-subtle p-2.5">
+                <select
+                  aria-label={`Line ${idx + 1} Account`}
+                  value={line.accountCode}
+                  onChange={(e) => updateLine(line.id, { accountCode: e.target.value })}
+                  className="col-span-12 sm:col-span-5 min-h-10 md:min-h-0 rounded-lg border border-input bg-input-background px-2 py-1.5 text-xs text-foreground"
+                >
+                  {coa.map((acc) => (
+                    <option key={acc.id} value={acc.accountCode}>{acc.accountCode} · {acc.accountName}</option>
+                  ))}
+                </select>
+                <input
+                  aria-label={`Line ${idx + 1} Debit`}
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="Debit"
+                  value={line.debitRs}
+                  onChange={(e) => updateLine(line.id, { debitRs: e.target.value, creditRs: e.target.value ? "" : line.creditRs })}
+                  className="col-span-5 sm:col-span-3 min-h-10 md:min-h-0 rounded-lg border border-input bg-input-background px-2 py-1.5 font-mono text-xs text-foreground"
+                />
+                <input
+                  aria-label={`Line ${idx + 1} Credit`}
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="0.01"
+                  placeholder="Credit"
+                  value={line.creditRs}
+                  onChange={(e) => updateLine(line.id, { creditRs: e.target.value, debitRs: e.target.value ? "" : line.debitRs })}
+                  className="col-span-5 sm:col-span-3 min-h-10 md:min-h-0 rounded-lg border border-input bg-input-background px-2 py-1.5 font-mono text-xs text-foreground"
+                />
+                <button
+                  type="button"
+                  aria-label={`Remove line ${idx + 1}`}
+                  disabled={lines.length <= 2}
+                  onClick={() => setLines((prev) => prev.filter((item) => item.id !== line.id))}
+                  className="col-span-2 sm:col-span-1 min-h-10 md:min-h-0 rounded-lg border border-border text-xs font-bold text-muted-foreground hover:text-destructive disabled:opacity-30"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
             <button
-              type="submit"
-              disabled={busy || !balanced}
-              className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+              type="button"
+              onClick={() => {
+                const id = `jv-${nextLineIdRef.current}`;
+                nextLineIdRef.current += 1;
+                setLines((prev) => [...prev, { id, accountCode: coa[0]?.accountCode ?? "1001", debitRs: "", creditRs: "", narration: "" }]);
+              }}
+              className="min-h-10 md:min-h-0 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
             >
-              Post Journal
+              + Add Line
             </button>
           </div>
-        </form>
-      </aside>
-    </div>
+
+          <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-card-subtle px-4 py-2.5 text-xs">
+            <span className="font-mono font-bold text-foreground">DR {formatRs(totalDr)} / CR {formatRs(totalCr)}</span>
+            <span className={`font-semibold ${balanced ? "text-success" : "text-destructive"}`}>
+              {balanced ? "Balanced" : "Unbalanced"}
+            </span>
+          </div>
+        </ResponsiveSheetBody>
+
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border px-4 text-xs font-semibold">Cancel</button>
+          <button type="submit" disabled={busy || !balanced} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Post Journal</button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }
 
@@ -250,7 +219,7 @@ export function CoaAndJournalPanel({
           <button
             type="button"
             onClick={() => setJvOpen(true)}
-            className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
+            className="min-h-11 md:min-h-0 w-full sm:w-auto rounded-xl md:rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
           >
             + Manual Journal Voucher
           </button>

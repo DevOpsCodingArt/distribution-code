@@ -12,6 +12,7 @@ import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { computeCreditPct, EPOD_STATUS_META, formatRs, ORDER_STATUS_META, TIER_LABELS } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
 import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
+import { Shop360MobileCards } from "./Shop360MobileCards";
 
 type InvoiceFilter = "ALL" | "UNPAID" | "IN_TRANSIT" | "DELIVERED";
 
@@ -33,7 +34,7 @@ function ShopCreditCard({
       <div className="flex items-center justify-between border-b border-border-subtle pb-2">
         <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Khata &amp; Credit Control</h2>
         {canCollectKhata && (
-          <button type="button" onClick={onOpenPay} className="rounded-lg bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover">
+          <button type="button" onClick={onOpenPay} className="min-h-11 md:min-h-0 rounded-lg bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover">
             + Record Payment
           </button>
         )}
@@ -102,15 +103,15 @@ function ShopOpenOrdersCard({
                   </div>
                   <p className="font-mono text-[11px] text-muted-foreground">{o.createdAt.slice(0, 10)} · {formatRs(o.netPayableAmount)}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => onPrintDoc({ orderId: o.id, defaultFormat: "A4" })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => onPrintDoc({ orderId: o.id, defaultFormat: "A4" })} className="inline-flex min-h-11 md:min-h-0 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
                     <SalesIcon name="printer" className="h-3 w-3" />
                     Print
                   </button>
                   {canDeskBill && !isHeld && (
-                    <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CONVERT_TO_DESK_INVOICE")} className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">Bill Now</button>
+                    <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CONVERT_TO_DESK_INVOICE")} className="min-h-11 md:min-h-0 rounded-lg bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-50">Bill Now</button>
                   )}
-                  <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CANCEL_RELEASE")} className="rounded-lg border border-destructive-border bg-destructive-subtle px-2.5 py-1 text-[11px] font-semibold text-destructive disabled:opacity-50">Release</button>
+                  <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CANCEL_RELEASE")} className="min-h-11 md:min-h-0 rounded-lg border border-destructive-border bg-destructive-subtle px-3 py-1 text-[11px] font-semibold text-destructive disabled:opacity-50">Release</button>
                 </div>
               </div>
             );
@@ -225,21 +226,21 @@ export function ShopDetailsAndInvoicesView({
         />
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card-subtle/30 px-4 py-2.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+      <div className="overflow-hidden rounded-2xl border border-border-subtle bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card-subtle/30 px-3.5 py-2.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
             {(["ALL", "UNPAID", "IN_TRANSIT", "DELIVERED"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`rounded-full px-3 py-1 transition ${filter === f ? "bg-primary text-primary-foreground" : "border border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
+                className={`min-h-11 md:min-h-0 shrink-0 rounded-full px-3.5 py-1 transition ${filter === f ? "bg-primary text-primary-foreground" : "border border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}
               >
                 {f === "ALL" ? `All Invoices (${invoices.length})` : f === "UNPAID" ? "Unpaid" : f === "IN_TRANSIT" ? "In Transit" : "Delivered"}
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
+          <button type="button" onClick={() => window.print()} className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle">
             <SalesIcon name="printer" className="h-3.5 w-3.5" />
             Print Statement
           </button>
@@ -248,7 +249,10 @@ export function ShopDetailsAndInvoicesView({
         {visibleInvoices.length === 0 ? (
           <p className="p-8 text-center text-xs text-muted-foreground">No invoices match this filter.</p>
         ) : (
-          <table className="w-full text-left text-xs">
+          <>
+            <Shop360MobileCards invoices={visibleInvoices} onPrintDoc={onPrintDoc} />
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
             <thead className="border-b border-border-subtle bg-card-subtle/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th className="px-4 py-2.5">Invoice #</th>
@@ -284,6 +288,8 @@ export function ShopDetailsAndInvoicesView({
               })}
             </tbody>
           </table>
+            </div>
+          </>
         )}
       </div>
     </div>

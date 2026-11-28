@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody } from "@/components/ui/ResponsiveSheet";
 import { formatExpiryBadge } from "@/lib/company/inventory/expiry-helpers";
 import { priceRuleSaveSchema, uomSaveSchema, validateSchema } from "@/lib/company/inventory/inventory-schemas";
 import type { BuyerTier, StorefrontProductDto, UomLevel } from "@/lib/company/inventory/inventory-types";
@@ -38,8 +39,8 @@ function BatchClearanceEditor({
   const [rate, setRate] = useState(currentRate ?? "");
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <input aria-label="Clearance rate" type="number" min={0} step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Clearance Rs." className="w-32 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-[11px]" />
-      <button type="button" disabled={busy} onClick={() => void onSave(batchId, rate.trim() || null)} className="rounded-lg bg-warning-subtle px-2.5 py-1 text-[11px] font-semibold text-warning hover:opacity-90 disabled:opacity-50">
+      <input aria-label="Clearance rate" type="number" inputMode="decimal" min={0} step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="Clearance Rs." className="min-h-10 md:min-h-0 w-32 rounded-lg border border-input bg-input-background px-2.5 py-1 font-mono text-[11px]" />
+      <button type="button" disabled={busy} onClick={() => void onSave(batchId, rate.trim() || null)} className="min-h-10 md:min-h-0 rounded-lg bg-warning-subtle px-3 py-1 text-[11px] font-semibold text-warning hover:opacity-90 disabled:opacity-50">
         {rate.trim() ? "Set Clearance" : "Clear Price"}
       </button>
     </div>
@@ -180,10 +181,10 @@ function UnitsAndPricingPanel({
         ))}
         {canManage && (
           <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-4">
-            <select aria-label="Unit level" value={uomName} onChange={(e) => setUomName(e.target.value as UomLevel)} className="rounded-xl border border-input bg-input-background px-2.5 py-2">{UOM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-            <input aria-label="Conversion qty" type="number" step="0.0001" value={convQty} onChange={(e) => setConvQty(e.target.value)} placeholder="Qty in Base" className="rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono" />
-            <input aria-label="Pack barcode" value={uomBarcode} onChange={(e) => setUomBarcode(e.target.value)} placeholder="Barcode" className="rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono" />
-            <button type="button" disabled={busy} onClick={() => void submitUom()} className="rounded-xl bg-primary px-3 py-2 font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">+ Add Unit</button>
+            <select aria-label="Unit level" value={uomName} onChange={(e) => setUomName(e.target.value as UomLevel)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2">{UOM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+            <input aria-label="Conversion qty" type="number" inputMode="decimal" step="0.0001" value={convQty} onChange={(e) => setConvQty(e.target.value)} placeholder="Qty in Base" className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono" />
+            <input aria-label="Pack barcode" value={uomBarcode} onChange={(e) => setUomBarcode(e.target.value)} placeholder="Barcode" className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono" />
+            <button type="button" disabled={busy} onClick={() => void submitUom()} className="min-h-11 md:min-h-0 rounded-xl bg-primary px-3 py-2 font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">+ Add Unit</button>
           </div>
         )}
       </div>
@@ -198,11 +199,11 @@ function UnitsAndPricingPanel({
         ))}
         {canViewFloor && (
           <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-5">
-            <select aria-label="Buyer tier" value={buyerTier} onChange={(e) => setBuyerTier(e.target.value as BuyerTier)} className="rounded-xl border border-input bg-input-background px-2 py-2">{tierOptions.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
-            <select aria-label="Price unit" value={priceUom} onChange={(e) => setPriceUom(e.target.value as UomLevel)} className="rounded-xl border border-input bg-input-background px-2 py-2">{UOM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}</select>
-            <input aria-label="Standard price" type="number" step="0.01" value={stdPrice} onChange={(e) => setStdPrice(e.target.value)} className="rounded-xl border border-input bg-input-background px-2 py-2 font-mono" />
-            <input aria-label="Floor MSP" type="number" step="0.01" value={floorPrice} onChange={(e) => setFloorPrice(e.target.value)} className="rounded-xl border border-input bg-input-background px-2 py-2 font-mono" />
-            <button type="button" disabled={busy} onClick={() => void submitTier()} className="rounded-xl bg-primary px-3 py-2 font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Save</button>
+            <select aria-label="Buyer tier" value={buyerTier} onChange={(e) => setBuyerTier(e.target.value as BuyerTier)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2 py-2">{tierOptions.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
+            <select aria-label="Price unit" value={priceUom} onChange={(e) => setPriceUom(e.target.value as UomLevel)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2 py-2">{UOM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.value}</option>)}</select>
+            <input aria-label="Standard price" type="number" inputMode="decimal" step="0.01" value={stdPrice} onChange={(e) => setStdPrice(e.target.value)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2 py-2 font-mono" />
+            <input aria-label="Floor MSP" type="number" inputMode="decimal" step="0.01" value={floorPrice} onChange={(e) => setFloorPrice(e.target.value)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2 py-2 font-mono" />
+            <button type="button" disabled={busy} onClick={() => void submitTier()} className="min-h-11 md:min-h-0 rounded-xl bg-primary px-3 py-2 font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Save</button>
           </div>
         )}
       </div>
@@ -215,7 +216,6 @@ function QuickViewSummaryHeader({
   canManage,
   canViewCost,
   canViewWholesale,
-  onClose,
   onEditProduct,
   onReceiveBatch,
 }: {
@@ -223,53 +223,48 @@ function QuickViewSummaryHeader({
   canManage: boolean;
   canViewCost: boolean;
   canViewWholesale: boolean;
-  onClose: () => void;
   onEditProduct: (p: StorefrontProductDto) => void;
   onReceiveBatch: (p: StorefrontProductDto) => void;
 }): ReactElement {
   return (
-    <>
-      <div className="flex items-start justify-between gap-4 border-b border-border-subtle pb-5">
-        <div className="flex items-start gap-4">
-          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border-subtle bg-background">
-            {product.imageUrl ? (
-              <Image unoptimized src={buildMediaViewUrl(product.imageUrl)} alt={product.productName} fill className="object-contain p-2" />
-            ) : (
-              <span className="font-mono text-sm font-bold text-muted-foreground">{product.skuCode.slice(-4)}</span>
-            )}
+    <div className="space-y-3">
+      <div className="flex items-start gap-3.5">
+        <div className="relative flex h-16 w-16 sm:h-20 sm:w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border-subtle bg-background">
+          {product.imageUrl ? (
+            <Image unoptimized src={buildMediaViewUrl(product.imageUrl)} alt={product.productName} fill className="object-contain p-2" />
+          ) : (
+            <span className="font-mono text-sm font-bold text-muted-foreground">{product.skuCode.slice(-4)}</span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="truncate text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+            {[product.brandDivisionName, product.categoryName].filter(Boolean).join(" · ") || "Catalog"}
           </div>
-          <div className="space-y-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              {[product.brandDivisionName, product.categoryName].filter(Boolean).join(" · ") || "Catalog"}
-            </div>
-            <h2 className="text-lg font-bold text-foreground">{product.productName}</h2>
-            <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-              <span className="rounded-md bg-muted px-2 py-0.5">{product.skuCode}</span>
-              {product.primaryBarcode && <span>Barcode: {product.primaryBarcode}</span>}
-              <span className={`rounded-full px-2 py-0.5 font-sans text-[11px] font-semibold ${product.isActive ? "bg-success-subtle text-success" : "bg-muted text-muted-foreground"}`}>
-                {product.isActive ? "Active" : "Draft"}
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
+            <span className="rounded-md bg-muted px-2 py-0.5">{product.skuCode}</span>
+            {product.primaryBarcode && <span>{product.primaryBarcode}</span>}
+            <span className={`rounded-full px-2 py-0.5 font-sans text-[11px] font-semibold ${product.isActive ? "bg-success-subtle text-success" : "bg-muted text-muted-foreground"}`}>
+              {product.isActive ? "Active" : "Draft"}
+            </span>
           </div>
         </div>
-        <button type="button" onClick={onClose} className="rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold hover:bg-card-subtle">Close</button>
       </div>
 
-      <div className="my-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-background/60 p-4">
-        <div className="flex flex-wrap gap-6 tabular-nums">
-          <div><div className="text-[11px] font-medium text-muted-foreground">Retail Price (MRP)</div><div className="text-base font-bold text-foreground">{product.retailMrpPrice ? formatRs(product.retailMrpPrice) : "Not set"}</div></div>
-          {canViewWholesale && <div><div className="text-[11px] font-medium text-muted-foreground">Wholesale</div><div className="text-base font-bold text-foreground">{product.wholesalePrice ? formatRs(product.wholesalePrice) : "—"}</div></div>}
-          {canViewCost && <div><div className="text-[11px] font-medium text-muted-foreground">Last Cost</div><div className="text-base font-bold text-muted-foreground">{product.landedCost ? formatRs(product.landedCost) : "—"}</div></div>}
-          <div><div className="text-[11px] font-medium text-muted-foreground">Total Ready Stock</div><div className="text-base font-bold text-success">{product.formattedStock}</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-background/60 p-3.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3 sm:gap-6 tabular-nums">
+          <div><div className="text-[11px] font-medium text-muted-foreground">Retail (MRP)</div><div className="text-sm sm:text-base font-bold text-foreground">{product.retailMrpPrice ? formatRs(product.retailMrpPrice) : "Not set"}</div></div>
+          {canViewWholesale && <div><div className="text-[11px] font-medium text-muted-foreground">Wholesale</div><div className="text-sm sm:text-base font-bold text-foreground">{product.wholesalePrice ? formatRs(product.wholesalePrice) : "—"}</div></div>}
+          {canViewCost && <div><div className="text-[11px] font-medium text-muted-foreground">Last Cost</div><div className="text-sm sm:text-base font-bold text-muted-foreground">{product.landedCost ? formatRs(product.landedCost) : "—"}</div></div>}
+          <div><div className="text-[11px] font-medium text-muted-foreground">Ready Stock</div><div className="text-sm sm:text-base font-bold text-success">{product.formattedStock}</div></div>
         </div>
         {canManage && (
-          <div className="flex gap-2">
-            <button type="button" onClick={() => onEditProduct(product)} className="rounded-full border border-border bg-card px-3.5 py-1.5 text-xs font-semibold hover:bg-card-subtle">Edit</button>
-            <button type="button" onClick={() => onReceiveBatch(product)} className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover">+ Receive Batch</button>
+          <div className="flex w-full sm:w-auto gap-2">
+            <button type="button" onClick={() => onEditProduct(product)} className="min-h-11 md:min-h-8 flex-1 sm:flex-none rounded-xl border border-border bg-card px-3.5 text-xs font-semibold hover:bg-card-subtle">Edit</button>
+            <button type="button" onClick={() => onReceiveBatch(product)} className="min-h-11 md:min-h-8 flex-1 sm:flex-none rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover">+ Receive Batch</button>
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -294,24 +289,30 @@ export function ProductQuickViewDrawer({
   if (!product) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close product quick view" onClick={() => { if (!busy) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
-      <div className="relative z-10 flex h-full w-full max-w-2xl flex-col overflow-y-auto rounded-l-2xl border-s border-border bg-card p-6 text-card-foreground shadow-2xl">
-        <QuickViewSummaryHeader product={product} canManage={canManage} canViewCost={canViewCost} canViewWholesale={canViewWholesale} onClose={onClose} onEditProduct={onEditProduct} onReceiveBatch={onReceiveBatch} />
+    <ResponsiveSheet
+      open={Boolean(product)}
+      title={product.productName}
+      subtitle="Supply batches, FEFO order, pack units & tier pricing"
+      onClose={onClose}
+      closeDisabled={busy}
+      desktopWidthClass="md:max-w-2xl"
+    >
+      <ResponsiveSheetBody className="space-y-4 pb-safe">
+        <QuickViewSummaryHeader product={product} canManage={canManage} canViewCost={canViewCost} canViewWholesale={canViewWholesale} onEditProduct={onEditProduct} onReceiveBatch={onReceiveBatch} />
 
-        <div className="mb-4 flex gap-2 rounded-xl bg-background/80 p-1 text-xs font-semibold">
-          <button type="button" onClick={() => setDrawerTab("BATCHES")} className={`flex-1 rounded-lg py-2 transition ${drawerTab === "BATCHES" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Supply Batches ({product.batches.length})</button>
-          <button type="button" onClick={() => setDrawerTab("PRICING")} className={`flex-1 rounded-lg py-2 transition ${drawerTab === "PRICING" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Pack Sizes &amp; Tier Pricing</button>
+        <div className="flex gap-2 rounded-xl bg-background/80 p-1 text-xs font-semibold">
+          <button type="button" onClick={() => setDrawerTab("BATCHES")} className={`min-h-11 md:min-h-8 flex-1 rounded-lg py-2 transition ${drawerTab === "BATCHES" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Supply Batches ({product.batches.length})</button>
+          <button type="button" onClick={() => setDrawerTab("PRICING")} className={`min-h-11 md:min-h-8 flex-1 rounded-lg py-2 transition ${drawerTab === "PRICING" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>Pack Sizes &amp; Tier Pricing</button>
         </div>
 
-        {formErr && <div role="alert" className="mb-3 rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2 text-xs font-semibold text-destructive">{formErr}</div>}
+        {formErr && <div role="alert" className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2 text-xs font-semibold text-destructive">{formErr}</div>}
 
         {drawerTab === "BATCHES" ? (
           <BatchLotsPanel product={product} canManage={canManage} canEditClearance={canViewFloor && canViewWholesale} busy={busy} onBlockExpiredBatch={onBlockExpiredBatch} onUpdateClearanceRate={onUpdateClearanceRate} />
         ) : (
           <UnitsAndPricingPanel product={product} canManage={canManage} canViewFloor={canViewFloor} canViewWholesale={canViewWholesale} busy={busy} onSaveUomOrPrice={onSaveUomOrPrice} onDeleteUom={onDeleteUom} onError={setFormErr} />
         )}
-      </div>
-    </div>
+      </ResponsiveSheetBody>
+    </ResponsiveSheet>
   );
 }

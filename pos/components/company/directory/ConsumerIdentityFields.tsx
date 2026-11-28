@@ -49,12 +49,12 @@ export function ConsumerIdentityFields(p: ConsumerIdentityFieldsProps): ReactEle
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="con-phone" className="mb-1 block font-semibold text-muted-foreground">Mobile Phone *</label>
-          <input id="con-phone" value={p.phone} onChange={(e) => p.setPhone(e.target.value)} placeholder="+923211234567" className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.phone)}`} />
+          <input id="con-phone" type="tel" inputMode="tel" value={p.phone} onChange={(e) => p.setPhone(e.target.value)} placeholder="+923211234567" className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.phone)}`} />
           <ErrText msg={err.phone} />
         </div>
         <div>
           <label htmlFor="con-wa" className="mb-1 block font-semibold text-muted-foreground">WhatsApp Phone</label>
-          <input id="con-wa" value={p.whatsappPhone} onChange={(e) => p.setWhatsappPhone(e.target.value)} placeholder="Optional" className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.whatsappPhone)}`} />
+          <input id="con-wa" type="tel" inputMode="tel" value={p.whatsappPhone} onChange={(e) => p.setWhatsappPhone(e.target.value)} placeholder="Optional" className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.whatsappPhone)}`} />
           <ErrText msg={err.whatsappPhone} />
         </div>
         <div>
@@ -71,7 +71,7 @@ export function ConsumerIdentityFields(p: ConsumerIdentityFieldsProps): ReactEle
         </div>
         <div>
           <label htmlFor="con-pts" className="mb-1 block font-semibold text-muted-foreground">Loyalty Points</label>
-          <input id="con-pts" type="number" min={0} value={p.loyaltyPoints} onChange={(e) => p.setLoyaltyPoints(e.target.value)} className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.loyaltyPointsBalance)}`} />
+          <input id="con-pts" type="number" inputMode="numeric" min={0} value={p.loyaltyPoints} onChange={(e) => p.setLoyaltyPoints(e.target.value)} className={`w-full rounded border bg-background px-2.5 py-1.5 font-mono ${boxBorder(err.loyaltyPointsBalance)}`} />
           <ErrText msg={err.loyaltyPointsBalance} />
         </div>
         <div>

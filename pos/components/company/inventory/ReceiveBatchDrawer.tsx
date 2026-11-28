@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { classifyBatchExpiry, formatExpiryBadge } from "@/lib/company/inventory/expiry-helpers";
 import { batchReceiveSchema, validateSchema } from "@/lib/company/inventory/inventory-schemas";
 import type {
@@ -181,7 +182,7 @@ function BatchFormFields({
           <Err msg={fieldErrors.batchLotNumber} />
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <div><label htmlFor="rb-qty" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Quantity *</label><input id="rb-qty" type="number" min="0.0001" step="0.0001" value={draft.enteredQty} onChange={(e) => patch("enteredQty", e.target.value)} className={`${cls("enteredQty")} font-mono`} /><Err msg={fieldErrors.enteredQty} /></div>
+          <div><label htmlFor="rb-qty" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Quantity *</label><input id="rb-qty" type="number" inputMode="decimal" min="0.0001" step="0.0001" value={draft.enteredQty} onChange={(e) => patch("enteredQty", e.target.value)} className={`${cls("enteredQty")} font-mono`} /><Err msg={fieldErrors.enteredQty} /></div>
           <div><label htmlFor="rb-uom" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Unit</label><select id="rb-uom" value={draft.uomName} onChange={(e) => patch("uomName", e.target.value as UomLevel)} className={cls("uomName")}>{uomOpts.map((u) => <option key={u.uomName} value={u.uomName}>{u.uomName}</option>)}</select></div>
         </div>
         <div><label htmlFor="rb-mfg" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Mfg Date (Optional)</label><input id="rb-mfg" type="date" value={draft.manufacturingDate} onChange={(e) => patch("manufacturingDate", e.target.value)} className={`${cls("manufacturingDate")} font-mono`} /><Err msg={fieldErrors.manufacturingDate} /></div>
@@ -191,9 +192,9 @@ function BatchFormFields({
       {expiryMeta && <ExpiryPreviewBanner expiryMeta={expiryMeta} policyDays={activeProd?.minShelfLifePolicyDays ?? 90} decision={draft.shortExpiryDecision} errMsg={fieldErrors.shortExpiryDecision} onSelectDecision={(d) => patch("shortExpiryDecision", d)} />}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div><label htmlFor="rb-mrp" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Batch MRP / {baseLabel} (Rs.) *</label><input id="rb-mrp" type="number" min={0} step="0.01" value={draft.printedMrpPrice} onChange={(e) => patch("printedMrpPrice", e.target.value)} className={`${cls("printedMrpPrice")} font-mono`} /><Err msg={fieldErrors.printedMrpPrice} /></div>
-        {canViewCost && <div><label htmlFor="rb-cost" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Landed Cost / {baseLabel} (Rs.)</label><input id="rb-cost" type="number" min={0} step="0.0001" value={draft.landedUnitCost} onChange={(e) => { patch("landedUnitCost", e.target.value); patch("purchaseUnitCost", e.target.value); }} className={`${cls("landedUnitCost")} font-mono`} /><Err msg={fieldErrors.landedUnitCost} /></div>}
-        {canViewFloor && canViewWholesale && <div><label htmlFor="rb-clr" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Short-Expiry Clearance Rate (Rs., Opt)</label><input id="rb-clr" type="number" min={0} step="0.01" value={draft.clearanceRate} onChange={(e) => patch("clearanceRate", e.target.value)} placeholder="Clearance discount rate" className={`${cls("clearanceRate")} font-mono`} /><Err msg={fieldErrors.clearanceRate} /></div>}
+        <div><label htmlFor="rb-mrp" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Batch MRP / {baseLabel} (Rs.) *</label><input id="rb-mrp" type="number" inputMode="decimal" min={0} step="0.01" value={draft.printedMrpPrice} onChange={(e) => patch("printedMrpPrice", e.target.value)} className={`${cls("printedMrpPrice")} font-mono`} /><Err msg={fieldErrors.printedMrpPrice} /></div>
+        {canViewCost && <div><label htmlFor="rb-cost" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Landed Cost / {baseLabel} (Rs.)</label><input id="rb-cost" type="number" inputMode="decimal" min={0} step="0.0001" value={draft.landedUnitCost} onChange={(e) => { patch("landedUnitCost", e.target.value); patch("purchaseUnitCost", e.target.value); }} className={`${cls("landedUnitCost")} font-mono`} /><Err msg={fieldErrors.landedUnitCost} /></div>}
+        {canViewFloor && canViewWholesale && <div><label htmlFor="rb-clr" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Short-Expiry Clearance Rate (Rs., Opt)</label><input id="rb-clr" type="number" inputMode="decimal" min={0} step="0.01" value={draft.clearanceRate} onChange={(e) => patch("clearanceRate", e.target.value)} placeholder="Clearance discount rate" className={`${cls("clearanceRate")} font-mono`} /><Err msg={fieldErrors.clearanceRate} /></div>}
         <div><label htmlFor="rb-own" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Stock Ownership Pool</label><select id="rb-own" value={draft.ownershipType} onChange={(e) => patch("ownershipType", e.target.value as StockOwnershipType)} className={cls("ownershipType")}><option value="DISTRIBUTOR_OWN">Distributor Own Stock</option><option value="COMPANY_DEPOT_CONSIGNMENT">Company Depot Consignment</option></select></div>
         {draft.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" && (
           <div className="sm:col-span-2"><label htmlFor="rb-sup" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Principal Supplier *</label><select id="rb-sup" value={draft.ownerSupplierId} onChange={(e) => patch("ownerSupplierId", e.target.value)} className={cls("ownerSupplierId")}><option value="">Select supplier...</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}</select><Err msg={fieldErrors.ownerSupplierId} /></div>
@@ -273,27 +274,31 @@ export function ReceiveBatchDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close batch drawer" onClick={() => { if (!busy) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
-      <div className="relative z-10 flex h-full w-full max-w-xl flex-col overflow-y-auto rounded-l-2xl border-s border-border bg-card p-6 text-card-foreground shadow-2xl">
-        <div className="mb-5 flex items-center justify-between border-b border-border-subtle pb-4">
-          <div><h2 className="text-lg font-bold text-foreground">Receive Supply Batch</h2><p className="text-xs text-muted-foreground">Log short-expiry or long-expiry lots cleanly under automatic FEFO selling order.</p></div>
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold hover:bg-card-subtle">Close</button>
-        </div>
-
-        {warehouses.length === 0 ? (
+    <ResponsiveSheet
+      open={open}
+      title="Receive Supply Batch"
+      subtitle="Log short-expiry or long-expiry lots cleanly under automatic FEFO selling order."
+      onClose={onClose}
+      closeDisabled={busy}
+      mobileFullScreen
+      desktopWidthClass="md:max-w-xl"
+    >
+      {warehouses.length === 0 ? (
+        <ResponsiveSheetBody>
           <QuickWarehouseCard busy={busy} onQuickCreateWarehouse={onQuickCreateWarehouse} />
-        ) : (
-          <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex-1 space-y-5">
+        </ResponsiveSheetBody>
+      ) : (
+        <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <ResponsiveSheetBody className="space-y-5">
             {bannerErr && <div role="alert" className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-2.5 text-xs font-semibold text-destructive">{bannerErr}</div>}
             <BatchFormFields draft={draft} activeWhId={activeWhId} products={products} warehouses={warehouses} suppliers={suppliers} activeProd={activeProd} canViewCost={canViewCost} canViewFloor={canViewFloor} canViewWholesale={canViewWholesale} fieldErrors={fieldErrors} expiryMeta={expiryMeta} patch={patch} onSelectProduct={handleSelectProduct} />
-            <div className="flex justify-end gap-2.5 border-t border-border-subtle pt-4">
-              <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold hover:bg-card-subtle">Cancel</button>
-              <button type="submit" disabled={busy || !draft.productId} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">{busy ? "Saving..." : "Save Supply Batch"}</button>
-            </div>
-          </form>
-        )}
-      </div>
-    </div>
+          </ResponsiveSheetBody>
+          <ResponsiveSheetFooter>
+            <button type="button" disabled={busy} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border bg-background px-4 text-xs font-semibold hover:bg-card-subtle">Cancel</button>
+            <button type="submit" disabled={busy || !draft.productId} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">{busy ? "Saving..." : "Save Supply Batch"}</button>
+          </ResponsiveSheetFooter>
+        </form>
+      )}
+    </ResponsiveSheet>
   );
 }

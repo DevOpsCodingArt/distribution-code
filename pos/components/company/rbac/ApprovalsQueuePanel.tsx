@@ -24,14 +24,14 @@ export function ApprovalsQueuePanel({
   const visible = approvals.filter((a) => (filter === "ALL" ? true : a.status === filter));
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
         {(["PENDING", "APPROVED", "REJECTED", "ALL"] as const).map((f) => (
           <button
             key={f}
             type="button"
             onClick={() => setFilter(f)}
-            className={`rounded-full border px-3 py-1 transition-colors ${
+            className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${
               filter === f
                 ? "border-primary bg-primary-subtle text-primary"
                 : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
@@ -99,14 +99,14 @@ export function ApprovalsQueuePanel({
                             value={decisionNote}
                             onChange={(e) => setReasonsById((prev) => ({ ...prev, [a.id]: e.target.value }))}
                             placeholder="Decision note (optional)..."
-                            className="w-full rounded-full border border-input bg-input-background px-3 py-1.5 text-xs text-foreground sm:w-52"
+                            className="min-h-11 md:min-h-0 w-full rounded-xl md:rounded-full border border-input bg-input-background px-3 py-1.5 text-xs text-foreground sm:w-52"
                           />
                           <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => onResolve(a.id, "REJECTED", decisionNote)}
-                              className="rounded-full border border-destructive-border bg-destructive-subtle px-3.5 py-1.5 text-xs font-semibold text-destructive disabled:opacity-50"
+                              className="min-h-11 md:min-h-0 flex-1 sm:flex-none rounded-xl md:rounded-full border border-destructive-border bg-destructive-subtle px-3.5 py-1.5 text-xs font-semibold text-destructive disabled:opacity-50"
                             >
                               Reject
                             </button>
@@ -114,7 +114,7 @@ export function ApprovalsQueuePanel({
                               type="button"
                               disabled={busy}
                               onClick={() => onResolve(a.id, "APPROVED", decisionNote)}
-                              className="rounded-full bg-success px-4 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50"
+                              className="min-h-11 md:min-h-0 flex-1 sm:flex-none rounded-xl md:rounded-full bg-success px-4 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50"
                             >
                               Approve
                             </button>

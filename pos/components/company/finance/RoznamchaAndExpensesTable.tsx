@@ -3,6 +3,7 @@
 import type { ReactElement } from "react";
 import type { RoznamchaEntryDto } from "@/lib/company/finance/finance-types";
 import { formatRs, formatShortDate, SOURCE_TYPE_LABELS } from "./finance-format";
+import { RoznamchaMobileCards } from "./FinanceMobileCards";
 
 export function RoznamchaAndExpensesTable({
   entries,
@@ -25,7 +26,9 @@ export function RoznamchaAndExpensesTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+    <>
+      <RoznamchaMobileCards entries={entries} onSelectEntry={onSelectEntry} />
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
       <table className="w-full text-left">
         <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -75,6 +78,7 @@ export function RoznamchaAndExpensesTable({
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }

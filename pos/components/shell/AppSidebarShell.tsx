@@ -184,7 +184,7 @@ export function AppSidebarShell({
         style={themeVars}
         className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
       >
-      <div className="shrink-0">
+      <div className="shrink-0 bg-card pt-safe md:pt-0">
         <AnnouncementTickerBar announcements={initialAnnouncements} />
       </div>
 
@@ -201,13 +201,7 @@ export function AppSidebarShell({
           onOpen={() => setIsMobileOpen(true)}
           onClose={() => setIsMobileOpen(false)}
           headerActionsSlot={
-            <div className="flex items-center gap-2">
-              <NotificationBell initialSummary={initialNotifications} />
-              <ShellActions
-                activeTenantId={session.activeTenantId}
-                availableTenants={session.availableTenants}
-              />
-            </div>
+            <NotificationBell initialSummary={initialNotifications} />
           }
           footerSlot={
             <SidebarIdentityFooter session={session} collapsed={false} />
@@ -282,7 +276,7 @@ export function AppSidebarShell({
             <NotificationBell initialSummary={initialNotifications} />
           </div>
 
-          <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-4 sm:p-6">
+          <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 sm:p-6">
             {children}
           </main>
         </div>

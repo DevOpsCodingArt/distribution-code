@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody } from "@/components/ui/ResponsiveSheet";
 import { pdcTransitionSchema, validateFinanceSchema } from "@/lib/company/finance/finance-schemas";
 import type { ChequeVaultRowDto, PdcChequeStatus } from "@/lib/company/finance/finance-types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
@@ -40,56 +41,21 @@ function ChequeActions({
   if (!canWrite) return null;
   const st: PdcChequeStatus = chq.status;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       {st === "COLLECTED_IN_FIELD" && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onRunAction({ chequeId: chq.id, action: "RECEIVE_IN_SAFE" })}
-          className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-        >
-          Receive in Safe
-        </button>
+        <button type="button" disabled={busy} onClick={() => void onRunAction({ chequeId: chq.id, action: "RECEIVE_IN_SAFE" })} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">Receive in Safe</button>
       )}
       {(st === "COLLECTED_IN_FIELD" || st === "IN_CASHIER_SAFE") && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onRunAction({ chequeId: chq.id, action: "DEPOSIT_IN_BANK" })}
-          className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
-        >
-          Deposit in Bank
-        </button>
+        <button type="button" disabled={busy} onClick={() => void onRunAction({ chequeId: chq.id, action: "DEPOSIT_IN_BANK" })} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50">Deposit in Bank</button>
       )}
       {st === "DEPOSITED_IN_BANK" && (
         <>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void onRunAction({ chequeId: chq.id, action: "MARK_CLEARED" })}
-            className="rounded-full bg-success px-3 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50"
-          >
-            Mark Cleared
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onStartBounce(chq.id)}
-            className="rounded-full border border-destructive-border bg-destructive-subtle px-3 py-1.5 text-xs font-semibold text-destructive disabled:opacity-50"
-          >
-            Mark Bounced
-          </button>
+          <button type="button" disabled={busy} onClick={() => void onRunAction({ chequeId: chq.id, action: "MARK_CLEARED" })} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-success px-3.5 py-1.5 text-xs font-semibold text-success-foreground disabled:opacity-50">Mark Cleared</button>
+          <button type="button" disabled={busy} onClick={() => onStartBounce(chq.id)} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-destructive-border bg-destructive-subtle px-3.5 py-1.5 text-xs font-semibold text-destructive disabled:opacity-50">Mark Bounced</button>
         </>
       )}
       {(st === "COLLECTED_IN_FIELD" || st === "IN_CASHIER_SAFE" || st === "BOUNCED_DISHONORED") && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onRunAction({ chequeId: chq.id, action: "RETURN_TO_CUSTOMER" })}
-          className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50"
-        >
-          Return
-        </button>
+        <button type="button" disabled={busy} onClick={() => void onRunAction({ chequeId: chq.id, action: "RETURN_TO_CUSTOMER" })} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground disabled:opacity-50">Return</button>
       )}
     </div>
   );
@@ -144,14 +110,14 @@ export function ChequeVaultPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+    <div className="space-y-3.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
         {(["ACTIVE", "CLEARED", "BOUNCED", "ALL"] as const).map((f) => (
           <button
             key={f}
             type="button"
             onClick={() => setFilter(f)}
-            className={`rounded-full border px-3 py-1 transition-colors ${
+            className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${
               filter === f
                 ? "border-primary bg-primary-subtle text-primary"
                 : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
@@ -200,7 +166,7 @@ export function ChequeVaultPanel({
                         <button
                           type="button"
                           onClick={() => setPreviewKey(chq.chequePhotoUrl)}
-                          className="rounded-full border border-border bg-card-subtle px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                          className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card-subtle px-3.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
                         >
                           View Scan
                         </button>
@@ -244,29 +210,18 @@ export function ChequeVaultPanel({
                         <input
                           id={`bp-${chq.id}`}
                           type="number"
+                          inputMode="decimal"
                           min="0"
                           step="0.01"
                           value={bouncePenaltyRs}
                           onChange={(e) => setBouncePenaltyRs(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-1.5 font-mono text-xs text-foreground"
+                          className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-1.5 font-mono text-xs text-foreground"
                         />
                       </div>
                     </div>
                     <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setBouncingId(null)}
-                        className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="rounded-full bg-destructive px-4 py-1.5 text-xs font-semibold text-destructive-foreground disabled:opacity-50"
-                      >
-                        Confirm Bounce & Freeze
-                      </button>
+                      <button type="button" onClick={() => setBouncingId(null)} className="min-h-11 md:min-h-0 rounded-xl border border-border bg-background px-3.5 py-1.5 text-xs font-semibold text-foreground">Cancel</button>
+                      <button type="submit" disabled={busy} className="min-h-11 md:min-h-0 rounded-xl bg-destructive px-4 py-1.5 text-xs font-semibold text-destructive-foreground disabled:opacity-50">Confirm Bounce &amp; Freeze</button>
                     </div>
                   </form>
                 )}
@@ -276,32 +231,13 @@ export function ChequeVaultPanel({
         </div>
       )}
 
-      {previewKey && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Close cheque preview"
-            onClick={() => setPreviewKey(null)}
-            className="fixed inset-0 bg-foreground/40"
-          />
-          <div className="relative z-10 max-w-2xl rounded-2xl border border-border bg-card p-4 shadow-xl">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-xs font-bold text-foreground">Private Cheque Scan (R2)</p>
-              <button type="button" onClick={() => setPreviewKey(null)} className="rounded-full border border-border px-3 py-1 text-xs font-semibold">
-                Close
-              </button>
-            </div>
-            <Image
-              src={buildMediaViewUrl(previewKey)}
-              alt="Scanned cheque front"
-              width={720}
-              height={360}
-              unoptimized
-              className="max-h-[70vh] w-auto rounded-xl border border-border-subtle object-contain"
-            />
-          </div>
-        </div>
-      )}
+      <ResponsiveSheet open={Boolean(previewKey)} title="Private Cheque Scan" onClose={() => setPreviewKey(null)} variant="dialog" desktopWidthClass="md:max-w-2xl">
+        <ResponsiveSheetBody className="flex justify-center pb-safe">
+          {previewKey ? (
+            <Image src={buildMediaViewUrl(previewKey)} alt="Scanned cheque front" width={720} height={360} unoptimized className="max-h-[70dvh] w-auto rounded-xl border border-border-subtle object-contain" />
+          ) : null}
+        </ResponsiveSheetBody>
+      </ResponsiveSheet>
     </div>
   );
 }

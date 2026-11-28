@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import type {
   ActiveShiftDto,
   SalesCatalogProductDto,
@@ -45,22 +46,16 @@ export function PosShiftDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close shift drawer" disabled={busy} onClick={() => !busy && onClose()} className="fixed inset-0 bg-foreground/25" />
-      <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-foreground">
-              {activeShift ? `Close Shift (${activeShift.shiftNumber})` : "Open Counter POS Shift"}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {activeShift ? "Enter physical drawer cash count for Z-Report variance." : "Record opening cash float to track counter sales."}
-            </p>
-          </div>
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold">Close</button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 space-y-4 p-5">
+    <ResponsiveSheet
+      open={open}
+      title={activeShift ? `Close Shift (${activeShift.shiftNumber})` : "Open Counter POS Shift"}
+      subtitle={activeShift ? "Enter physical drawer cash count for Z-Report variance." : "Record opening cash float to track counter sales."}
+      onClose={onClose}
+      closeDisabled={busy}
+      desktopWidthClass="md:max-w-md"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-4">
           {errMsg && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive">{errMsg}</p>}
           {activeShift ? (
             <div className="space-y-1 rounded-xl border border-border-subtle bg-card-subtle p-3.5 text-xs">
@@ -71,7 +66,7 @@ export function PosShiftDrawer({
           ) : (
             <div>
               <label htmlFor="sh-wh" className="block text-xs font-semibold text-foreground">Counter Store Warehouse *</label>
-              <select id="sh-wh" value={storeId} onChange={(e) => setStoreId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+              <select id="sh-wh" value={storeId} onChange={(e) => setStoreId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
                 {warehouses.map((w) => <option key={w.id} value={w.id}>{w.warehouseName}</option>)}
               </select>
             </div>
@@ -81,18 +76,18 @@ export function PosShiftDrawer({
             <label htmlFor="sh-amt" className="block text-xs font-semibold text-foreground">
               {activeShift ? "Physical Counted Cash (Rs.) *" : "Opening Cash Float (Rs.) *"}
             </label>
-            <input id="sh-amt" type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
+            <input id="sh-amt" type="number" inputMode="decimal" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
           </div>
+        </ResponsiveSheetBody>
 
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-4 py-2 text-xs font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-              {activeShift ? "Close Shift & Z-Report" : "Open Shift"}
-            </button>
-          </div>
-        </form>
-      </aside>
-    </div>
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border px-4 text-xs font-semibold">Cancel</button>
+          <button type="submit" disabled={busy} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            {activeShift ? "Close Shift & Z-Report" : "Open Shift"}
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }
 
@@ -150,35 +145,33 @@ export function StockTransferDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close transfer drawer" disabled={busy} onClick={() => !busy && onClose()} className="fixed inset-0 bg-foreground/25" />
-      <aside className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-foreground">Transfer Stock (Godown → Desk / Van)</h2>
-            <p className="text-xs text-muted-foreground">Moves FEFO batches atomically between warehouses.</p>
-          </div>
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold">Close</button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 space-y-4 p-5">
+    <ResponsiveSheet
+      open={open}
+      title="Transfer Stock"
+      subtitle="Moves FEFO batches atomically between warehouses."
+      onClose={onClose}
+      closeDisabled={busy}
+      desktopWidthClass="md:max-w-md"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-4">
           {errMsg && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs text-destructive">{errMsg}</p>}
           <div>
             <label htmlFor="tr-from" className="block text-xs font-semibold text-foreground">From Warehouse *</label>
-            <select id="tr-from" value={fromId} onChange={(e) => setFromId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+            <select id="tr-from" value={fromId} onChange={(e) => setFromId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
               {warehouses.map((w) => <option key={w.id} value={w.id}>{w.warehouseName} ({w.warehouseType.replaceAll("_", " ")})</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="tr-to" className="block text-xs font-semibold text-foreground">To Desk / Van Warehouse *</label>
-            <select id="tr-to" value={toId} onChange={(e) => setToId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+            <select id="tr-to" value={toId} onChange={(e) => setToId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
               <option value="">Select destination...</option>
               {warehouses.filter((w) => w.id !== fromId).map((w) => <option key={w.id} value={w.id}>{w.warehouseName} ({w.warehouseType.replaceAll("_", " ")})</option>)}
             </select>
           </div>
           <div>
             <label htmlFor="tr-prd" className="block text-xs font-semibold text-foreground">Product *</label>
-            <select id="tr-prd" value={productId} onChange={(e) => setProductId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+            <select id="tr-prd" value={productId} onChange={(e) => setProductId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
               <option value="">Select product...</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -189,20 +182,21 @@ export function StockTransferDrawer({
           </div>
           <div>
             <label htmlFor="tr-qty" className="block text-xs font-semibold text-foreground">Quantity (Base Units) *</label>
-            <input id="tr-qty" type="number" min="1" step="1" value={qtyBase} onChange={(e) => setQtyBase(e.target.value)} placeholder="24" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
+            <input id="tr-qty" type="number" inputMode="numeric" min="1" step="1" value={qtyBase} onChange={(e) => setQtyBase(e.target.value)} placeholder="24" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
           </div>
           <div>
             <label htmlFor="tr-note" className="block text-xs font-semibold text-foreground">Note</label>
-            <input id="tr-note" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Restock front counter shelf" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+            <input id="tr-note" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Restock front counter shelf" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-4 py-2 text-xs font-semibold">Cancel</button>
-            <button type="submit" disabled={busy || !toId || !productId} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-              Transfer Stock
-            </button>
-          </div>
-        </form>
-      </aside>
-    </div>
+        </ResponsiveSheetBody>
+
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border px-4 text-xs font-semibold">Cancel</button>
+          <button type="submit" disabled={busy || !toId || !productId} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            Transfer Stock
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState, type ReactElement } from "react";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { productSaveSchema, validateSchema } from "@/lib/company/inventory/inventory-schemas";
 import type { StorefrontProductDto, UomLevel } from "@/lib/company/inventory/inventory-types";
 import { UOM_OPTIONS } from "./inventory-format";
@@ -142,20 +143,17 @@ export function ProductFormDrawer({
     `w-full rounded-xl border bg-input-background px-3.5 py-2.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25 ${fieldErrors[k] ? "border-destructive" : "border-input"}`;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Close drawer" onClick={() => { if (!locked) onClose(); }} className="absolute inset-0 cursor-default bg-foreground/35" />
-      <div className="relative z-10 flex h-full w-full max-w-xl flex-col overflow-y-auto rounded-l-2xl border-s border-border bg-card p-6 text-card-foreground shadow-2xl">
-        <div className="mb-5 flex items-center justify-between border-b border-border-subtle pb-4">
-          <div>
-            <h2 className="text-lg font-bold text-foreground">{editing ? `Edit ${editing.productName}` : "Add New Product"}</h2>
-            <p className="text-xs text-muted-foreground">Clean catalog listing, pricing &amp; optional expiry tracking.</p>
-          </div>
-          <button type="button" disabled={locked} onClick={onClose} className="rounded-full border border-border bg-background px-3.5 py-1.5 text-xs font-semibold hover:bg-card-subtle disabled:opacity-50">
-            Close
-          </button>
-        </div>
-
-        <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex-1 space-y-5">
+    <ResponsiveSheet
+      open={open}
+      title={editing ? `Edit ${editing.productName}` : "Add New Product"}
+      subtitle="Clean catalog listing, pricing & optional expiry tracking."
+      onClose={onClose}
+      closeDisabled={locked}
+      mobileFullScreen
+      desktopWidthClass="md:max-w-xl"
+    >
+      <form noValidate onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-5">
           {bannerErr && <div role="alert" className="rounded-xl border border-destructive-border bg-destructive-subtle px-4 py-2.5 text-xs font-semibold text-destructive">{bannerErr}</div>}
 
           <div className="rounded-2xl border border-border-subtle bg-background/50 p-4">
@@ -207,14 +205,14 @@ export function ProductFormDrawer({
 
             <div>
               <label htmlFor="sf-prd-mrp" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Selling Price MRP (Rs.)</label>
-              <input id="sf-prd-mrp" type="number" min={0} step="0.01" value={draft.retailMrpPrice} onChange={(e) => patch("retailMrpPrice", e.target.value)} onBlur={() => validateOnBlur("retailMrpPrice")} placeholder="0.00" className={`${inputCls("retailMrpPrice")} font-mono`} />
+              <input id="sf-prd-mrp" type="number" inputMode="decimal" min={0} step="0.01" value={draft.retailMrpPrice} onChange={(e) => patch("retailMrpPrice", e.target.value)} onBlur={() => validateOnBlur("retailMrpPrice")} placeholder="0.00" className={`${inputCls("retailMrpPrice")} font-mono`} />
               <Err msg={fieldErrors.retailMrpPrice} />
             </div>
 
             {canViewWholesale && (
               <div className="sm:col-span-2">
                 <label htmlFor="sf-prd-ws" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Wholesale Price (Rs., Optional)</label>
-                <input id="sf-prd-ws" type="number" min={0} step="0.01" value={draft.wholesalePrice} onChange={(e) => patch("wholesalePrice", e.target.value)} onBlur={() => validateOnBlur("wholesalePrice")} placeholder="0.00" className={`${inputCls("wholesalePrice")} font-mono`} />
+                <input id="sf-prd-ws" type="number" inputMode="decimal" min={0} step="0.01" value={draft.wholesalePrice} onChange={(e) => patch("wholesalePrice", e.target.value)} onBlur={() => validateOnBlur("wholesalePrice")} placeholder="0.00" className={`${inputCls("wholesalePrice")} font-mono`} />
                 <Err msg={fieldErrors.wholesalePrice} />
               </div>
             )}
@@ -222,31 +220,31 @@ export function ProductFormDrawer({
 
           <div className="space-y-3 rounded-2xl border border-border-subtle bg-background/50 p-4 text-xs">
             <div className="flex flex-wrap gap-5 font-medium">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.trackBatchAndExpiry} onChange={(e) => patch("trackBatchAndExpiry", e.target.checked)} />Track Batch &amp; Expiry</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.trackSerialImei} onChange={(e) => patch("trackSerialImei", e.target.checked)} />Track Serial / IMEI</label>
-              <label className="flex items-center gap-2 font-semibold text-foreground"><input type="checkbox" checked={draft.isActive} onChange={(e) => patch("isActive", e.target.checked)} />Publish Active</label>
+              <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={draft.trackBatchAndExpiry} onChange={(e) => patch("trackBatchAndExpiry", e.target.checked)} className="h-4 w-4 accent-primary" />Track Batch &amp; Expiry</label>
+              <label className="flex min-h-9 items-center gap-2"><input type="checkbox" checked={draft.trackSerialImei} onChange={(e) => patch("trackSerialImei", e.target.checked)} className="h-4 w-4 accent-primary" />Track Serial / IMEI</label>
+              <label className="flex min-h-9 items-center gap-2 font-semibold text-foreground"><input type="checkbox" checked={draft.isActive} onChange={(e) => patch("isActive", e.target.checked)} className="h-4 w-4 accent-primary" />Publish Active</label>
             </div>
 
             {draft.trackBatchAndExpiry && (
               <div className="rounded-xl border border-border-subtle bg-card p-3 space-y-1.5">
                 <label htmlFor="sf-prd-shelf" className="block font-semibold text-foreground">Standard Shelf-Life Policy (Days)</label>
                 <div className="flex flex-wrap items-center gap-3">
-                  <input id="sf-prd-shelf" type="number" min={0} max={3650} value={draft.minShelfLifePolicyDays} onChange={(e) => patch("minShelfLifePolicyDays", e.target.value)} onBlur={() => validateOnBlur("minShelfLifePolicyDays")} className={`${inputCls("minShelfLifePolicyDays")} w-28 font-mono`} />
+                  <input id="sf-prd-shelf" type="number" inputMode="numeric" min={0} max={3650} value={draft.minShelfLifePolicyDays} onChange={(e) => patch("minShelfLifePolicyDays", e.target.value)} onBlur={() => validateOnBlur("minShelfLifePolicyDays")} className={`${inputCls("minShelfLifePolicyDays")} w-28 font-mono`} />
                   <p className="flex-1 text-[11px] text-muted-foreground">Supply batches received with fewer days left get flagged <strong>Short Expiry</strong> and sold first via FEFO.</p>
                 </div>
                 <Err msg={fieldErrors.minShelfLifePolicyDays} />
               </div>
             )}
           </div>
+        </ResponsiveSheetBody>
 
-          <div className="flex justify-end gap-2.5 border-t border-border-subtle pt-4">
-            <button type="button" disabled={locked} onClick={onClose} className="rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold hover:bg-card-subtle disabled:opacity-50">Cancel</button>
-            <button type="submit" disabled={locked} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
-              {busy ? "Saving..." : editing ? "Save Product" : "Create Product"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={locked} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border bg-background px-4 text-xs font-semibold hover:bg-card-subtle disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={locked} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">
+            {busy ? "Saving..." : editing ? "Save Product" : "Create Product"}
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

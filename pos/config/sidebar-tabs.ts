@@ -84,18 +84,53 @@ export const ADMIN_SIDEBAR_TABS: readonly SidebarTabItem[] = [
 ];
 
 export const COMPANY_SIDEBAR_TABS: readonly SidebarTabItem[] = [
-  toSidebarItem(requireRule("/company"), "overview", "Home", undefined, "Operations"),
+  toSidebarItem(requireRule("/company"), "overview", "Command", undefined, "Operations"),
   toSidebarItem(requireRule("/company/sales"), "pos", "Sales", undefined, "Operations"),
   toSidebarItem(requireRule("/company/inventory"), "inventory", "Inventory", undefined, "Operations"),
   toSidebarItem(requireRule("/company/retailers"), "retailers", "Trade", undefined, "Directory"),
   toSidebarItem(requireRule("/company/end-users"), "endUsers", "Consumers", undefined, "Directory"),
-  toSidebarItem(requireRule("/company/khata"), "khata", "Ledgers", undefined, "Financials"),
-  toSidebarItem(requireRule("/company/finance"), "finance", "Finance", undefined, "Financials"),
+  toSidebarItem(requireRule("/company/khata"), "khata", "Khata", undefined, "Finance & Audit"),
+  toSidebarItem(requireRule("/company/finance"), "finance", "Finance", undefined, "Finance & Audit"),
+  toSidebarItem(requireRule("/company/logs"), "logs", "Audit", undefined, "Finance & Audit"),
   toSidebarItem(requireRule("/company/staff"), "staff", "Team", undefined, "Administration"),
   toSidebarItem(requireRule("/company/rbac"), "rbac", "Access", undefined, "Administration"),
-  toSidebarItem(requireRule("/company/logs"), "logs", "Audit", undefined, "Administration"),
   toSidebarItem(requireRule("/company/settings"), "settings", "Settings", undefined, "Administration"),
 ];
+
+const COMPANY_MOBILE_PRIMARY_ORDER: readonly string[] = [
+  "/company",
+  "/company/sales",
+  "/company/inventory",
+  "/company/khata",
+];
+
+export function splitMobileSidebarTabs(tabs: readonly SidebarTabItem[]): {
+  primaryTabs: SidebarTabItem[];
+  secondaryTabs: SidebarTabItem[];
+} {
+  const isCompanySet = tabs.some((t) => t.href.startsWith("/company"));
+  if (!isCompanySet) {
+    return {
+      primaryTabs: tabs.slice(0, 4),
+      secondaryTabs: tabs.slice(4),
+    };
+  }
+  const byHref = new Map(tabs.map((t) => [t.href, t]));
+  const primaryTabs: SidebarTabItem[] = [];
+  for (const href of COMPANY_MOBILE_PRIMARY_ORDER) {
+    const found = byHref.get(href);
+    if (found) primaryTabs.push(found);
+  }
+  if (primaryTabs.length < 4) {
+    for (const tab of tabs) {
+      if (primaryTabs.length >= 4) break;
+      if (!primaryTabs.some((p) => p.href === tab.href)) primaryTabs.push(tab);
+    }
+  }
+  const primarySet = new Set(primaryTabs.map((t) => t.href));
+  const secondaryTabs = tabs.filter((t) => !primarySet.has(t.href));
+  return { primaryTabs, secondaryTabs };
+}
 
 export const PORTAL_NAV_TABS: readonly SidebarTabItem[] = [
   toSidebarItem(requireRule("/portal"), "shop", "Shop"),

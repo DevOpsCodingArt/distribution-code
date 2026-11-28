@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { onboardStaffSchema, updateStaffSchema, validateAdminSchema } from "@/lib/company/admin/admin-schemas";
 import { COMPANY_STAFF_ROLES, type CompanyStaffRole, type StaffMemberRowDto } from "@/lib/company/admin/admin-types";
 import { ROLE_LABELS } from "../admin/admin-format";
@@ -93,124 +94,109 @@ export function StaffMemberDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close staff drawer"
-        disabled={busy}
-        onClick={() => !busy && onClose()}
-        className="fixed inset-0 bg-foreground/25"
-      />
-      <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
-          <div>
-            <h2 className="text-base font-bold text-foreground">{isEdit ? "Edit Team Member" : "Onboard Team Member"}</h2>
-            <p className="text-xs text-muted-foreground">
-              {isEdit ? "Update role, branch, permission group, password, or manager PIN." : "Creates or links a global phone login into this organization."}
-            </p>
+    <ResponsiveSheet
+      open={open}
+      title={isEdit ? "Edit Team Member" : "Onboard Team Member"}
+      subtitle={isEdit ? "Update role, branch, permission group, password, or manager PIN." : "Creates or links a global phone login into this organization."}
+      onClose={onClose}
+      closeDisabled={busy}
+      mobileFullScreen
+      desktopWidthClass="md:max-w-lg"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-4">
+          {bannerErr && (
+            <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-medium text-destructive">
+              {bannerErr}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="st-name" className="block text-xs font-semibold text-foreground">Full Name *</label>
+              <input id="st-name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+              <Err msg={fieldErrors.fullName} />
+            </div>
+            <div>
+              <label htmlFor="st-phone" className="block text-xs font-semibold text-foreground">Phone Login *</label>
+              <input id="st-phone" type="tel" inputMode="tel" disabled={isEdit} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+923001234567" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground disabled:opacity-60" />
+              <Err msg={fieldErrors.phone} />
+            </div>
+            <div>
+              <label htmlFor="st-email" className="block text-xs font-semibold text-foreground">Email</label>
+              <input id="st-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+              <Err msg={fieldErrors.email} />
+            </div>
+            <div>
+              <label htmlFor="st-emp" className="block text-xs font-semibold text-foreground">Employee Code</label>
+              <input id="st-emp" value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} placeholder="EMP-014" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
+              <Err msg={fieldErrors.employeeCode} />
+            </div>
           </div>
-          <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold">
-            Close
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="st-role" className="block text-xs font-semibold text-foreground">Role *</label>
+              <select id="st-role" value={roleType} onChange={(e) => setRoleType(e.target.value as CompanyStaffRole)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+                {COMPANY_STAFF_ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="st-grp" className="block text-xs font-semibold text-foreground">Permission Group</label>
+              <select id="st-grp" value={permissionGroupId} onChange={(e) => setPermissionGroupId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+                <option value="">Use Role Defaults</option>
+                {permissionGroups.map((g) => (
+                  <option key={g.id} value={g.id}>{g.groupName}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="st-branch" className="block text-xs font-semibold text-foreground">Branch</label>
+              <select id="st-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+                <option value="">Head Office / All</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.branchName} ({b.branchCode})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="st-div" className="block text-xs font-semibold text-foreground">Brand Division</label>
+              <select id="st-div" value={brandDivisionId} onChange={(e) => setBrandDivisionId(e.target.value)} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+                <option value="">All Divisions</option>
+                {divisions.map((d) => (
+                  <option key={d.id} value={d.id}>{d.divisionName}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-card-subtle p-3.5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="st-pass" className="block text-xs font-semibold text-foreground">
+                {isEdit ? "Reset Password (Optional)" : "Initial Password (New User)"}
+              </label>
+              <input id="st-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 6 characters" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
+              <Err msg={fieldErrors.password ?? fieldErrors.newPassword} />
+            </div>
+            <div>
+              <label htmlFor="st-pin" className="block text-xs font-semibold text-foreground">
+                Manager Override PIN {editing?.hasManagerPin ? "(Replace)" : "(4-6 digits)"}
+              </label>
+              <input id="st-pin" type="password" inputMode="numeric" maxLength={6} value={managerOverridePin} onChange={(e) => setManagerOverridePin(e.target.value)} placeholder="e.g. 7492" className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
+              <Err msg={fieldErrors.managerOverridePin} />
+            </div>
+          </div>
+        </ResponsiveSheetBody>
+
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={busy} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border px-4 text-xs font-semibold">Cancel</button>
+          <button type="submit" disabled={busy} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            {isEdit ? "Save Changes" : "Onboard Staff"}
           </button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            {bannerErr && (
-              <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-medium text-destructive">
-                {bannerErr}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="st-name" className="block text-xs font-semibold text-foreground">Full Name *</label>
-                <input id="st-name" value={fullName} onChange={(e) => setFullName(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
-                <Err msg={fieldErrors.fullName} />
-              </div>
-              <div>
-                <label htmlFor="st-phone" className="block text-xs font-semibold text-foreground">Phone Login *</label>
-                <input id="st-phone" disabled={isEdit} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+923001234567" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground disabled:opacity-60" />
-                <Err msg={fieldErrors.phone} />
-              </div>
-              <div>
-                <label htmlFor="st-email" className="block text-xs font-semibold text-foreground">Email</label>
-                <input id="st-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
-                <Err msg={fieldErrors.email} />
-              </div>
-              <div>
-                <label htmlFor="st-emp" className="block text-xs font-semibold text-foreground">Employee Code</label>
-                <input id="st-emp" value={employeeCode} onChange={(e) => setEmployeeCode(e.target.value)} placeholder="EMP-014" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
-                <Err msg={fieldErrors.employeeCode} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="st-role" className="block text-xs font-semibold text-foreground">Role *</label>
-                <select id="st-role" value={roleType} onChange={(e) => setRoleType(e.target.value as CompanyStaffRole)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
-                  {COMPANY_STAFF_ROLES.map((r) => (
-                    <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="st-grp" className="block text-xs font-semibold text-foreground">Permission Group</label>
-                <select id="st-grp" value={permissionGroupId} onChange={(e) => setPermissionGroupId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
-                  <option value="">Use Role Defaults</option>
-                  {permissionGroups.map((g) => (
-                    <option key={g.id} value={g.id}>{g.groupName}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="st-branch" className="block text-xs font-semibold text-foreground">Branch</label>
-                <select id="st-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
-                  <option value="">Head Office / All</option>
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>{b.branchName} ({b.branchCode})</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="st-div" className="block text-xs font-semibold text-foreground">Brand Division</label>
-                <select id="st-div" value={brandDivisionId} onChange={(e) => setBrandDivisionId(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
-                  <option value="">All Divisions</option>
-                  {divisions.map((d) => (
-                    <option key={d.id} value={d.id}>{d.divisionName}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 rounded-xl border border-border-subtle bg-card-subtle p-3.5 sm:grid-cols-2">
-              <div>
-                <label htmlFor="st-pass" className="block text-xs font-semibold text-foreground">
-                  {isEdit ? "Reset Password (Optional)" : "Initial Password (New User)"}
-                </label>
-                <input id="st-pass" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min 6 characters" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground" />
-                <Err msg={fieldErrors.password ?? fieldErrors.newPassword} />
-              </div>
-              <div>
-                <label htmlFor="st-pin" className="block text-xs font-semibold text-foreground">
-                  Manager Override PIN {editing?.hasManagerPin ? "(Replace)" : "(4-6 digits)"}
-                </label>
-                <input id="st-pin" type="password" inputMode="numeric" maxLength={6} value={managerOverridePin} onChange={(e) => setManagerOverridePin(e.target.value)} placeholder="e.g. 4829" className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground" />
-                <Err msg={fieldErrors.managerOverridePin} />
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
-            <button type="button" disabled={busy} onClick={onClose} className="rounded-full border border-border px-4 py-2 text-xs font-semibold">
-              Cancel
-            </button>
-            <button type="submit" disabled={busy} className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
-              {isEdit ? "Save Changes" : "Onboard Staff"}
-            </button>
-          </div>
-        </form>
-      </aside>
-    </div>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

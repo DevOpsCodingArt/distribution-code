@@ -2,6 +2,7 @@
 
 import { useState, type ReactElement } from "react";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
+import { ResponsiveSheet, ResponsiveSheetBody, ResponsiveSheetFooter } from "@/components/ui/ResponsiveSheet";
 import { recordCollectionSchema, validateFinanceSchema } from "@/lib/company/finance/finance-schemas";
 import type { CustomerKhataRowDto, PaymentMode } from "@/lib/company/finance/finance-types";
 import { formatRs, PAYMENT_MODE_OPTIONS } from "../finance/finance-format";
@@ -78,6 +79,7 @@ function PdcFieldsSection({
           <label htmlFor="kh-pdc-num" className="block text-xs font-semibold text-foreground">Cheque # *</label>
           <input
             id="kh-pdc-num"
+            inputMode="numeric"
             value={draft.chequeNumber}
             onChange={(e) => setDraft((d) => ({ ...d, chequeNumber: e.target.value }))}
             placeholder="00482911"
@@ -156,153 +158,122 @@ export function RecordCollectionDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close collection drawer"
-        disabled={locked}
-        onClick={() => !locked && onClose()}
-        className="fixed inset-0 bg-foreground/25"
-      />
-      <aside className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+    <ResponsiveSheet
+      open={open}
+      title="Record Customer Collection"
+      subtitle={
+        canVerifyOfficeFinance
+          ? "Posts immediately to Roznamcha & reduces customer Khata (FIFO)."
+          : "Logs provisional field receipt pending EOD cashier handover."
+      }
+      onClose={onClose}
+      closeDisabled={locked}
+      desktopWidthClass="md:max-w-lg"
+    >
+      <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ResponsiveSheetBody className="space-y-4">
+          {bannerErr && (
+            <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-medium text-destructive">
+              {bannerErr}
+            </div>
+          )}
+
           <div>
-            <h2 className="text-base font-bold text-foreground">Record Customer Collection</h2>
-            <p className="text-xs text-muted-foreground">
-              {canVerifyOfficeFinance
-                ? "Posts immediately to Roznamcha & reduces customer Khata (FIFO)."
-                : "Logs provisional field receipt pending EOD cashier handover."}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={locked}
-            onClick={onClose}
-            className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50"
-          >
-            Close
-          </button>
-        </div>
-
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-1 flex-col overflow-hidden">
-          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-            {bannerErr && (
-              <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-medium text-destructive">
-                {bannerErr}
-              </div>
+            <label htmlFor="kh-col-cust" className="block text-xs font-semibold text-foreground">Customer *</label>
+            <select
+              id="kh-col-cust"
+              value={draft.customerId}
+              onChange={(e) => setDraft((d) => ({ ...d, customerId: e.target.value }))}
+              className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
+            >
+              <option value="">Select customer...</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.shopOrBuyerName} ({c.customerCode}) · Due {formatRs(c.currentOutstandingBalance)}
+                </option>
+              ))}
+            </select>
+            <Err msg={fieldErrors.customerId} />
+            {selectedCustomer && (
+              <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                Current Khata: {formatRs(selectedCustomer.currentOutstandingBalance)} · Open Bills: {selectedCustomer.openUnpaidBillsCount}
+              </p>
             )}
+          </div>
 
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="kh-col-cust" className="block text-xs font-semibold text-foreground">Customer *</label>
+              <label htmlFor="kh-col-mode" className="block text-xs font-semibold text-foreground">Payment Mode *</label>
               <select
-                id="kh-col-cust"
-                value={draft.customerId}
-                onChange={(e) => setDraft((d) => ({ ...d, customerId: e.target.value }))}
-                className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
+                id="kh-col-mode"
+                value={draft.paymentMode}
+                onChange={(e) => setDraft((d) => ({ ...d, paymentMode: e.target.value as PaymentMode }))}
+                className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
               >
-                <option value="">Select customer...</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.shopOrBuyerName} ({c.customerCode}) · Due {formatRs(c.currentOutstandingBalance)}
-                  </option>
+                {PAYMENT_MODE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
                 ))}
               </select>
-              <Err msg={fieldErrors.customerId} />
-              {selectedCustomer && (
-                <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                  Current Khata: {formatRs(selectedCustomer.currentOutstandingBalance)} · Open Bills: {selectedCustomer.openUnpaidBillsCount}
-                </p>
-              )}
             </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="kh-col-mode" className="block text-xs font-semibold text-foreground">Payment Mode *</label>
-                <select
-                  id="kh-col-mode"
-                  value={draft.paymentMode}
-                  onChange={(e) => setDraft((d) => ({ ...d, paymentMode: e.target.value as PaymentMode }))}
-                  className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
-                >
-                  {PAYMENT_MODE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="kh-col-amt" className="block text-xs font-semibold text-foreground">Amount (Rs.) *</label>
-                <input
-                  id="kh-col-amt"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={draft.amountCollected}
-                  onChange={(e) => setDraft((d) => ({ ...d, amountCollected: e.target.value }))}
-                  placeholder="25000.00"
-                  className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground"
-                />
-                <Err msg={fieldErrors.amountCollected} />
-              </div>
-            </div>
-
-            {draft.paymentMode !== "CHEQUE_PDC" && (
-              <div>
-                <label htmlFor="kh-col-ref" className="block text-xs font-semibold text-foreground">
-                  Reference / Txn ID {(draft.paymentMode === "BANK_TRANSFER_QR" || draft.paymentMode === "MOBILE_WALLET") ? "*" : "(Optional)"}
-                </label>
-                <input
-                  id="kh-col-ref"
-                  value={draft.bankReferenceOrTxnId}
-                  onChange={(e) => setDraft((d) => ({ ...d, bankReferenceOrTxnId: e.target.value }))}
-                  placeholder="RAAST-998120 / Slip #"
-                  className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground"
-                />
-                <Err msg={fieldErrors.bankReferenceOrTxnId} />
-              </div>
-            )}
-
-            {draft.paymentMode === "CHEQUE_PDC" && (
-              <PdcFieldsSection
-                draft={draft}
-                setDraft={setDraft}
-                fieldErrors={fieldErrors}
-                locked={locked}
-                setMediaBusy={setMediaBusy}
-              />
-            )}
-
             <div>
-              <label htmlFor="kh-col-note" className="block text-xs font-semibold text-foreground">Narration / Note</label>
+              <label htmlFor="kh-col-amt" className="block text-xs font-semibold text-foreground">Amount (Rs.) *</label>
               <input
-                id="kh-col-note"
-                value={draft.narration}
-                onChange={(e) => setDraft((d) => ({ ...d, narration: e.target.value }))}
-                placeholder="Received against pending invoices"
-                className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
+                id="kh-col-amt"
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                value={draft.amountCollected}
+                onChange={(e) => setDraft((d) => ({ ...d, amountCollected: e.target.value }))}
+                placeholder="25000.00"
+                className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground"
               />
-              <Err msg={fieldErrors.narration} />
+              <Err msg={fieldErrors.amountCollected} />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-border-subtle px-5 py-3.5">
-            <button
-              type="button"
-              disabled={locked}
-              onClick={onClose}
-              className="rounded-full border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={locked}
-              className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
-            >
-              Save Collection
-            </button>
+          {draft.paymentMode !== "CHEQUE_PDC" && (
+            <div>
+              <label htmlFor="kh-col-ref" className="block text-xs font-semibold text-foreground">
+                Reference / Txn ID {(draft.paymentMode === "BANK_TRANSFER_QR" || draft.paymentMode === "MOBILE_WALLET") ? "*" : "(Optional)"}
+              </label>
+              <input
+                id="kh-col-ref"
+                value={draft.bankReferenceOrTxnId}
+                onChange={(e) => setDraft((d) => ({ ...d, bankReferenceOrTxnId: e.target.value }))}
+                placeholder="RAAST-998120 / Slip #"
+                className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-sm text-foreground"
+              />
+              <Err msg={fieldErrors.bankReferenceOrTxnId} />
+            </div>
+          )}
+
+          {draft.paymentMode === "CHEQUE_PDC" && (
+            <PdcFieldsSection draft={draft} setDraft={setDraft} fieldErrors={fieldErrors} locked={locked} setMediaBusy={setMediaBusy} />
+          )}
+
+          <div>
+            <label htmlFor="kh-col-note" className="block text-xs font-semibold text-foreground">Narration / Note</label>
+            <input
+              id="kh-col-note"
+              value={draft.narration}
+              onChange={(e) => setDraft((d) => ({ ...d, narration: e.target.value }))}
+              placeholder="Received against pending invoices"
+              className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground"
+            />
+            <Err msg={fieldErrors.narration} />
           </div>
-        </form>
-      </aside>
-    </div>
+        </ResponsiveSheetBody>
+
+        <ResponsiveSheetFooter>
+          <button type="button" disabled={locked} onClick={onClose} className="min-h-11 md:min-h-9 rounded-xl border border-border bg-background px-4 text-xs font-semibold text-foreground disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="submit" disabled={locked} className="min-h-11 md:min-h-9 flex-1 sm:flex-none rounded-xl bg-primary px-5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50">
+            Save Collection
+          </button>
+        </ResponsiveSheetFooter>
+      </form>
+    </ResponsiveSheet>
   );
 }

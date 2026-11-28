@@ -224,7 +224,7 @@ export function NotificationBell({
         title="Notifications"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="relative inline-flex items-center justify-center w-9 h-9 rounded-sm border border-border bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors"
+        className="relative inline-flex items-center justify-center min-h-11 min-w-11 md:min-h-0 md:min-w-0 md:w-9 md:h-9 rounded-xl md:rounded-sm border border-border bg-card-subtle md:bg-card text-foreground hover:bg-card-hover cursor-pointer transition-colors"
       >
         <svg
           aria-hidden="true"

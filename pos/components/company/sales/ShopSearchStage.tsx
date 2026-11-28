@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { MobileFilterBar } from "@/components/ui/MobileFilterSheet";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
 import type { SalesWorkspacePayload, ShopCardDto } from "@/lib/company/sales/sales-types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { computeCreditPct, formatQty, formatRs, TIER_LABELS } from "./sales-format";
@@ -90,7 +92,7 @@ function LauncherKpiBar({
   onOpenOrders: (subTab: "QUEUE" | "DISPATCH") => void;
 }): ReactElement {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="hidden md:grid md:grid-cols-2 lg:grid-cols-4 gap-3">
       <div className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-card p-3.5 shadow-sm">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success-subtle text-success"><SalesIcon name="cash" className="h-5 w-5" /></div>
         <div className="min-w-0">
@@ -178,66 +180,144 @@ export function ShopSearchStage({
     }
   }
 
+  const activeFilterCount = (beatFilter !== "ALL" ? 1 : 0) + (overdueOnly ? 1 : 0);
+  const mobileKpis: MobileKpiItem[] = [
+    {
+      id: "counter",
+      label: "Counter Sales",
+      value: formatRs(data.kpis.todayCounterSalesRs),
+      sub: `${data.kpis.todayCounterBillsCount} bill(s) today`,
+      valueClass: "text-success",
+    },
+    {
+      id: "ready",
+      label: "Ready Orders",
+      value: `${data.kpis.readyToDispatchOrdersCount} Orders`,
+      sub: "Tap to open queue",
+      valueClass: "text-primary",
+      onClick: () => onOpenOrders("QUEUE"),
+    },
+    {
+      id: "locks",
+      label: "Soft-Locked",
+      value: `${formatQty(data.kpis.activeSoftLockUnits)} Units`,
+      sub: "Protected stock",
+      valueClass: "text-warning",
+    },
+    {
+      id: "fleet",
+      label: "In-Transit",
+      value: `${data.kpis.inTransitLoadSheetsCount} Active`,
+      sub: `${data.kpis.pendingEpodStopsCount} pending e-POD`,
+      onClick: data.permissions.canDispatchFleet ? () => onOpenOrders("DISPATCH") : undefined,
+    },
+  ];
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
+      <MobileKpiGrid items={mobileKpis} />
       <LauncherKpiBar data={data} onOpenOrders={onOpenOrders} />
 
+      {data.permissions.canDeskBill && (
+        <button
+          type="button"
+          onClick={onOpenWalkIn}
+          className="md:hidden flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-xs font-bold text-primary-foreground shadow-sm active:bg-primary-hover"
+        >
+          <SalesIcon name="cash" className="h-4 w-4" />
+          Walk-In Cash Desk (Strict MRP)
+        </button>
+      )}
+
       <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-border-subtle bg-card-subtle/25 p-3.5">
-          <div className="relative min-w-[220px] flex-1">
-            <SalesIcon name="search" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              ref={searchRef}
-              aria-label="Search shop name, phone, code, or beat"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={handleEnter}
-              placeholder="Search shop name, phone, code, or beat (Enter opens #1)..."
-              className="w-full rounded-xl border border-input bg-input-background py-2 pl-10 pr-12 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
-            />
-            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-kbd-border bg-kbd-bg px-1.5 py-0.5 font-mono text-[10px] text-kbd-foreground">
-              ⌘K
-            </kbd>
-          </div>
-
-          <select
-            aria-label="Filter shops by route beat"
-            value={beatFilter}
-            onChange={(e) => setBeatFilter(e.target.value)}
-            className="rounded-xl border border-input bg-input-background px-3 py-2 text-xs font-semibold text-foreground"
-          >
-            <option value="ALL">All Beats ({data.shops.length})</option>
-            {data.beats.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.beatName} ({data.shops.filter((s) => s.beatId === b.id).length})
-              </option>
-            ))}
-          </select>
-
-          {overdueCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setOverdueOnly((v) => !v)}
-              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                overdueOnly
-                  ? "border-destructive bg-destructive text-destructive-foreground"
-                  : "border-destructive-border bg-destructive-subtle text-destructive hover:opacity-90"
-              }`}
-            >
-              Overdue / Locked ({overdueCount})
-            </button>
-          )}
-
-          {data.permissions.canDeskBill && (
-            <button
-              type="button"
-              onClick={onOpenWalkIn}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover"
-            >
-              <SalesIcon name="cash" className="h-4 w-4" />
-              Walk-In Cash Desk
-            </button>
-          )}
+        <div className="border-b border-border-subtle bg-card-subtle/25 p-3 sm:p-3.5">
+          <MobileFilterBar
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchInputRef={searchRef}
+            onSearchKeyDown={handleEnter}
+            searchPlaceholder="Search shop, phone, code, or beat..."
+            activeFilterCount={activeFilterCount}
+            onResetFilters={() => { setBeatFilter("ALL"); setOverdueOnly(false); }}
+            filterTitle="Filter Route Shops"
+            desktopFilters={
+              <>
+                <select
+                  aria-label="Filter shops by route beat"
+                  value={beatFilter}
+                  onChange={(e) => setBeatFilter(e.target.value)}
+                  className="rounded-xl border border-input bg-input-background px-3 py-2 text-xs font-semibold text-foreground"
+                >
+                  <option value="ALL">All Beats ({data.shops.length})</option>
+                  {data.beats.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.beatName} ({data.shops.filter((s) => s.beatId === b.id).length})
+                    </option>
+                  ))}
+                </select>
+                {overdueCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOverdueOnly((v) => !v)}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                      overdueOnly
+                        ? "border-destructive bg-destructive text-destructive-foreground"
+                        : "border-destructive-border bg-destructive-subtle text-destructive hover:opacity-90"
+                    }`}
+                  >
+                    Overdue / Locked ({overdueCount})
+                  </button>
+                )}
+              </>
+            }
+            mobileFilters={
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="mob-beat-filter" className="mb-1.5 block text-xs font-semibold text-foreground">
+                    Route Beat
+                  </label>
+                  <select
+                    id="mob-beat-filter"
+                    value={beatFilter}
+                    onChange={(e) => setBeatFilter(e.target.value)}
+                    className="min-h-11 w-full rounded-xl border border-input bg-input-background px-3 text-base text-foreground"
+                  >
+                    <option value="ALL">All Beats ({data.shops.length})</option>
+                    {data.beats.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.beatName} ({data.shops.filter((s) => s.beatId === b.id).length})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {overdueCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOverdueOnly((v) => !v)}
+                    className={`min-h-11 w-full rounded-xl border px-4 text-xs font-semibold ${
+                      overdueOnly
+                        ? "border-destructive bg-destructive text-destructive-foreground"
+                        : "border-destructive-border bg-destructive-subtle text-destructive"
+                    }`}
+                  >
+                    {overdueOnly ? "Showing Overdue / Locked Only" : `Filter Overdue / Locked (${overdueCount})`}
+                  </button>
+                )}
+              </div>
+            }
+            rightSlot={
+              data.permissions.canDeskBill ? (
+                <button
+                  type="button"
+                  onClick={onOpenWalkIn}
+                  className="hidden md:inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover"
+                >
+                  <SalesIcon name="cash" className="h-4 w-4" />
+                  Walk-In Cash Desk
+                </button>
+              ) : null
+            }
+          />
         </div>
 
         <div className="max-h-[calc(100dvh-19rem)] overflow-y-auto">

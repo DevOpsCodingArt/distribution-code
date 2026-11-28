@@ -130,22 +130,22 @@ export function DashboardKpiStrip({
   const cards = buildKpiCards(kpis, permissions, range);
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3 xl:grid-cols-6">
       {cards.map((c) => (
         <Link
           key={c.id}
           href={c.href}
-          className={`group rounded-2xl border bg-card p-3.5 shadow-sm transition-shadow hover:shadow-md ${
+          className={`group rounded-2xl border bg-card p-2.5 sm:p-3.5 shadow-xs sm:shadow-sm transition-shadow hover:shadow-md ${
             c.borderClass ?? "border-border-subtle"
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="truncate text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               {c.label}
             </span>
             {c.deltaPct !== undefined && c.deltaPct !== null ? (
               <span
-                className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-bold tabular-nums ${
                   c.deltaPct >= 0
                     ? "bg-success-subtle text-success"
                     : "bg-destructive-subtle text-destructive"
@@ -155,10 +155,10 @@ export function DashboardKpiStrip({
               </span>
             ) : null}
           </div>
-          <p className={`mt-1.5 truncate font-mono text-lg font-bold tabular-nums ${c.toneClass ?? "text-foreground"}`}>
+          <p className={`mt-1 sm:mt-1.5 truncate font-mono text-sm sm:text-lg font-bold tabular-nums ${c.toneClass ?? "text-foreground"}`}>
             {c.value}
           </p>
-          <p className="mt-1 truncate text-[11px] text-muted-foreground group-hover:text-foreground">
+          <p className="mt-0.5 sm:mt-1 truncate text-[10px] sm:text-[11px] text-muted-foreground group-hover:text-foreground">
             {c.sub}
           </p>
         </Link>

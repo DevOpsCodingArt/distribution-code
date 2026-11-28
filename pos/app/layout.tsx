@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { DevAgentation } from "@/components/ui/DevAgentation";
 import { ToastViewport } from "@/components/ui/ToastViewport";
@@ -18,6 +18,12 @@ const saasMono = JetBrains_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   title: "Enterprise Distribution & Hybrid POS SaaS",
   description:
@@ -30,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${saasSans.variable} ${saasMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
+      <body className="min-h-dvh flex flex-col bg-background text-foreground font-sans">
         {children}
         <ToastViewport />
         {process.env.NODE_ENV === "development" && <DevAgentation />}

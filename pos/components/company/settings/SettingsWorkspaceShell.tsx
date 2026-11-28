@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactElement } from "react";
+import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import { AnnouncementManager } from "@/components/notifications/AnnouncementManager";
 import type { SettingsWorkspacePayload } from "@/lib/company/admin/admin-types";
@@ -99,28 +100,22 @@ export function SettingsWorkspaceShell({
   ];
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-3.5 sm:space-y-5">
       <div>
-        <h1 className="typo-h1 text-foreground">Account & Organization Settings</h1>
-        <p className="text-xs text-muted-foreground">Personal security, multi-branch organization setup, white-label branding, and operational rules.</p>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Account &amp; Organization Settings</h1>
+        <p className="text-xs text-muted-foreground">Personal security, multi-branch setup, white-label branding, and operational rules.</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-subtle bg-card p-1 shadow-sm">
-        {tabs.filter((t) => t.visible).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onMouseEnter={() => ensureTabLoaded(t.id)}
-            onClick={() => {
-              ensureTabLoaded(t.id);
-              setActiveTab(t.id);
-            }}
-            className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${activeTab === t.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card-subtle hover:text-foreground"}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <ScrollableTabStrip
+        tabs={tabs}
+        activeId={activeTab}
+        onHover={ensureTabLoaded}
+        onSelect={(id) => {
+          ensureTabLoaded(id);
+          setActiveTab(id);
+        }}
+        ariaLabel="Settings sections"
+      />
 
       {activeTab === "PROFILE" && (
         <ProfileSecurityPanel

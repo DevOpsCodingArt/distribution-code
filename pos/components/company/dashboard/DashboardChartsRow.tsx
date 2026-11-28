@@ -116,12 +116,12 @@ export function DashboardChartsRow({
           ) : null}
         </div>
 
-        <div className="w-full overflow-x-auto">
+        <div className="w-full">
           <svg
             viewBox={`0 0 ${width} ${height}`}
             role="img"
             aria-label="Daily sales and collections bar chart"
-            className="h-48 w-full min-w-[420px]"
+            className="h-44 sm:h-48 w-full"
           >
             <line x1={0} y1={plotH + 8} x2={width} y2={plotH + 8} className="stroke-border" strokeWidth={1} />
             <line x1={0} y1={plotH * 0.5 + 8} x2={width} y2={plotH * 0.5 + 8} className="stroke-border-subtle" strokeDasharray="3 3" strokeWidth={1} />
@@ -135,6 +135,7 @@ export function DashboardChartsRow({
                   key={pt.dayIso}
                   onMouseEnter={() => setHoverIdx(idx)}
                   onMouseLeave={() => setHoverIdx(null)}
+                  onClick={() => setHoverIdx(idx)}
                   className="cursor-pointer"
                 >
                   <rect x={idx * slotW} y={0} width={slotW} height={height} fill="transparent" />

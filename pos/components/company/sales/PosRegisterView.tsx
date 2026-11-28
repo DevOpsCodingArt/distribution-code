@@ -9,6 +9,7 @@ import type {
   UomLevel,
 } from "@/lib/company/sales/sales-types";
 import { CheckoutTenderModal, type CompletedSaleReceipt } from "./CheckoutTenderModal";
+import { MobilePosRegisterView } from "./MobilePosRegisterView";
 import { OrdersAndDispatchHub } from "./OrdersAndDispatchHub";
 import { PosCategoryAndProductPanes } from "./PosCategoryAndProductPanes";
 import { PosReceiptCheckPane } from "./PosReceiptCheckPane";
@@ -256,84 +257,85 @@ export function PosRegisterView({
     return res;
   }
 
+  function handleClearCart(): void {
+    setLastClearedCart(cart);
+    setCart([]);
+    setExpandedProductId(null);
+    setBillDiscountType("NONE");
+    setBillDiscountValue("");
+  }
+
+  const sharedBodyProps = {
+    workspaceData,
+    shopData,
+    expandedProductId,
+    cart,
+    lastClearedCart,
+    billDiscountType,
+    billDiscountValue,
+    busy,
+    onQuickAdd: handleQuickAdd,
+    onToggleExpandLine: (id: string) => setExpandedProductId((cur) => (cur === id ? null : id)),
+    onUpdateLine: handleUpdateLine,
+    onRemoveLine: handleRemoveLine,
+    onBillDiscountTypeChange: setBillDiscountType,
+    onBillDiscountValueChange: setBillDiscountValue,
+    onUndoClear: () => { if (lastClearedCart) { setCart(lastClearedCart); setLastClearedCart(null); } },
+    onOpenCharge: () => setChargeOpen(true),
+    onBookOrder: () => void submitCheckout({ mode: "BOOK_ORDER", cashPaidAmount: "0.00", cardOrQrPaidAmount: "0.00", managerOverridePin: "", allowPosPreempt: false }),
+    onOpenPay: () => setPayOpen(true),
+    onOrderAction,
+    onCreateLoadSheet,
+    onDispatchAction,
+    onPrintDoc,
+  };
+
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:h-[calc(100dvh-7.5rem)]">
-      <PosRegisterTopBar
-        shopData={shopData}
-        warehouses={workspaceData.warehouses}
-        permissions={permissions}
-        activeShift={workspaceData.activeShift}
-        hasCartItems={cart.length > 0}
+    <>
+      <MobilePosRegisterView
+        {...sharedBodyProps}
         onSwitchShop={onSwitchShop}
         onChangeWarehouse={onChangeWarehouse}
-        onOpenShift={onOpenShift}
-        onOpenTransfer={onOpenTransfer}
-        onClearCart={() => {
-          setLastClearedCart(cart);
-          setCart([]);
-          setExpandedProductId(null);
-          setBillDiscountType("NONE");
-          setBillDiscountValue("");
-        }}
+        onClearCart={handleClearCart}
       />
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <WorkspaceSideRail
-          activeSection={section}
-          isWalkIn={shopData.isWalkIn}
-          permissions={permissions}
-          ordersCount={workspaceData.kpis.readyToDispatchOrdersCount}
-          onSelect={setSection}
-        />
-        <RegisterActiveBody
-          section={section}
-          workspaceData={workspaceData}
+      <div className="hidden md:flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm lg:h-[calc(100dvh-7.5rem)]">
+        <PosRegisterTopBar
           shopData={shopData}
-          expandedProductId={expandedProductId}
-          cart={cart}
-          lastClearedCart={lastClearedCart}
-          billDiscountType={billDiscountType}
-          billDiscountValue={billDiscountValue}
-          busy={busy}
-          onPickCatalogProduct={handlePickCatalogProduct}
-          onQuickAdd={handleQuickAdd}
-          onToggleExpandLine={(id) => setExpandedProductId((cur) => (cur === id ? null : id))}
-          onUpdateLine={handleUpdateLine}
-          onRemoveLine={handleRemoveLine}
-          onBillDiscountTypeChange={setBillDiscountType}
-          onBillDiscountValueChange={setBillDiscountValue}
-          onUndoClear={() => { if (lastClearedCart) { setCart(lastClearedCart); setLastClearedCart(null); } }}
-          onOpenCharge={() => setChargeOpen(true)}
-          onBookOrder={() => void submitCheckout({ mode: "BOOK_ORDER", cashPaidAmount: "0.00", cardOrQrPaidAmount: "0.00", managerOverridePin: "", allowPosPreempt: false })}
-          onOpenPay={() => setPayOpen(true)}
-          onOrderAction={onOrderAction}
-          onCreateLoadSheet={onCreateLoadSheet}
-          onDispatchAction={onDispatchAction}
-          onPrintDoc={onPrintDoc}
+          warehouses={workspaceData.warehouses}
+          permissions={permissions}
+          activeShift={workspaceData.activeShift}
+          hasCartItems={cart.length > 0}
+          onSwitchShop={onSwitchShop}
+          onChangeWarehouse={onChangeWarehouse}
+          onOpenShift={onOpenShift}
+          onOpenTransfer={onOpenTransfer}
+          onClearCart={handleClearCart}
         />
+
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <WorkspaceSideRail
+            activeSection={section}
+            isWalkIn={shopData.isWalkIn}
+            permissions={permissions}
+            ordersCount={workspaceData.kpis.readyToDispatchOrdersCount}
+            onSelect={setSection}
+          />
+          <RegisterActiveBody
+            {...sharedBodyProps}
+            section={section}
+            onPickCatalogProduct={handlePickCatalogProduct}
+          />
+        </div>
       </div>
 
       {chargeOpen && (
-        <CheckoutTenderModal
-          open={chargeOpen}
-          isWalkIn={shopData.isWalkIn}
-          shop={shopData.shop}
-          warehouse={activeWh}
-          permissions={permissions}
-          grossTotal={totals.grossTotal}
-          totalDiscount={totals.totalDiscount}
-          netTotal={totals.netTotal}
-          hasFloorBreach={totals.hasFloorBreach}
-          busy={busy}
-          onClose={() => setChargeOpen(false)}
-          onPrintDoc={onPrintDoc}
-          onConfirm={submitCheckout}
-        />
+        <CheckoutTenderModal open={chargeOpen} isWalkIn={shopData.isWalkIn} shop={shopData.shop} warehouse={activeWh} permissions={permissions} grossTotal={totals.grossTotal} totalDiscount={totals.totalDiscount} netTotal={totals.netTotal} hasFloorBreach={totals.hasFloorBreach} busy={busy} onClose={() => setChargeOpen(false)} onPrintDoc={onPrintDoc} onConfirm={submitCheckout} />
       )}
 
       {payOpen && shopData.shop && (
         <RecordCollectionDrawer open={payOpen} customers={[toKhataCustomer(shopData.shop)]} initialCustomerId={shopData.shop.id} canVerifyOfficeFinance={permissions.canDeskBill} busy={busy} onClose={() => setPayOpen(false)} onSubmit={async (payload) => { const res = await onQuickCollection(payload); if (res.ok) setPayOpen(false); return res; }} />
       )}
-    </div>
+    </>
   );
 }

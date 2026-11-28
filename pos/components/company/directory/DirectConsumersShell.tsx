@@ -2,9 +2,12 @@
 
 import Image from "next/image";
 import { useState, type ReactElement } from "react";
+import { MobileFilterBar } from "@/components/ui/MobileFilterSheet";
+import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { ConsumersDirectoryPayload, DirectConsumerDto } from "@/lib/company/directory/types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
+import { ConsumerMobileCards } from "./ConsumerMobileCards";
 import { B2C_TIER_OPTIONS, directoryApiFetch, formatRs, runDirectoryWithBusy } from "./directory-client";
 import { DirectConsumerFormDrawer } from "./DirectConsumerFormDrawer";
 
@@ -71,9 +74,18 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
     });
   }
 
+  const activeFilterCount = (tierFilter !== "ALL" ? 1 : 0) + (statusFilter !== "ALL" ? 1 : 0);
+  const mobileKpis: MobileKpiItem[] = [
+    { id: "total", label: "Consumers", value: String(data.consumers.length) },
+    { id: "vip", label: "VIP Members", value: String(vipCount), valueClass: "text-primary" },
+    { id: "portal", label: "Portal Logins", value: String(portalCount), valueClass: "text-info" },
+    { id: "pts", label: "Loyalty Points", value: totalPoints.toLocaleString() },
+  ];
+
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="space-y-3.5 sm:space-y-4">
+      <MobileKpiGrid items={mobileKpis} />
+      <div className="hidden md:grid md:grid-cols-4 gap-3">
         <div className="rounded-lg border border-border bg-card p-3">
           <div className="text-[11px] font-semibold uppercase text-muted-foreground">Total Consumers</div>
           <div className="mt-1 text-xl font-bold text-foreground">{data.consumers.length}</div>
@@ -92,44 +104,67 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card p-3">
-        <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-3">
-          <div>
-            <label htmlFor="con-filter-search" className="sr-only">Search consumers</label>
-            <input
-              id="con-filter-search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search consumer name, code, phone..."
-              className="w-full rounded border border-input bg-background px-2.5 py-1.5 text-xs"
-            />
-          </div>
-          <div>
-            <label htmlFor="con-filter-tier" className="sr-only">Filter consumer tier</label>
-            <select id="con-filter-tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} className="w-full rounded border border-input bg-background px-2.5 py-1.5 text-xs">
+      <button
+        type="button"
+        onClick={() => setDrawer({ open: true, editing: null })}
+        className="md:hidden min-h-11 w-full rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground"
+      >
+        + Add Direct Consumer
+      </button>
+
+      <MobileFilterBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search consumer name, code, phone..."
+        activeFilterCount={activeFilterCount}
+        onResetFilters={() => { setTierFilter("ALL"); setStatusFilter("ALL"); }}
+        filterTitle="Filter Consumers"
+        desktopFilters={
+          <>
+            <select aria-label="Filter consumer tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} className="rounded-xl border border-input bg-card px-3 py-2 text-xs">
               <option value="ALL">All Consumer Tiers</option>
               {B2C_TIER_OPTIONS.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
             </select>
-          </div>
-          <div>
-            <label htmlFor="con-filter-status" className="sr-only">Filter consumer status</label>
-            <select id="con-filter-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="w-full rounded border border-input bg-background px-2.5 py-1.5 text-xs">
+            <select aria-label="Filter consumer status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="rounded-xl border border-input bg-card px-3 py-2 text-xs">
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Only</option>
               <option value="INACTIVE">Inactive Only</option>
             </select>
+          </>
+        }
+        mobileFilters={
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="mob-con-tier" className="mb-1.5 block text-xs font-semibold text-foreground">Consumer Tier</label>
+              <select id="mob-con-tier" value={tierFilter} onChange={(e) => setTierFilter(e.target.value)} className="min-h-11 w-full rounded-xl border border-input bg-input-background px-3 text-base">
+                <option value="ALL">All Consumer Tiers</option>
+                {B2C_TIER_OPTIONS.map((t) => (<option key={t.value} value={t.value}>{t.label}</option>))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="mob-con-status" className="mb-1.5 block text-xs font-semibold text-foreground">Account Status</label>
+              <select id="mob-con-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="min-h-11 w-full rounded-xl border border-input bg-input-background px-3 text-base">
+                <option value="ALL">All Statuses</option>
+                <option value="ACTIVE">Active Only</option>
+                <option value="INACTIVE">Inactive Only</option>
+              </select>
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setDrawer({ open: true, editing: null })}
-          className="rounded bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
-        >
-          + Add Direct Consumer
-        </button>
-      </div>
+        }
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => setDrawer({ open: true, editing: null })}
+            className="hidden md:inline-flex items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90"
+          >
+            + Add Direct Consumer
+          </button>
+        }
+      />
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <ConsumerMobileCards consumers={filteredConsumers} busy={busy} onEdit={(c) => setDrawer({ open: true, editing: c })} onToggleActive={toggleActive} />
+
+      <div className="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-border bg-muted/50 text-[11px] uppercase text-muted-foreground">
             <tr>

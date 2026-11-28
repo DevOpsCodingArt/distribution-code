@@ -9,6 +9,7 @@ import type {
 } from "@/lib/company/admin/admin-types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { formatDateTime, initialsFor, ROLE_LABELS } from "../admin/admin-format";
+import { StaffMobileCards } from "./StaffMobileCards";
 
 function StaffAvatar({ member }: { member: StaffMemberRowDto }): ReactElement {
   if (member.avatarUrl) {
@@ -51,7 +52,9 @@ export function StaffDirectoryTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
+    <>
+      <StaffMobileCards members={members} busy={busy} onEdit={onEdit} onToggleStatus={onToggleStatus} />
+      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
       <table className="w-full text-left">
         <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -136,7 +139,8 @@ export function StaffDirectoryTable({
           ))}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -180,7 +184,7 @@ export function FieldAssignmentsPanel({
                     disabled={busy}
                     value={b.assignedOrderTakerUserId ?? ""}
                     onChange={(e) => onAssign("BEAT_ORDER_TAKER", b.id, e.target.value || null)}
-                    className="mt-1 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
+                    className="mt-1 min-h-11 md:min-h-0 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
                   >
                     <option value="">Unassigned</option>
                     {activeStaff.map((s) => (
@@ -195,7 +199,7 @@ export function FieldAssignmentsPanel({
                     disabled={busy}
                     value={b.assignedDriverUserId ?? ""}
                     onChange={(e) => onAssign("BEAT_DRIVER", b.id, e.target.value || null)}
-                    className="mt-1 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
+                    className="mt-1 min-h-11 md:min-h-0 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
                   >
                     <option value="">Unassigned</option>
                     {activeStaff.map((s) => (
@@ -230,7 +234,7 @@ export function FieldAssignmentsPanel({
                   disabled={busy}
                   value={v.assignedVehicleUserId ?? ""}
                   onChange={(e) => onAssign("VEHICLE_DRIVER", v.id, e.target.value || null)}
-                  className="rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground sm:w-52"
+                  className="min-h-11 md:min-h-0 rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground sm:w-52"
                 >
                   <option value="">Unassigned</option>
                   {activeStaff.map((s) => (

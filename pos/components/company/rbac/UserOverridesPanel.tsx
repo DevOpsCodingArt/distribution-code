@@ -105,7 +105,7 @@ function MemberOverrideEditor({
             aria-label="Assigned Permission Group"
             value={groupId}
             onChange={(e) => setGroupId(e.target.value)}
-            className="rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs font-semibold text-foreground"
+            className="min-h-11 md:min-h-0 flex-1 sm:flex-none rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs font-semibold text-foreground"
           >
             <option value="">Role Defaults</option>
             {groups.map((g) => (
@@ -116,7 +116,7 @@ function MemberOverrideEditor({
             type="button"
             disabled={busy}
             onClick={() => void handleSave()}
-            className="rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
+            className="min-h-11 md:min-h-0 flex-1 sm:flex-none rounded-xl md:rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-50"
           >
             Save Overrides
           </button>
@@ -201,7 +201,7 @@ function MemberOverrideEditor({
                         type="button"
                         disabled={selfRbacLocked && opt === "DENY"}
                         onClick={() => setSlugState(item.slug, opt)}
-                        className={`rounded-full px-2.5 py-1 transition-colors disabled:opacity-35 ${
+                        className={`min-h-9 md:min-h-0 flex-1 sm:flex-none rounded-full px-3 py-1 transition-colors disabled:opacity-35 ${
                           st === opt
                             ? opt === "GRANT"
                               ? "bg-success text-success-foreground"
@@ -258,7 +258,25 @@ export function UserOverridesPanel({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-      <div className="space-y-2 rounded-2xl border border-border-subtle bg-card p-3 shadow-sm lg:col-span-4">
+      <div className="rounded-2xl border border-border-subtle bg-card p-3 shadow-xs lg:hidden">
+        <label htmlFor="mob-rbac-member" className="mb-1.5 block text-xs font-bold uppercase tracking-wide text-muted-foreground">
+          Select Team Member
+        </label>
+        <select
+          id="mob-rbac-member"
+          value={activeMember.membershipId}
+          onChange={(e) => setSelectedId(e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-input bg-input-background px-3 text-base font-semibold text-foreground"
+        >
+          {members.map((m) => (
+            <option key={m.membershipId} value={m.membershipId}>
+              {m.fullName} · {ROLE_LABELS[m.roleType]}{m.overrides.length > 0 ? ` (${m.overrides.length})` : ""}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="hidden lg:block space-y-2 rounded-2xl border border-border-subtle bg-card p-3 shadow-sm lg:col-span-4">
         <p className="px-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Select Team Member</p>
         <input
           aria-label="Search staff members"

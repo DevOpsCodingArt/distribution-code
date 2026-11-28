@@ -12,6 +12,7 @@ import {
   type StockFilterMode,
   StorefrontHeaderAndMetrics,
 } from "./StorefrontHeaderAndMetrics";
+import { StorefrontMobileProductCard } from "./StorefrontMobileProductCard";
 import { StorefrontProductCard } from "./StorefrontProductCard";
 import { StorefrontProductList } from "./StorefrontProductList";
 
@@ -84,15 +85,34 @@ function StorefrontCatalogContent({
       </div>
     );
   }
-  if (viewMode === "LIST") {
-    return <StorefrontProductList products={pageItems} canManage={canManage} canViewWholesale={canViewWholesale} onOpenProduct={onOpenProduct} onEditProduct={onEditProduct} onAddBatch={onAddBatch} />;
-  }
   return (
-    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {pageItems.map((p) => (
-        <StorefrontProductCard key={p.id} product={p} canManage={canManage} canViewWholesale={canViewWholesale} onOpenProduct={onOpenProduct} onEditProduct={onEditProduct} onAddBatch={onAddBatch} />
-      ))}
-    </div>
+    <>
+      <div className="space-y-2.5 md:hidden">
+        {pageItems.map((p) => (
+          <StorefrontMobileProductCard
+            key={p.id}
+            product={p}
+            canManage={canManage}
+            canViewWholesale={canViewWholesale}
+            onOpenProduct={onOpenProduct}
+            onEditProduct={onEditProduct}
+            onAddBatch={onAddBatch}
+          />
+        ))}
+      </div>
+
+      <div className="hidden md:block">
+        {viewMode === "LIST" ? (
+          <StorefrontProductList products={pageItems} canManage={canManage} canViewWholesale={canViewWholesale} onOpenProduct={onOpenProduct} onEditProduct={onEditProduct} onAddBatch={onAddBatch} />
+        ) : (
+          <div className="grid grid-cols-2 gap-6 lg:grid-cols-3 xl:grid-cols-4">
+            {pageItems.map((p) => (
+              <StorefrontProductCard key={p.id} product={p} canManage={canManage} canViewWholesale={canViewWholesale} onOpenProduct={onOpenProduct} onEditProduct={onEditProduct} onAddBatch={onAddBatch} />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -245,10 +265,10 @@ export function StorefrontInventoryShell({
       {filtered.length > PAGE_SIZE && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs font-medium text-muted-foreground">
           <span>Showing {(safePage - 1) * PAGE_SIZE + 1} to {Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length} products</span>
-          <div className="flex items-center gap-1.5">
-            <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="rounded-lg border border-border-subtle bg-card px-3 py-1.5 hover:bg-card-subtle disabled:opacity-40">Previous</button>
-            <span className="rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground">{safePage} / {totalPages}</span>
-            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="rounded-lg border border-border-subtle bg-card px-3 py-1.5 hover:bg-card-subtle disabled:opacity-40">Next</button>
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))} className="min-h-11 md:min-h-0 rounded-xl border border-border-subtle bg-card px-3.5 py-1.5 hover:bg-card-subtle disabled:opacity-40">Previous</button>
+            <span className="inline-flex min-h-11 md:min-h-0 items-center rounded-xl bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground">{safePage} / {totalPages}</span>
+            <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))} className="min-h-11 md:min-h-0 rounded-xl border border-border-subtle bg-card px-3.5 py-1.5 hover:bg-card-subtle disabled:opacity-40">Next</button>
           </div>
         </div>
       )}

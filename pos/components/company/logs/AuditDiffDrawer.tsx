@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactElement } from "react";
+import { ResponsiveSheet, ResponsiveSheetBody } from "@/components/ui/ResponsiveSheet";
 import type { AuditLogRowDto, AuditRiskLevel } from "@/lib/company/admin/admin-types";
 import { formatDateTime } from "../admin/admin-format";
 
@@ -64,103 +65,94 @@ export function AuditDiffDrawer({
   const rows = buildDiffRows(entry.oldValues, entry.newValues);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button
-        type="button"
-        aria-label="Close audit diff drawer"
-        onClick={onClose}
-        className="fixed inset-0 bg-foreground/25"
-      />
-      <aside className="relative z-10 flex h-full w-full max-w-2xl flex-col border-l border-border bg-card shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-5 py-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${RISK_BADGE[entry.riskLevel]}`}>
-                {entry.riskLevel}
-              </span>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {entry.moduleName} · {entry.entityTable}
-              </p>
-            </div>
-            <h2 className="mt-1 font-mono text-base font-bold text-foreground">{entry.actionType}</h2>
-            <p className="text-xs text-muted-foreground">
-              {entry.actorName}
-              {entry.actorRole ? ` (${entry.actorRole.replace(/_/g, " ")})` : ""} · {formatDateTime(entry.createdAt)}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {onFilterEntity && (
-              <button
-                type="button"
-                onClick={() => {
-                  onFilterEntity(entry.entityId);
-                  onClose();
-                }}
-                className="rounded-full border border-primary bg-primary-subtle px-3 py-1.5 text-xs font-semibold text-primary"
-              >
-                Entity History
-              </button>
-            )}
+    <ResponsiveSheet
+      open={Boolean(entry)}
+      title={entry.actionType}
+      subtitle={`${entry.moduleName} · ${entry.entityTable} · ${entry.actorName}`}
+      onClose={onClose}
+      desktopWidthClass="md:max-w-2xl"
+      headerExtra={
+        <>
+          {onFilterEntity && (
             <button
               type="button"
-              onClick={() => setRawView((v) => !v)}
-              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
+              onClick={() => { onFilterEntity(entry.entityId); onClose(); }}
+              className="min-h-11 md:min-h-8 rounded-xl border border-primary bg-primary-subtle px-2.5 text-xs font-semibold text-primary"
             >
-              {rawView ? "Field Diff" : "Raw JSON"}
+              History
             </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
-            >
-              Close
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setRawView((v) => !v)}
+            className="min-h-11 md:min-h-8 rounded-xl border border-border bg-background px-2.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
+          >
+            {rawView ? "Diff" : "JSON"}
+          </button>
+        </>
+      }
+    >
+      <ResponsiveSheetBody className="space-y-4 pb-safe">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${RISK_BADGE[entry.riskLevel]}`}>
+            {entry.riskLevel} RISK
+          </span>
+          <span className="font-mono text-muted-foreground">{formatDateTime(entry.createdAt)}</span>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <div className="grid grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-card-subtle p-3.5 text-xs sm:grid-cols-2">
-            <div>
-              <span className="font-semibold text-muted-foreground">Entity ID:</span>{" "}
-              <span className="font-mono text-foreground">{entry.entityId}</span>
-            </div>
-            <div>
-              <span className="font-semibold text-muted-foreground">IP Address:</span>{" "}
-              <span className="font-mono text-foreground">{entry.ipAddress ?? "—"}</span>
-            </div>
-            <div className="sm:col-span-2">
-              <span className="font-semibold text-muted-foreground">Device / Agent:</span>{" "}
-              <span className="text-foreground">{entry.deviceInfo ?? "—"}</span>
-            </div>
-            {entry.reason && (
-              <div className="sm:col-span-2">
-                <span className="font-semibold text-muted-foreground">Reason:</span>{" "}
-                <span className="font-medium text-foreground">{entry.reason}</span>
-              </div>
-            )}
+        <div className="grid grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-card-subtle p-3.5 text-xs sm:grid-cols-2">
+          <div>
+            <span className="font-semibold text-muted-foreground">Entity ID:</span>{" "}
+            <span className="break-all font-mono text-foreground">{entry.entityId}</span>
           </div>
+          <div>
+            <span className="font-semibold text-muted-foreground">IP Address:</span>{" "}
+            <span className="font-mono text-foreground">{entry.ipAddress ?? "—"}</span>
+          </div>
+          <div className="sm:col-span-2">
+            <span className="font-semibold text-muted-foreground">Device / Agent:</span>{" "}
+            <span className="break-words text-foreground">{entry.deviceInfo ?? "—"}</span>
+          </div>
+          {entry.reason && (
+            <div className="sm:col-span-2">
+              <span className="font-semibold text-muted-foreground">Reason:</span>{" "}
+              <span className="font-medium text-foreground">{entry.reason}</span>
+            </div>
+          )}
+        </div>
 
-          {rawView ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-border-subtle bg-card-subtle p-3">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Before (oldValues)</p>
-                <pre className="overflow-x-auto font-mono text-[11px] text-foreground">
-                  {JSON.stringify(entry.oldValues ?? {}, null, 2)}
-                </pre>
-              </div>
-              <div className="rounded-xl border border-border-subtle bg-card-subtle p-3">
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">After (newValues)</p>
-                <pre className="overflow-x-auto font-mono text-[11px] text-foreground">
-                  {JSON.stringify(entry.newValues ?? {}, null, 2)}
-                </pre>
-              </div>
+        {rawView ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-border-subtle bg-card-subtle p-3">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Before (oldValues)</p>
+              <pre className="overflow-x-auto font-mono text-[11px] text-foreground">{JSON.stringify(entry.oldValues ?? {}, null, 2)}</pre>
             </div>
-          ) : rows.length === 0 ? (
-            <div className="rounded-xl border border-border-subtle bg-card-subtle p-6 text-center text-xs text-muted-foreground">
-              No field payload diff recorded for this event.
+            <div className="rounded-xl border border-border-subtle bg-card-subtle p-3">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">After (newValues)</p>
+              <pre className="overflow-x-auto font-mono text-[11px] text-foreground">{JSON.stringify(entry.newValues ?? {}, null, 2)}</pre>
             </div>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-border-subtle">
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="rounded-xl border border-border-subtle bg-card-subtle p-6 text-center text-xs text-muted-foreground">
+            No field payload diff recorded for this event.
+          </div>
+        ) : (
+          <>
+            <div className="space-y-2 md:hidden">
+              {rows.map((r) => (
+                <div key={r.key} className="space-y-1.5 rounded-xl border border-border-subtle bg-card-subtle/60 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-foreground">{r.key}</span>
+                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_BADGE[r.status]}`}>{r.status}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+                    <div><p className="font-sans text-[10px] text-muted-foreground">Before</p><p className="break-all text-muted-foreground">{r.oldText}</p></div>
+                    <div><p className="font-sans text-[10px] text-muted-foreground">After</p><p className="break-all text-foreground">{r.newText}</p></div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden md:block overflow-x-auto rounded-xl border border-border-subtle">
               <table className="w-full text-left text-xs">
                 <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <tr>
@@ -177,18 +169,16 @@ export function AuditDiffDrawer({
                       <td className="max-w-[180px] break-all px-3 py-2 font-mono text-muted-foreground">{r.oldText}</td>
                       <td className="max-w-[180px] break-all px-3 py-2 font-mono text-foreground">{r.newText}</td>
                       <td className="px-3 py-2 text-right">
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_BADGE[r.status]}`}>
-                          {r.status}
-                        </span>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_BADGE[r.status]}`}>{r.status}</span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-      </aside>
-    </div>
+          </>
+        )}
+      </ResponsiveSheetBody>
+    </ResponsiveSheet>
   );
 }
