@@ -1,5 +1,6 @@
 import type { PersonaRoleType } from "@/lib/auth/permissions-catalog";
 import type { ApprovalStatus, MakerCheckerActionType } from "@/lib/company/admin/admin-types";
+import { refreshBellNow } from "@/lib/notifications/bell-store";
 import { toast } from "@/lib/ui/toast";
 
 export const ROLE_LABELS: Record<PersonaRoleType, string> = {
@@ -79,6 +80,7 @@ export async function runAdminAction(
   try {
     const message = await action();
     toast.success(message);
+    if (typeof window !== "undefined") window.setTimeout(() => refreshBellNow(), 400);
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";

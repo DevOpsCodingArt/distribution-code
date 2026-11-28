@@ -115,7 +115,16 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
   ];
 
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <section className="space-y-3.5 sm:space-y-5">
+      <div>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">
+          Wholesale &amp; Retail Accounts
+        </h1>
+        <p className="text-xs text-muted-foreground">
+          Manage wholesalers, business retailers, sub-distributors, credit rules, route beats, and B2B portal access.
+        </p>
+      </div>
+
       <MobileKpiGrid items={mobileKpis} />
       <div className="hidden md:grid md:grid-cols-4 gap-3">
         <div className="rounded-lg border border-border bg-card p-3">
@@ -260,6 +269,6 @@ export function TradeAccountsShell({ initialData }: TradeAccountsShellProps): Re
           onSubmit={handleBeatSubmit}
         />
       )}
-    </div>
+    </section>
   );
 }

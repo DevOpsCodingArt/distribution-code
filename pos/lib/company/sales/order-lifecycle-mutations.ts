@@ -6,6 +6,8 @@ import { customers, posShiftSessions, salesInvoices, salesOrderLines, salesOrder
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitOrderLifecycleNotifications } from "@/lib/notifications/emit-sales-orders";
 import {
   buildSalesPermissions,
   makeSalesCode,
@@ -29,13 +31,15 @@ export async function handleOrderAction(
   const v = parsed.data;
   const perms = buildSalesPermissions(session);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const [order] = await tx
-      .select()
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    const [orderRow] = await tx
+      .select({ order: salesOrders, customerName: customers.shopOrBuyerName })
       .from(salesOrders)
+      .innerJoin(customers, eq(salesOrders.customerId, customers.id))
       .where(and(eq(salesOrders.id, v.orderId), eq(salesOrders.tenantId, session.activeTenantId)))
       .limit(1);
-    if (!order) throw new SalesDomainError("NOT_FOUND", "Sales order not found.", 404);
+    if (!orderRow) throw new SalesDomainError("NOT_FOUND", "Sales order not found.", 404);
+    const { order, customerName } = orderRow;
 
     if (v.action === "APPROVE_CREDIT_HOLD") {
       const pinMgr = await verifyManagerOverridePinInTx(tx, session.activeTenantId, v.managerOverridePin);
@@ -67,7 +71,10 @@ export async function handleOrderAction(
         reason: v.reason,
         meta,
       });
-      return { orderId: order.id, status: "APPROVED_FOR_PICKING" };
+      return {
+        result: { orderId: order.id, status: "APPROVED_FOR_PICKING" },
+        notif: { order, customerName, invoiceNumber: undefined as string | undefined },
+      };
     }
 
     const activeRes = await tx
@@ -151,7 +158,10 @@ export async function handleOrderAction(
         reason: v.reason,
         meta,
       });
-      return { orderId: order.id, status: nextOrdStatus };
+      return {
+        result: { orderId: order.id, status: nextOrdStatus },
+        notif: { order, customerName, invoiceNumber: undefined as string | undefined },
+      };
     }
 
     // CONVERT_TO_DESK_INVOICE
@@ -277,6 +287,27 @@ export async function handleOrderAction(
       newValues: { orderNumber: order.orderNumber, invoiceNumber, netPayableAmount: order.netPayableAmount },
       meta,
     });
-    return { orderId: order.id, status: "DELIVERED_FULL", invoiceNumber };
+    return {
+      result: { orderId: order.id, status: "DELIVERED_FULL", invoiceNumber },
+      notif: { order, customerName, invoiceNumber },
+    };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitOrderLifecycleNotifications({
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actorName: session.fullName,
+      action: v.action,
+      orderId: txOut.notif.order.id,
+      orderNumber: txOut.notif.order.orderNumber,
+      customerId: txOut.notif.order.customerId,
+      customerName: txOut.notif.customerName,
+      bookedByUserId: txOut.notif.order.bookedByUserId,
+      netPayableAmount: txOut.notif.order.netPayableAmount,
+      invoiceNumber: txOut.notif.invoiceNumber,
+      reason: v.reason,
+    })
+  );
+  return txOut.result;
 }

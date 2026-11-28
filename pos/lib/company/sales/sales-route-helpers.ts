@@ -15,6 +15,8 @@ import {
 import { AuthError, getServerSession, type HydratedSessionPayload } from "@/lib/auth/session";
 import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
 import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitSecurityAlertNotification } from "@/lib/notifications/emit-admin-security";
 import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { StorageDomainError } from "@/lib/storage/types";
@@ -132,6 +134,16 @@ export async function verifyManagerOverridePinInTx(
     entityId: actorUserId ?? tenantId,
     newValues: { failedAttemptsInWindow: fails },
   });
+  if (fails >= 3) {
+    scheduleNotificationsAfter(() =>
+      emitSecurityAlertNotification({
+        kind: "PIN_FAILURE_ALERT",
+        tenantId,
+        actorUserId: actorUserId ?? null,
+        failedAttempts: fails,
+      })
+    );
+  }
   return null;
 }
 

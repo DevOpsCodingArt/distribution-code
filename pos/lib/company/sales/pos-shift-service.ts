@@ -3,6 +3,8 @@ import { withTenantContext } from "@/db";
 import { posShiftSessions } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { fromCents, toCents } from "@/lib/core-engine/money";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitDispatchAndShiftNotifications } from "@/lib/notifications/emit-dispatch-shift";
 import { buildSalesPermissions, makeSalesCode, writeSalesAudit } from "./sales-route-helpers";
 import { shiftCloseSchema, shiftOpenSchema, validateSalesSchema } from "./sales-schemas";
 import { type SalesAuditMeta, SalesDomainError } from "./sales-types";
@@ -63,7 +65,7 @@ export async function closePosShift(
   if (!parsed.ok) throw new SalesDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [shift] = await tx
       .select()
       .from(posShiftSessions)
@@ -76,11 +78,12 @@ export async function closePosShift(
     }
 
     const varianceCents = toCents(v.physicalCountedCash) - toCents(shift.systemExpectedCash);
+    const varianceRs = fromCents(varianceCents);
     await tx
       .update(posShiftSessions)
       .set({
         physicalCountedCash: v.physicalCountedCash,
-        cashVarianceShortOrExcess: fromCents(varianceCents),
+        cashVarianceShortOrExcess: varianceRs,
         isClosed: true,
         closedAt: new Date(),
       })
@@ -93,9 +96,24 @@ export async function closePosShift(
       entityTable: "pos_shift_sessions",
       entityId: shift.id,
       oldValues: { systemExpectedCash: shift.systemExpectedCash },
-      newValues: { physicalCountedCash: v.physicalCountedCash, varianceRs: fromCents(varianceCents) },
+      newValues: { physicalCountedCash: v.physicalCountedCash, varianceRs },
       meta,
     });
-    return { shiftId: shift.id, varianceRs: fromCents(varianceCents) };
+    return { shiftId: shift.id, shiftNumber: shift.shiftNumber, varianceRs, hasVariance: varianceCents !== BigInt(0) };
   });
+
+  if (txOut.hasVariance) {
+    scheduleNotificationsAfter(() =>
+      emitDispatchAndShiftNotifications({
+        kind: "POS_SHIFT_VARIANCE",
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        actorName: session.fullName,
+        shiftId: txOut.shiftId,
+        shiftNumber: txOut.shiftNumber,
+        varianceRs: txOut.varianceRs,
+      })
+    );
+  }
+  return { shiftId: txOut.shiftId, varianceRs: txOut.varianceRs };
 }

@@ -83,7 +83,16 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
   ];
 
   return (
-    <div className="space-y-3.5 sm:space-y-4">
+    <section className="space-y-3.5 sm:space-y-5">
+      <div>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">
+          Direct Consumers
+        </h1>
+        <p className="text-xs text-muted-foreground">
+          Manage direct B2C consumers (MRP &amp; VIP), delivery addresses, loyalty balances, and storefront accounts.
+        </p>
+      </div>
+
       <MobileKpiGrid items={mobileKpis} />
       <div className="hidden md:grid md:grid-cols-4 gap-3">
         <div className="rounded-lg border border-border bg-card p-3">
@@ -266,6 +275,6 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
           onSubmit={handleSubmit}
         />
       )}
-    </div>
+    </section>
   );
 }

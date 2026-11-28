@@ -110,17 +110,43 @@ function FinanceTabPanel({
   return null;
 }
 
-export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWorkspacePayload }): ReactElement {
-  const { data, setData } = useWorkspaceQuery({
-    apiUrl: ROUTE_API_PREFETCH_MAP["/company/finance"],
-    initialData,
-  });
-  const [activeTab, setActiveTab] = useState<FinanceTabMode>("ROZNAMCHA");
+function resolveInitialFinanceTab(
+  initialTab: FinanceTabMode,
+  canViewCoaAndGl: boolean
+): { safeInitialTab: FinanceTabMode; initialQueryTab: FinanceTabMode; apiUrl: string } {
+  const safeInitialTab: FinanceTabMode =
+    initialTab === "COA" && !canViewCoaAndGl ? "ROZNAMCHA" : initialTab;
+  const initialQueryTab = safeInitialTab === "EXPENSES" ? "ROZNAMCHA" : safeInitialTab;
+  const apiUrl =
+    initialQueryTab === "ROZNAMCHA"
+      ? ROUTE_API_PREFETCH_MAP["/company/finance"]
+      : `/api/company/finance?tab=${initialQueryTab}`;
+  return { safeInitialTab, initialQueryTab, apiUrl };
+}
+
+export function FinanceTreasuryShell({
+  initialData,
+  initialTab = "ROZNAMCHA",
+}: {
+  initialData: FinanceWorkspacePayload;
+  initialTab?: FinanceTabMode;
+}): ReactElement {
+  const { safeInitialTab, initialQueryTab, apiUrl } = resolveInitialFinanceTab(
+    initialTab,
+    initialData.permissions.canViewCoaAndGl
+  );
+
+  const { data, setData } = useWorkspaceQuery({ apiUrl, initialData });
+  const [activeTab, setActiveTab] = useState<FinanceTabMode>(safeInitialTab);
   const [dateRange, setDateRange] = useState<DateRangeMode>("ALL");
   const [selectedJournal, setSelectedJournal] = useState<RoznamchaEntryDto | null>(null);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const loadedTabsRef = useRef<Record<string, boolean>>({ ROZNAMCHA: true, EXPENSES: true });
+  const loadedTabsRef = useRef<Record<string, boolean>>({
+    ROZNAMCHA: initialQueryTab === "ROZNAMCHA",
+    EXPENSES: initialQueryTab === "ROZNAMCHA",
+    [safeInitialTab]: true,
+  });
 
   function ensureFinanceTabLoaded(tab: FinanceTabMode): void {
     if (loadedTabsRef.current[tab]) return;
@@ -275,9 +301,8 @@ export function FinanceTreasuryShell({ initialData }: { initialData: FinanceWork
                 key={r}
                 type="button"
                 onClick={() => setDateRange(r)}
-                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${
-                  dateRange === r ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
-                }`}
+                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${dateRange === r ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All Dates"}
               </button>

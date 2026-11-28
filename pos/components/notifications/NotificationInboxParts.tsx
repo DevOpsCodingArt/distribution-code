@@ -99,15 +99,15 @@ export function NotificationFilterToolbar({
   onMarkAllRead: () => void;
 }): ReactElement {
   return (
-    <div className="p-3 sm:p-4 rounded-sm border border-border bg-card flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="p-3 sm:p-4 rounded-2xl border border-border bg-card flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto">
-        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xs border border-border bg-card-subtle w-full sm:w-auto">
+        <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl border border-border bg-card-subtle w-full sm:w-auto">
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => onStatusChange(tab.key)}
-              className={`px-2.5 py-1.5 sm:py-1 rounded-xs text-xs font-medium text-center cursor-pointer transition-colors ${
+              className={`min-h-11 sm:min-h-0 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold text-center cursor-pointer transition-colors ${
                 status === tab.key
                   ? "bg-primary text-primary-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -125,7 +125,7 @@ export function NotificationFilterToolbar({
           onChange={(e) =>
             onCategoryChange(e.target.value as NotificationCategoryFilter)
           }
-          className="w-full sm:w-44 px-2.5 py-2 sm:py-1.5 text-xs rounded-xs border border-input bg-input-background text-foreground"
+          className="min-h-11 sm:min-h-0 w-full sm:w-44 px-3 sm:px-2.5 py-2 sm:py-1.5 text-base sm:text-xs rounded-xl sm:rounded-lg border border-input bg-input-background text-foreground"
         >
           {CATEGORY_OPTIONS.map((opt) => (
             <option key={opt.key} value={opt.key}>
@@ -146,11 +146,11 @@ export function NotificationFilterToolbar({
             value={searchInput}
             onChange={(e) => onSearchInputChange(e.target.value)}
             placeholder="Search notifications..."
-            className="flex-1 min-w-0 sm:w-52 px-2.5 py-2 sm:py-1.5 text-xs rounded-xs border border-input bg-input-background text-foreground"
+            className="min-h-11 sm:min-h-0 flex-1 min-w-0 sm:w-52 px-3 sm:px-2.5 py-2 sm:py-1.5 text-base sm:text-xs rounded-xl sm:rounded-lg border border-input bg-input-background text-foreground"
           />
           <button
             type="submit"
-            className="shrink-0 px-3 py-2 sm:py-1.5 rounded-xs text-xs font-medium border border-border bg-card-subtle text-foreground hover:bg-muted cursor-pointer"
+            className="min-h-11 sm:min-h-0 shrink-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-xs font-semibold border border-border bg-card-subtle text-foreground hover:bg-muted cursor-pointer"
           >
             Search
           </button>
@@ -158,7 +158,7 @@ export function NotificationFilterToolbar({
             <button
               type="button"
               onClick={onClearSearch}
-              className="shrink-0 px-2 py-2 sm:py-1.5 rounded-xs text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              className="min-h-11 sm:min-h-0 shrink-0 px-2.5 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-xs text-muted-foreground hover:text-foreground cursor-pointer"
             >
               Clear
             </button>
@@ -170,7 +170,7 @@ export function NotificationFilterToolbar({
             type="button"
             disabled={isBusy}
             onClick={onMarkAllRead}
-            className="w-full sm:w-auto shrink-0 px-3 py-2 sm:py-1.5 rounded-xs text-xs font-semibold bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-60 cursor-pointer"
+            className="min-h-11 sm:min-h-0 w-full sm:w-auto shrink-0 px-3.5 sm:px-3 py-2 sm:py-1.5 rounded-xl sm:rounded-lg text-xs font-semibold bg-primary hover:bg-primary-hover text-primary-foreground disabled:opacity-60 cursor-pointer"
           >
             Mark all read
           </button>
@@ -236,7 +236,7 @@ export function NotificationRowCard({
             <button
               type="button"
               onClick={() => onMarkSingleRead(item)}
-              className="flex-1 sm:flex-initial py-2 px-3 sm:py-1 sm:px-2.5 rounded-xs text-xs font-medium border border-border bg-card-subtle text-foreground hover:bg-muted cursor-pointer text-center"
+              className="min-h-11 sm:min-h-0 flex-1 sm:flex-initial py-2 px-3 sm:py-1.5 sm:px-2.5 rounded-xl sm:rounded-lg text-xs font-medium border border-border bg-card-subtle text-foreground hover:bg-muted cursor-pointer text-center"
             >
               Mark read
             </button>
@@ -246,7 +246,7 @@ export function NotificationRowCard({
               href={item.actionUrl}
               prefetch={false}
               onClick={() => onMarkSingleRead(item)}
-              className="flex-1 sm:flex-initial py-2 px-3 sm:py-1 sm:px-2.5 rounded-xs text-xs font-semibold text-primary border border-primary/30 bg-primary/10 hover:bg-primary/15 text-center"
+              className="min-h-11 sm:min-h-0 inline-flex items-center justify-center flex-1 sm:flex-initial py-2 px-3 sm:py-1.5 sm:px-2.5 rounded-xl sm:rounded-lg text-xs font-semibold text-primary border border-primary/30 bg-primary/10 hover:bg-primary/15 text-center"
             >
               Open →
             </Link>

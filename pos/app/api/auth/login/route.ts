@@ -19,6 +19,7 @@ import {
   REFRESH_SHORT_TTL_SECONDS,
 } from "@/lib/auth/session";
 import { writeStandaloneAuditSafe } from "@/lib/company/admin/standalone-audit";
+import { emitSecurityAlertNotification } from "@/lib/notifications/emit-admin-security";
 
 const LOGIN_WINDOW_MS = 15 * 60_000;
 const MAX_IP_FAILURES = 15;
@@ -80,10 +81,11 @@ export async function POST(request: NextRequest) {
       !(await verifySecretAsync(password, ctx.user.passwordHash))
     ) {
       recordAuthFailure(ipKey, LOGIN_WINDOW_MS);
-      recordAuthFailure(idKey, LOGIN_WINDOW_MS);
+      const idFails = recordAuthFailure(idKey, LOGIN_WINDOW_MS);
       if (ctx?.active) {
         const failTenantId = ctx.active.tenantId;
         const failUserId = ctx.user.id;
+        const failReason = !ctx.user.isActive ? "ACCOUNT_INACTIVE" : "INVALID_PASSWORD";
         after(async () => {
           await writeStandaloneAuditSafe({
             tenantId: failTenantId,
@@ -94,11 +96,21 @@ export async function POST(request: NextRequest) {
             entityId: failUserId,
             newValues: {
               identifier: trimmedId.slice(0, 80),
-              reason: !ctx.user.isActive ? "ACCOUNT_INACTIVE" : "INVALID_PASSWORD",
+              reason: failReason,
             },
             ipAddress: reqIp === "unknown" ? null : reqIp,
             deviceInfo: reqAgent,
           });
+          if (idFails >= 3) {
+            await emitSecurityAlertNotification({
+              kind: "AUTH_BRUTE_FORCE",
+              tenantId: failTenantId,
+              targetUserId: failUserId,
+              identifier: trimmedId.slice(0, 80),
+              reason: failReason,
+              ipAddress: reqIp === "unknown" ? null : reqIp,
+            });
+          }
         });
       }
       return apiError(

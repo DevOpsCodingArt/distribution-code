@@ -13,6 +13,11 @@ import { evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/sessi
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
 import { adjustStockBucketInTx } from "@/lib/company/sales/stock-bucket-ops";
 import { toScale4 } from "@/lib/core-engine/money";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import {
+  emitApprovalResolvedNotifications,
+  emitUserOverridesChangedNotification,
+} from "@/lib/notifications/emit-admin-security";
 import { assertApprovalAccess, assertRbacAccess, writeAdminAudit } from "./admin-route-helpers";
 import {
   approvalDecisionSchema,
@@ -143,7 +148,7 @@ export async function saveUserPermissionOverrides(
     }
   }
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [member] = await tx
       .select()
       .from(tenantMemberships)
@@ -184,8 +189,20 @@ export async function saveUserPermissionOverrides(
     });
 
     evictSessionCache(member.globalUserId);
-    return { membershipId: member.id };
+    return { membershipId: member.id, targetUserId: member.globalUserId, overridesCount: rows.length };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitUserOverridesChangedNotification({
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actorName: session.fullName,
+      targetUserId: txOut.targetUserId,
+      membershipId: txOut.membershipId,
+      overridesCount: txOut.overridesCount,
+    })
+  );
+  return { membershipId: txOut.membershipId };
 }
 
 export async function resolveMakerCheckerApproval(
@@ -198,7 +215,7 @@ export async function resolveMakerCheckerApproval(
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [reqRow] = await tx
       .select()
       .from(makerCheckerApprovals)
@@ -218,7 +235,16 @@ export async function resolveMakerCheckerApproval(
       .where(eq(makerCheckerApprovals.id, reqRow.id));
 
     let syncedOrderStatus: string | null = null;
+    let orderNumber: string | null = null;
+    let customerId: string | null = null;
     if (reqRow.actionType === "CREDIT_GATE_HOLD_OVERRIDE" && reqRow.referenceEntityTable === "sales_orders") {
+      const [ordInfo] = await tx
+        .select({ orderNumber: salesOrders.orderNumber, customerId: salesOrders.customerId })
+        .from(salesOrders)
+        .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)))
+        .limit(1);
+      orderNumber = ordInfo?.orderNumber ?? null;
+      customerId = ordInfo?.customerId ?? null;
       if (v.decision === "APPROVED") {
         await tx
           .update(salesOrders)
@@ -271,6 +297,25 @@ export async function resolveMakerCheckerApproval(
       meta,
     });
 
-    return { approvalId: reqRow.id, status: v.decision };
+    return {
+      result: { approvalId: reqRow.id, status: v.decision },
+      notif: {
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        actorName: session.fullName,
+        approvalId: reqRow.id,
+        actionType: reqRow.actionType,
+        decision: v.decision,
+        requestedByUserId: reqRow.requestedByUserId,
+        referenceEntityTable: reqRow.referenceEntityTable,
+        referenceEntityId: reqRow.referenceEntityId,
+        orderNumber,
+        customerId,
+        reason: v.reason,
+      },
+    };
   });
+
+  scheduleNotificationsAfter(() => emitApprovalResolvedNotifications(txOut.notif));
+  return txOut.result;
 }

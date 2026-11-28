@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { abortAllWorkspaceFetches } from "@/lib/client/abort-registry";
+import { resetBellStore } from "@/lib/notifications/bell-store";
 import { UtilityIcon } from "./SidebarIcons";
 
 interface ShellActionsProps {
@@ -173,6 +174,7 @@ export function ShellActions({
     }
     abortAllWorkspaceFetches();
     queryClient.clear();
+    resetBellStore();
     router.push(res.homeRoute);
     router.refresh();
   }
@@ -191,6 +193,7 @@ export function ShellActions({
     }
     abortAllWorkspaceFetches();
     queryClient.clear();
+    resetBellStore();
     router.push("/");
     router.refresh();
   }

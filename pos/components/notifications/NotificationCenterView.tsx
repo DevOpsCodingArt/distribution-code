@@ -1,6 +1,11 @@
 "use client";
 
 import { useState, type FormEvent, type ReactElement } from "react";
+import {
+  markAllBellReadLocally,
+  markBellItemReadLocally,
+  refreshBellNow,
+} from "@/lib/notifications/bell-store";
 import type {
   NotificationCategoryFilter,
   NotificationInboxPageDto,
@@ -147,6 +152,7 @@ export function NotificationCenterView({
         : prev.map((row) => (row.id === item.id ? { ...row, isRead: true } : row))
     );
     setUnreadTotal((prev) => Math.max(0, prev - item.aggregateCount));
+    markBellItemReadLocally(item.id, item.aggregateCount);
     if (status === "unread") {
       setTotalMatched((prev) => Math.max(0, prev - 1));
     }
@@ -155,6 +161,7 @@ export function NotificationCenterView({
       method: "PATCH",
     }).catch(() => null);
     if (response && !response.ok) {
+      refreshBellNow();
       void fetchInboxPage({
         nextStatus: status,
         nextCategory: category,
@@ -182,6 +189,7 @@ export function NotificationCenterView({
       return;
     }
     setUnreadTotal(0);
+    markAllBellReadLocally();
     if (status === "unread") {
       setItems([]);
       setTotalMatched(0);

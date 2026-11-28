@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { type DatabaseTransaction, withTenantContext } from "@/db";
 import { suppliers } from "@/db/schema/05-supplier-procurement-grn";
-import { customers, salesInvoices } from "@/db/schema/06-customer-schemes-sales";
+import { customers, routeBeats, salesInvoices } from "@/db/schema/06-customer-schemes-sales";
 import {
   collectionInvoiceAllocations,
   paymentCollections,
@@ -10,6 +10,11 @@ import {
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { fromCents, toCents } from "@/lib/core-engine/money";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import {
+  emitBounceLockLiftedNotification,
+  emitCustomerCollectionNotifications,
+} from "@/lib/notifications/emit-inventory-finance";
 import {
   recordCollectionSchema,
   supplierPaymentSchema,
@@ -76,7 +81,7 @@ export async function recordCustomerCollection(
     session.permissions.includes("finance.roznamcha") || session.permissions.includes("rbac.manage_users");
   const chequePhotoKey = v.paymentMode === "CHEQUE_PDC" ? sanitizeChequePhotoKey(session, v.chequePhotoUrl) : null;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [cust] = await tx
       .select()
       .from(customers)
@@ -157,8 +162,28 @@ export async function recordCustomerCollection(
       meta,
     });
 
-    return { collectionId: created.id, receiptNumber, verificationStatus };
+    return {
+      result: { collectionId: created.id, receiptNumber, verificationStatus },
+      customerId: cust.id,
+      customerName: cust.shopOrBuyerName,
+    };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitCustomerCollectionNotifications({
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actorName: session.fullName,
+      collectionId: txOut.result.collectionId,
+      receiptNumber: txOut.result.receiptNumber,
+      customerId: txOut.customerId,
+      customerName: txOut.customerName,
+      paymentMode: v.paymentMode,
+      amountCollected: v.amountCollected,
+      verificationStatus: txOut.result.verificationStatus,
+    })
+  );
+  return txOut.result;
 }
 
 export async function recordSupplierPayment(
@@ -228,9 +253,12 @@ export async function liftCustomerBounceLock(
   assertFinanceWrite(session);
   if (!UUID_RE.test(customerId)) throw new FinanceDomainError("VALIDATION_ERROR", "Valid customer id required.", 400);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [cust] = await tx.select().from(customers).where(and(eq(customers.id, customerId), eq(customers.tenantId, session.activeTenantId))).limit(1);
     if (!cust) throw new FinanceDomainError("NOT_FOUND", "Customer not found.", 404);
+    const [beat] = cust.assignedRouteBeatId
+      ? await tx.select({ orderTaker: routeBeats.assignedOrderTakerUserId }).from(routeBeats).where(eq(routeBeats.id, cust.assignedRouteBeatId)).limit(1)
+      : [];
     await tx.update(customers).set({ hasChequeBounceLock: false }).where(eq(customers.id, cust.id));
     await writeFinanceAudit(tx, {
       tenantId: session.activeTenantId,
@@ -242,6 +270,18 @@ export async function liftCustomerBounceLock(
       newValues: { hasChequeBounceLock: false },
       meta,
     });
-    return { customerId: cust.id };
+    return { customerId: cust.id, customerName: cust.shopOrBuyerName, beatOrderTakerUserId: beat?.orderTaker ?? null };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitBounceLockLiftedNotification({
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actorName: session.fullName,
+      customerId: txOut.customerId,
+      customerName: txOut.customerName,
+      beatOrderTakerUserId: txOut.beatOrderTakerUserId,
+    })
+  );
+  return { customerId: txOut.customerId };
 }

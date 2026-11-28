@@ -9,6 +9,7 @@ import type {
   ShopWorkspacePayload,
   UomLevel,
 } from "@/lib/company/sales/sales-types";
+import { refreshBellNow } from "@/lib/notifications/bell-store";
 import { toast, type ToastAction } from "@/lib/ui/toast";
 
 export type DiscountMode = "NONE" | "FLAT_RS" | "PERCENT";
@@ -226,6 +227,7 @@ export async function runSalesAction(
     const res = await action();
     if (typeof res === "string") toast.success(res);
     else toast.success(res.title, { description: res.description, action: res.action });
+    if (typeof window !== "undefined") window.setTimeout(() => refreshBellNow(), 400);
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";

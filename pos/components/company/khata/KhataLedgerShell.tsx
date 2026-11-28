@@ -60,12 +60,32 @@ function KhataKpiRow({
   );
 }
 
-export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspacePayload }): ReactElement {
-  const { data, setData } = useWorkspaceQuery({
-    apiUrl: ROUTE_API_PREFETCH_MAP["/company/khata"],
-    initialData,
-  });
-  const [activeTab, setActiveTab] = useState<KhataTabMode>("CUSTOMERS");
+function resolveInitialKhataTab(
+  initialTab: KhataTabMode,
+  canViewPayables: boolean
+): { safeInitialTab: KhataTabMode; apiUrl: string } {
+  const safeInitialTab: KhataTabMode =
+    initialTab === "SUPPLIERS" && !canViewPayables ? "CUSTOMERS" : initialTab;
+  const apiUrl =
+    safeInitialTab === "CUSTOMERS"
+      ? ROUTE_API_PREFETCH_MAP["/company/khata"]
+      : `/api/company/khata?tab=${safeInitialTab}`;
+  return { safeInitialTab, apiUrl };
+}
+
+export function KhataLedgerShell({
+  initialData,
+  initialTab = "CUSTOMERS",
+}: {
+  initialData: KhataWorkspacePayload;
+  initialTab?: KhataTabMode;
+}): ReactElement {
+  const { safeInitialTab, apiUrl } = resolveInitialKhataTab(
+    initialTab,
+    initialData.permissions.canViewPayables
+  );
+  const { data, setData } = useWorkspaceQuery({ apiUrl, initialData });
+  const [activeTab, setActiveTab] = useState<KhataTabMode>(safeInitialTab);
   const [search, setSearch] = useState("");
   const [customerFilter, setCustomerFilter] = useState<CustomerStatusFilter>("ALL");
   const [statementTarget, setStatementTarget] = useState<{ partyType: "CUSTOMER" | "SUPPLIER"; partyId: string } | null>(null);
@@ -73,7 +93,7 @@ export function KhataLedgerShell({ initialData }: { initialData: KhataWorkspaceP
   const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const loadedTabsRef = useRef<Record<string, boolean>>({ CUSTOMERS: true });
+  const loadedTabsRef = useRef<Record<string, boolean>>({ [safeInitialTab]: true });
 
   function ensureKhataTabLoaded(tab: KhataTabMode): void {
     if (loadedTabsRef.current[tab]) return;

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
+import { refreshBellNow } from "@/lib/notifications/bell-store";
 import type {
   AnnouncementAudience,
   AnnouncementItemDto,
@@ -86,6 +87,7 @@ export function AnnouncementManager({
     setTitle("");
     setMessage("");
     toast.success("Ticker announcement published.");
+    refreshBellNow(true);
     router.refresh();
   }
 
@@ -107,6 +109,7 @@ export function AnnouncementManager({
         )
       );
       toast.success(nextActive ? "Ticker announcement activated." : "Ticker announcement paused.");
+      refreshBellNow(true);
       router.refresh();
     } catch {
       toast.error("Network error while updating announcement.");

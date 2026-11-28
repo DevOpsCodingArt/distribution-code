@@ -70,18 +70,6 @@ export function MobileSidebarChrome({
 
         <div className="shrink-0 flex items-center gap-2">
           {headerActionsSlot}
-          <button
-            type="button"
-            aria-label="Open workspace menu"
-            onClick={onOpen}
-            className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
-              isMoreHighlighted
-                ? "border-primary bg-primary-subtle text-primary"
-                : "border-border bg-card-subtle text-foreground hover:bg-muted"
-            }`}
-          >
-            <UtilityIcon kind="menu" className="w-4 h-4" />
-          </button>
         </div>
       </header>
 

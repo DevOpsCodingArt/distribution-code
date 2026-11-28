@@ -8,6 +8,11 @@ import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
 import { computeWeightedAvgScale4, fromScale4, multiplyScale4ByPriceCents, toScale4 } from "@/lib/core-engine/money";
 import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import {
+  emitBatchExpiryActionNotification,
+  emitBatchReceivedNotification,
+} from "@/lib/notifications/emit-inventory-finance";
 import { diffDaysFromToday, getTodayUtcYmd } from "./expiry-helpers";
 import { batchActionSchema, batchReceiveSchema, quickWarehouseSchema, validateSchema } from "./inventory-schemas";
 import { type AuditMetaInput, InventoryDomainError } from "./inventory-types";
@@ -70,7 +75,7 @@ export async function receiveSupplyBatch(
   const canViewCost = session.permissions.includes("pricing.view_cost");
   const canSetClearance = session.permissions.includes("pricing.view_floor") || session.permissions.includes("rbac.manage_users");
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const [[wh], [prod], uoms] = await Promise.all([
       tx.select().from(warehouses).where(and(eq(warehouses.id, v.warehouseId), eq(warehouses.tenantId, session.activeTenantId))).limit(1),
       tx.select().from(products).where(and(eq(products.id, v.productId), eq(products.tenantId, session.activeTenantId))).limit(1),
@@ -213,13 +218,23 @@ export async function receiveSupplyBatch(
       meta,
     });
 
+    const expiryStatus = isExpired ? "EXPIRED" : isShort ? "SHORT" : v.expiryDate ? "LONG" : "NONE";
     return {
-      batchId,
-      stockBalanceId,
-      addedBaseQty,
-      expiryStatus: isExpired ? "EXPIRED" : isShort ? "SHORT" : v.expiryDate ? "LONG" : "NONE",
+      result: { batchId, stockBalanceId, addedBaseQty, expiryStatus },
+      notif: {
+        tenantId: session.activeTenantId,
+        batchId,
+        productName: prod.productName,
+        batchLotNumber: v.batchLotNumber,
+        expiryStatus,
+        daysLeft,
+        targetBucket,
+      },
     };
   });
+
+  scheduleNotificationsAfter(() => emitBatchReceivedNotification(txOut.notif));
+  return txOut.result;
 }
 
 export async function performBatchExpiryAction(
@@ -237,9 +252,15 @@ export async function performBatchExpiryAction(
     if (!ok) throw new AuthError("FORBIDDEN", 403, "Requires pricing floor permission to set batch clearance rate.");
   }
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const [batch] = await tx.select().from(inventoryBatches).where(and(eq(inventoryBatches.id, v.batchId), eq(inventoryBatches.tenantId, session.activeTenantId))).limit(1);
-    if (!batch) throw new InventoryDomainError("NOT_FOUND", "Batch not found.", 404);
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    const [row] = await tx
+      .select({ batch: inventoryBatches, productName: products.productName })
+      .from(inventoryBatches)
+      .innerJoin(products, eq(inventoryBatches.productId, products.id))
+      .where(and(eq(inventoryBatches.id, v.batchId), eq(inventoryBatches.tenantId, session.activeTenantId)))
+      .limit(1);
+    if (!row) throw new InventoryDomainError("NOT_FOUND", "Batch not found.", 404);
+    const { batch, productName } = row;
     if (v.action === "UNBLOCK_EXPIRED" && batch.expiryDate && batch.expiryDate <= getTodayUtcYmd()) {
       throw new InventoryDomainError("VALIDATION_ERROR", `Batch expired on ${batch.expiryDate} and cannot be unblocked.`, 400);
     }
@@ -266,6 +287,20 @@ export async function performBatchExpiryAction(
       newValues: { action: v.action, clearanceRate: v.clearanceRate ?? null },
       meta,
     });
-    return { batchId: batch.id };
+    return { batchId: batch.id, batchLotNumber: batch.batchLotNumber, productName };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitBatchExpiryActionNotification({
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      actorName: session.fullName,
+      batchId: txOut.batchId,
+      productName: txOut.productName,
+      batchLotNumber: txOut.batchLotNumber,
+      action: v.action,
+      clearanceRate: v.clearanceRate ?? null,
+    })
+  );
+  return { batchId: txOut.batchId };
 }

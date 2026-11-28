@@ -118,8 +118,12 @@ function StorefrontCatalogContent({
 
 export function StorefrontInventoryShell({
   initialData,
+  initialExpiry = "ALL",
+  initialStock = "ALL",
 }: {
   initialData: StorefrontPayloadDto;
+  initialExpiry?: ExpiryFilterMode;
+  initialStock?: StockFilterMode;
 }): ReactElement {
   const { data, setData } = useWorkspaceQuery({
     apiUrl: ROUTE_API_PREFETCH_MAP["/company/inventory"],
@@ -127,8 +131,8 @@ export function StorefrontInventoryShell({
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [stockFilter, setStockFilter] = useState<StockFilterMode>("ALL");
-  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilterMode>("ALL");
+  const [stockFilter, setStockFilter] = useState<StockFilterMode>(initialStock);
+  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilterMode>(initialExpiry);
   const [viewMode, setViewMode] = useState<"GRID" | "LIST">("GRID");
   const [page, setPage] = useState(1);
   const [productDrawer, setProductDrawer] = useState<{ open: boolean; editing: StorefrontProductDto | null }>({ open: false, editing: null });

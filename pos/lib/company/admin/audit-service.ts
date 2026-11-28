@@ -204,7 +204,7 @@ export async function revokeRefreshSession(
   const v = parsed.data;
   const canRevokeAny = session.permissions.includes("rbac.manage_users");
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     if (v.revokeAllForUserId) {
       if (v.revokeAllForUserId !== session.userId && !canRevokeAny) {
         throw new AdminDomainError("FORBIDDEN", "Only RBAC administrators can revoke another user's sessions.", 403);
@@ -213,7 +213,7 @@ export async function revokeRefreshSession(
       await writeAdminAudit(tx, { tenantId: session.activeTenantId, actorUserId: session.userId, moduleName: "audit", actionType: "REVOKE_ALL_USER_SESSIONS", entityTable: "auth_refresh_tokens", entityId: v.revokeAllForUserId, newValues: { targetUserId: v.revokeAllForUserId, revokedCount: updated.length }, meta });
       for (const row of updated) markSessionIdRevoked(row.id);
       evictSessionCache(v.revokeAllForUserId);
-      return { revokedCount: updated.length };
+      return { revokedCount: updated.length, targetUserId: v.revokeAllForUserId };
     }
 
     const [tokenRow] = await tx.select().from(authRefreshTokens).where(and(eq(authRefreshTokens.id, v.sessionId!), eq(authRefreshTokens.activeTenantId, session.activeTenantId))).limit(1);
@@ -225,6 +225,22 @@ export async function revokeRefreshSession(
     await writeAdminAudit(tx, { tenantId: session.activeTenantId, actorUserId: session.userId, moduleName: "audit", actionType: "REVOKE_USER_SESSION", entityTable: "auth_refresh_tokens", entityId: tokenRow.id, oldValues: { isRevoked: tokenRow.isRevoked, deviceName: tokenRow.deviceName, ipAddress: tokenRow.ipAddress }, newValues: { isRevoked: true, targetUserId: tokenRow.globalUserId }, meta });
     markSessionIdRevoked(tokenRow.id);
     evictSessionCache(tokenRow.globalUserId);
-    return { revokedCount: 1 };
+    return { revokedCount: 1, targetUserId: tokenRow.globalUserId };
   });
+
+  if (txOut.revokedCount > 0 && txOut.targetUserId !== session.userId) {
+    const { scheduleNotificationsAfter } = await import("@/lib/notifications/dispatch");
+    const { emitSecurityAlertNotification } = await import("@/lib/notifications/emit-admin-security");
+    scheduleNotificationsAfter(() =>
+      emitSecurityAlertNotification({
+        kind: "SESSION_REVOKED",
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        actorName: session.fullName,
+        targetUserId: txOut.targetUserId,
+        revokedCount: txOut.revokedCount,
+      })
+    );
+  }
+  return { revokedCount: txOut.revokedCount };
 }

@@ -10,6 +10,8 @@ import {
   markSessionIdRevoked,
   type HydratedSessionPayload,
 } from "@/lib/auth/session";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitStaffGovernanceNotification } from "@/lib/notifications/emit-admin-security";
 import { assertStaffAccess, writeAdminAudit } from "./admin-route-helpers";
 import {
   fieldAssignmentSchema,
@@ -39,7 +41,7 @@ export async function onboardStaffMember(
     v.managerOverridePin ? hashSecretAsync(v.managerOverridePin) : Promise.resolve(null),
   ]);
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const out = await withTenantContext(session.activeTenantId, async (tx) => {
     const [existingUser] = await tx
       .select({ id: globalUsers.id })
       .from(globalUsers)
@@ -102,6 +104,15 @@ export async function onboardStaffMember(
     evictSessionCache(userId);
     return { membershipId: membership.id, userId };
   });
+
+  scheduleNotificationsAfter(() =>
+    emitStaffGovernanceNotification({
+      kind: "ONBOARDED", tenantId: session.activeTenantId, actorUserId: session.userId,
+      targetUserId: out.userId, membershipId: out.membershipId,
+      brandName: session.brandConfig.displayBrandName, roleType: v.roleType,
+    })
+  );
+  return out;
 }
 
 export async function updateStaffMember(
@@ -208,12 +219,9 @@ export async function setStaffActiveStatus(
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(tenantMemberships)
-      .where(and(eq(tenantMemberships.id, v.membershipId), eq(tenantMemberships.tenantId, session.activeTenantId)))
-      .limit(1);
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    const [existing] = await tx.select().from(tenantMemberships)
+      .where(and(eq(tenantMemberships.id, v.membershipId), eq(tenantMemberships.tenantId, session.activeTenantId))).limit(1);
     if (!existing) throw new AdminDomainError("NOT_FOUND", "Staff membership not found.", 404);
 
     if (!v.isActive) {
@@ -221,9 +229,7 @@ export async function setStaffActiveStatus(
         throw new AdminDomainError("SELF_LOCKOUT_BLOCKED", "You cannot suspend your own account.", 400);
       }
       if (existing.roleType === "OWNER_CEO") {
-        const [{ cnt }] = await tx
-          .select({ cnt: sql<number>`count(*)::int` })
-          .from(tenantMemberships)
+        const [{ cnt }] = await tx.select({ cnt: sql<number>`count(*)::int` }).from(tenantMemberships)
           .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.roleType, "OWNER_CEO"), eq(tenantMemberships.isActive, true)));
         if (cnt <= 1) throw new AdminDomainError("LAST_OWNER_PROTECTED", "Cannot suspend the last active Owner / CEO.", 400);
       }
@@ -231,30 +237,32 @@ export async function setStaffActiveStatus(
 
     await tx.update(tenantMemberships).set({ isActive: v.isActive }).where(eq(tenantMemberships.id, existing.id));
     if (!v.isActive) {
-      const revoked = await tx
-        .update(authRefreshTokens)
-        .set({ isRevoked: true })
+      const revoked = await tx.update(authRefreshTokens).set({ isRevoked: true })
         .where(and(eq(authRefreshTokens.globalUserId, existing.globalUserId), eq(authRefreshTokens.activeTenantId, session.activeTenantId)))
         .returning({ id: authRefreshTokens.id });
       for (const r of revoked) markSessionIdRevoked(r.id);
     }
 
     await writeAdminAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      moduleName: "staff",
+      tenantId: session.activeTenantId, actorUserId: session.userId, moduleName: "staff",
       actionType: v.isActive ? "ACTIVATE_STAFF_MEMBER" : "SUSPEND_STAFF_MEMBER",
-      entityTable: "tenant_memberships",
-      entityId: existing.id,
-      oldValues: { isActive: existing.isActive },
-      newValues: { isActive: v.isActive },
-      reason: v.reason,
-      meta,
+      entityTable: "tenant_memberships", entityId: existing.id,
+      oldValues: { isActive: existing.isActive }, newValues: { isActive: v.isActive }, reason: v.reason, meta,
     });
 
     evictSessionCache(existing.globalUserId);
-    return { membershipId: existing.id, isActive: v.isActive };
+    return { membershipId: existing.id, isActive: v.isActive, roleType: existing.roleType };
   });
+
+  if (!txOut.isActive) {
+    scheduleNotificationsAfter(() =>
+      emitStaffGovernanceNotification({
+        kind: "SUSPENDED", tenantId: session.activeTenantId, actorUserId: session.userId,
+        actorName: session.fullName, membershipId: txOut.membershipId, roleType: txOut.roleType, reason: v.reason,
+      })
+    );
+  }
+  return { membershipId: txOut.membershipId, isActive: txOut.isActive };
 }
 
 export async function updateFieldAssignment(
@@ -267,52 +275,44 @@ export async function updateFieldAssignment(
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     if (v.targetType === "VEHICLE_DRIVER") {
-      const [wh] = await tx
-        .select({ id: warehouses.id, prev: warehouses.assignedVehicleUserId })
-        .from(warehouses)
-        .where(and(eq(warehouses.id, v.targetId), eq(warehouses.tenantId, session.activeTenantId)))
-        .limit(1);
+      const [wh] = await tx.select({ id: warehouses.id, name: warehouses.warehouseName, prev: warehouses.assignedVehicleUserId })
+        .from(warehouses).where(and(eq(warehouses.id, v.targetId), eq(warehouses.tenantId, session.activeTenantId))).limit(1);
       if (!wh) throw new AdminDomainError("NOT_FOUND", "Vehicle warehouse not found.", 404);
       await tx.update(warehouses).set({ assignedVehicleUserId: v.userId }).where(eq(warehouses.id, wh.id));
       await writeAdminAudit(tx, {
-        tenantId: session.activeTenantId,
-        actorUserId: session.userId,
-        moduleName: "staff",
-        actionType: "ASSIGN_VEHICLE_DRIVER",
-        entityTable: "warehouses",
-        entityId: wh.id,
-        oldValues: { assignedVehicleUserId: wh.prev },
-        newValues: { assignedVehicleUserId: v.userId },
-        meta,
+        tenantId: session.activeTenantId, actorUserId: session.userId, moduleName: "staff",
+        actionType: "ASSIGN_VEHICLE_DRIVER", entityTable: "warehouses", entityId: wh.id,
+        oldValues: { assignedVehicleUserId: wh.prev }, newValues: { assignedVehicleUserId: v.userId }, meta,
       });
-      return { targetId: wh.id };
+      return { targetId: wh.id, targetLabel: `Vehicle ${wh.name}` };
     }
 
-    const [beat] = await tx
-      .select()
-      .from(routeBeats)
-      .where(and(eq(routeBeats.id, v.targetId), eq(routeBeats.tenantId, session.activeTenantId)))
-      .limit(1);
+    const [beat] = await tx.select().from(routeBeats)
+      .where(and(eq(routeBeats.id, v.targetId), eq(routeBeats.tenantId, session.activeTenantId))).limit(1);
     if (!beat) throw new AdminDomainError("NOT_FOUND", "Route beat not found.", 404);
 
-    const patch =
-      v.targetType === "BEAT_ORDER_TAKER"
-        ? { assignedOrderTakerUserId: v.userId }
-        : { assignedDriverUserId: v.userId };
+    const patch = v.targetType === "BEAT_ORDER_TAKER" ? { assignedOrderTakerUserId: v.userId } : { assignedDriverUserId: v.userId };
     await tx.update(routeBeats).set(patch).where(eq(routeBeats.id, beat.id));
     await writeAdminAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      moduleName: "staff",
+      tenantId: session.activeTenantId, actorUserId: session.userId, moduleName: "staff",
       actionType: v.targetType === "BEAT_ORDER_TAKER" ? "ASSIGN_BEAT_ORDER_TAKER" : "ASSIGN_BEAT_DRIVER",
-      entityTable: "route_beats",
-      entityId: beat.id,
+      entityTable: "route_beats", entityId: beat.id,
       oldValues: { assignedOrderTakerUserId: beat.assignedOrderTakerUserId, assignedDriverUserId: beat.assignedDriverUserId },
-      newValues: patch,
-      meta,
+      newValues: patch, meta,
     });
-    return { targetId: beat.id };
+    return { targetId: beat.id, targetLabel: `Route Beat ${beat.beatName}` };
   });
+
+  if (v.userId) {
+    const targetUserId = v.userId;
+    scheduleNotificationsAfter(() =>
+      emitStaffGovernanceNotification({
+        kind: "ASSIGNMENT", tenantId: session.activeTenantId, actorUserId: session.userId,
+        actorName: session.fullName, targetUserId, targetId: txOut.targetId, targetLabel: txOut.targetLabel,
+      })
+    );
+  }
+  return { targetId: txOut.targetId };
 }

@@ -1,9 +1,12 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { type DatabaseTransaction, withTenantContext } from "@/db";
+import { products } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { allocateFefoBatches, type FefoBatchCandidate } from "@/lib/core-engine/fefo-allocator";
 import { fromScale4, toScale4 } from "@/lib/core-engine/money";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitVanStockTransferNotification } from "@/lib/notifications/emit-inventory-finance";
 import { buildSalesPermissions, writeSalesAudit } from "./sales-route-helpers";
 import { stockTransferSchema, validateSalesSchema } from "./sales-schemas";
 import { type SalesAuditMeta, SalesDomainError } from "./sales-types";
@@ -203,17 +206,25 @@ export async function transferStockBetweenWarehouses(
   if (!parsed.ok) throw new SalesDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const whRows = await tx
-      .select({ id: warehouses.id, warehouseName: warehouses.warehouseName })
-      .from(warehouses)
-      .where(
-        and(
-          eq(warehouses.tenantId, session.activeTenantId),
-          sql`${warehouses.id} IN (${v.fromWarehouseId}, ${v.toWarehouseId})`
-        )
-      );
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    const [whRows, [prodRow]] = await Promise.all([
+      tx
+        .select({ id: warehouses.id, warehouseName: warehouses.warehouseName, assignedVehicleUserId: warehouses.assignedVehicleUserId })
+        .from(warehouses)
+        .where(
+          and(
+            eq(warehouses.tenantId, session.activeTenantId),
+            sql`${warehouses.id} IN (${v.fromWarehouseId}, ${v.toWarehouseId})`
+          )
+        ),
+      tx
+        .select({ productName: products.productName })
+        .from(products)
+        .where(and(eq(products.id, v.productId), eq(products.tenantId, session.activeTenantId)))
+        .limit(1),
+    ]);
     if (whRows.length < 2) throw new SalesDomainError("NOT_FOUND", "Both warehouses must exist in this tenant.", 404);
+    const toWh = whRows.find((w) => w.id === v.toWarehouseId);
 
     await sweepExpiredSoftLocksInTx(tx, session.activeTenantId, v.productId);
     const candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, v.fromWarehouseId, v.productId);
@@ -264,8 +275,28 @@ export async function transferStockBetweenWarehouses(
       meta,
     });
 
-    return { transferredQty: alloc.allocatedBaseQty, batchCount: alloc.slices.length };
+    return {
+      result: { transferredQty: alloc.allocatedBaseQty, batchCount: alloc.slices.length },
+      toWhName: toWh?.warehouseName ?? "Van",
+      assignedVehicleUserId: toWh?.assignedVehicleUserId ?? null,
+      productName: prodRow?.productName ?? "SKU",
+    };
   });
+
+  if (txOut.assignedVehicleUserId) {
+    scheduleNotificationsAfter(() =>
+      emitVanStockTransferNotification({
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        toWarehouseId: v.toWarehouseId,
+        toWarehouseName: txOut.toWhName,
+        assignedVehicleUserId: txOut.assignedVehicleUserId,
+        productName: txOut.productName,
+        transferredQty: txOut.result.transferredQty,
+      })
+    );
+  }
+  return txOut.result;
 }
 
 export async function getActiveReservationsSumInTx(

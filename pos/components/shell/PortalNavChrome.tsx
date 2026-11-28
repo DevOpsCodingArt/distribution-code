@@ -87,7 +87,10 @@ export function PortalNavChrome({
 
           <div className="shrink-0 flex items-center gap-2">
             {showBell ? (
-              <NotificationBell initialSummary={initialNotifications} />
+              <NotificationBell
+                initialSummary={initialNotifications}
+                scopeKey={`${session.activeTenantId}:${session.userId}`}
+              />
             ) : null}
             {showMobileAccountHeaderIcon && accountTab ? (
               <Link

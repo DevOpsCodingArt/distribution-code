@@ -54,15 +54,19 @@ async function loadLogsPayload(
 export function AuditLogsShell({
   initialData,
   initialEntityId = "",
+  initialTab = "AUDIT",
 }: {
   initialData: AuditLogsWorkspacePayload;
   initialEntityId?: string;
+  initialTab?: LogTab;
 }): ReactElement {
   const apiUrl = initialEntityId
     ? `/api/company/logs?entityId=${encodeURIComponent(initialEntityId)}`
-    : ROUTE_API_PREFETCH_MAP["/company/logs"];
+    : initialTab === "SESSIONS"
+      ? "/api/company/logs?tab=SESSIONS"
+      : ROUTE_API_PREFETCH_MAP["/company/logs"];
   const { data, setData } = useWorkspaceQuery({ apiUrl, initialData });
-  const [activeTab, setActiveTab] = useState<LogTab>("AUDIT");
+  const [activeTab, setActiveTab] = useState<LogTab>(initialTab);
   const [query, setQuery] = useState<FilterQuery>(() => ({
     range: "ALL",
     module: "ALL",
@@ -77,7 +81,9 @@ export function AuditLogsShell({
   const searchRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const debounceRef = useRef<number | null>(null);
-  const sessionsLoadedRef = useRef<boolean>(initialData.sessions.length > 0);
+  const sessionsLoadedRef = useRef<boolean>(
+    initialTab === "SESSIONS" || initialData.sessions.length > 0
+  );
 
   function ensureSessionsLoaded(): void {
     if (sessionsLoadedRef.current) return;

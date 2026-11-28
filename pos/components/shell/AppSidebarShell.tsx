@@ -201,7 +201,16 @@ export function AppSidebarShell({
           onOpen={() => setIsMobileOpen(true)}
           onClose={() => setIsMobileOpen(false)}
           headerActionsSlot={
-            <NotificationBell initialSummary={initialNotifications} />
+            <>
+              <NotificationBell
+                initialSummary={initialNotifications}
+                scopeKey={`${session.activeTenantId}:${session.userId}`}
+              />
+              <ShellActions
+                activeTenantId={session.activeTenantId}
+                availableTenants={session.availableTenants}
+              />
+            </>
           }
           footerSlot={
             <SidebarIdentityFooter session={session} collapsed={false} />
@@ -273,7 +282,10 @@ export function AppSidebarShell({
                 {activeTab?.label ?? shellTitle}
               </span>
             </p>
-            <NotificationBell initialSummary={initialNotifications} />
+            <NotificationBell
+              initialSummary={initialNotifications}
+              scopeKey={`${session.activeTenantId}:${session.userId}`}
+            />
           </div>
 
           <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 sm:p-6">

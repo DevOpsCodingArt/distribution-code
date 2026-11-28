@@ -8,6 +8,8 @@ import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
 import { fromCents, fromScale4, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
 import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
+import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
+import { emitSaleOrOrderNotifications, type PreemptedOrderSummary } from "@/lib/notifications/emit-sales-orders";
 import {
   ensureWalkInCustomerInTx,
   finalizeImmediateInvoiceInTx,
@@ -65,7 +67,7 @@ export async function createSaleOrOrder(
   if (!parsed.ok) throw new SalesDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
 
-  return withTenantContext(session.activeTenantId, async (tx) => {
+  const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
     const lockedVanId = await findAssignedVanWarehouseIdInTx(tx, session.activeTenantId, session.userId);
     const perms = buildSalesPermissions(session, lockedVanId);
 
@@ -248,6 +250,7 @@ export async function createSaleOrOrder(
     });
 
     const lockExpiry = new Date(Date.now() + (rules?.softLockExpiryMinutes ?? 240) * 60_000);
+    const preemptedByOrder = new Map<string, PreemptedOrderSummary>();
     await Promise.all(
       preparedLines.map(async (line) => {
         await sweepExpiredSoftLocksInTx(tx, session.activeTenantId, line.productId);
@@ -255,7 +258,8 @@ export async function createSaleOrOrder(
         let alloc = allocateFefoBatches(candidates, line.baseQtyStr, rules?.strictFefoEnabled ?? true);
 
         if (toScale4(alloc.shortfallBaseQty) > BI_ZERO && v.mode === "DESK_SALE" && v.allowPosPreempt && perms.canPreemptSoftLock) {
-          await preemptLocksForProductInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, neededScale4: toScale4(alloc.shortfallBaseQty), actorUserId: session.userId, reason: v.overrideReason });
+          const pre = await preemptLocksForProductInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, neededScale4: toScale4(alloc.shortfallBaseQty), actorUserId: session.userId, reason: v.overrideReason });
+          for (const o of pre.preemptedOrders) preemptedByOrder.set(o.orderId, o);
           candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, line.productId);
           alloc = allocateFefoBatches(candidates, line.baseQtyStr, rules?.strictFefoEnabled ?? true);
         }
@@ -280,19 +284,10 @@ export async function createSaleOrOrder(
         );
 
         await tx.insert(salesOrderLines).values({
-          tenantId: session.activeTenantId,
-          salesOrderId: order.id,
-          productId: line.productId,
-          allocatedBatchId: primaryBatchId,
-          orderedUom: line.orderedUom,
-          orderedQty: line.orderedQty,
-          orderedBaseQty: line.baseQtyStr,
-          standardTierUnitPrice: line.stdPrice,
-          negotiatedUnitPrice: line.stdPrice,
-          minFloorPriceSnapshot: line.floorPrice,
-          effectiveNetUnitPriceAfterScheme: line.effectiveUnitStr,
-          distributorFundedDiscountAmount: fromCents(line.lineDiscountCents),
-          lineNetTotal: fromCents(line.lineNetCents),
+          tenantId: session.activeTenantId, salesOrderId: order.id, productId: line.productId, allocatedBatchId: primaryBatchId,
+          orderedUom: line.orderedUom, orderedQty: line.orderedQty, orderedBaseQty: line.baseQtyStr,
+          standardTierUnitPrice: line.stdPrice, negotiatedUnitPrice: line.stdPrice, minFloorPriceSnapshot: line.floorPrice,
+          effectiveNetUnitPriceAfterScheme: line.effectiveUnitStr, distributorFundedDiscountAmount: fromCents(line.lineDiscountCents), lineNetTotal: fromCents(line.lineNetCents),
         });
       })
     );
@@ -300,45 +295,36 @@ export async function createSaleOrOrder(
     const invOut =
       v.mode === "DESK_SALE" || v.mode === "VAN_SALE"
         ? await finalizeImmediateInvoiceInTx(tx, {
-            tenantId: session.activeTenantId,
-            actorUserId: session.userId,
-            mode: v.mode,
-            orderId: order.id,
-            customerId: cust.id,
-            customerName: cust.shopOrBuyerName,
-            customerBalance: cust.currentOutstandingBalance,
-            grossTotalCents,
-            totalDiscountCents,
-            netTotalCents,
-            cashCents,
-            cardCents,
-            creditDeltaCents,
-            totalCogsCents,
+            tenantId: session.activeTenantId, actorUserId: session.userId, mode: v.mode, orderId: order.id,
+            customerId: cust.id, customerName: cust.shopOrBuyerName, customerBalance: cust.currentOutstandingBalance,
+            grossTotalCents, totalDiscountCents, netTotalCents, cashCents, cardCents, creditDeltaCents, totalCogsCents,
           })
         : null;
 
+    const netStr = fromCents(netTotalCents);
     await writeSalesAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
+      tenantId: session.activeTenantId, actorUserId: session.userId,
       actionType: v.mode === "BOOK_ORDER" ? "BOOK_SALES_ORDER" : v.mode === "VAN_SALE" ? "COMPLETE_VAN_SALE" : "COMPLETE_DESK_SALE",
-      entityTable: "sales_orders",
-      entityId: order.id,
+      entityTable: "sales_orders", entityId: order.id,
       newValues: {
-        orderNumber,
-        invoiceNumber: invOut?.invoiceNumber ?? null,
-        mode: v.mode,
-        customerId: cust.id,
-        warehouseId: wh.id,
-        grossTotalAmount: fromCents(grossTotalCents),
-        totalDiscountAmount: fromCents(totalDiscountCents),
-        billDiscountType: v.billDiscountType,
-        netPayableAmount: fromCents(netTotalCents),
-        creditGateStatus,
-        managerPinOverride: Boolean(managerPinUserId),
+        orderNumber, invoiceNumber: invOut?.invoiceNumber ?? null, mode: v.mode, customerId: cust.id, warehouseId: wh.id,
+        grossTotalAmount: fromCents(grossTotalCents), totalDiscountAmount: fromCents(totalDiscountCents),
+        billDiscountType: v.billDiscountType, netPayableAmount: netStr, creditGateStatus, managerPinOverride: Boolean(managerPinUserId),
       },
       meta,
     });
 
-    return { orderId: order.id, orderNumber, invoiceId: invOut?.invoiceId ?? null, invoiceNumber: invOut?.invoiceNumber ?? null, creditGateStatus, netPayableAmount: fromCents(netTotalCents) };
+    return {
+      result: { orderId: order.id, orderNumber, invoiceId: invOut?.invoiceId ?? null, invoiceNumber: invOut?.invoiceNumber ?? null, creditGateStatus, netPayableAmount: netStr },
+      notif: {
+        tenantId: session.activeTenantId, actorUserId: session.userId, actorName: session.fullName, mode: v.mode,
+        orderId: order.id, orderNumber, customerId: cust.id, customerName: cust.shopOrBuyerName, isWalkIn: v.isWalkIn,
+        warehouseId: wh.id, warehouseName: wh.warehouseName, netPayableAmount: netStr, creditGateStatus,
+        managerPinUserId, floorBreachedByPin, preemptedOrders: [...preemptedByOrder.values()], deductedProductIds: productIds,
+      },
+    };
   });
+
+  scheduleNotificationsAfter(() => emitSaleOrOrderNotifications(txOut.notif));
+  return txOut.result;
 }

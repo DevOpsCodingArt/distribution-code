@@ -12,15 +12,35 @@ import { UserOverridesPanel } from "./UserOverridesPanel";
 
 type RbacTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
 
-export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspacePayload }): ReactElement {
-  const { data, setData } = useWorkspaceQuery({
-    apiUrl: initialData.permissions.canManageRbac
+function resolveInitialRbacTab(
+  initialTab: RbacTab | undefined,
+  canManageRbac: boolean
+): { resolvedInitialTab: RbacTab; apiUrl: string } {
+  let resolvedInitialTab: RbacTab = canManageRbac ? "GROUPS" : "APPROVALS";
+  if (initialTab === "APPROVALS") resolvedInitialTab = "APPROVALS";
+  else if (initialTab === "OVERRIDES" && canManageRbac) resolvedInitialTab = "OVERRIDES";
+  const apiUrl =
+    resolvedInitialTab === "GROUPS"
       ? ROUTE_API_PREFETCH_MAP["/company/rbac"]
-      : "/api/company/rbac?tab=APPROVALS",
-    initialData,
-  });
+      : `/api/company/rbac?tab=${resolvedInitialTab}`;
+  return { resolvedInitialTab, apiUrl };
+}
+
+export function RbacWorkspaceShell({
+  initialData,
+  initialTab,
+}: {
+  initialData: RbacWorkspacePayload;
+  initialTab?: RbacTab;
+}): ReactElement {
+  const { resolvedInitialTab, apiUrl } = resolveInitialRbacTab(
+    initialTab,
+    initialData.permissions.canManageRbac
+  );
+
+  const { data, setData } = useWorkspaceQuery({ apiUrl, initialData });
   const canManageRbac = data.permissions.canManageRbac;
-  const [activeTab, setActiveTab] = useState<RbacTab>(() => (initialData.permissions.canManageRbac ? "GROUPS" : "APPROVALS"));
+  const [activeTab, setActiveTab] = useState<RbacTab>(resolvedInitialTab);
   const [groupDrawer, setGroupDrawer] = useState<{
     open: boolean;
     editing: PermissionGroupDto | null;
@@ -28,8 +48,7 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   }>({ open: false, editing: null, cloneFrom: null });
   const [busy, setBusy] = useState(false);
   const loadedTabsRef = useRef<Record<string, boolean>>({
-    GROUPS: initialData.permissions.canManageRbac,
-    APPROVALS: !initialData.permissions.canManageRbac,
+    [resolvedInitialTab]: true,
   });
 
   function ensureRbacTabLoaded(tab: RbacTab): void {
@@ -107,9 +126,9 @@ export function RbacWorkspaceShell({ initialData }: { initialData: RbacWorkspace
   const mobileKpis: MobileKpiItem[] = [
     ...(canManageRbac
       ? [
-          { id: "grp", label: "Perm Groups", value: String(data.kpis.groupsCount), sub: "Templates", onClick: () => selectTab("GROUPS") },
-          { id: "ovr", label: "Overrides", value: String(data.kpis.usersWithOverridesCount), sub: "Custom grants/denies", valueClass: "text-primary", onClick: () => selectTab("OVERRIDES") },
-        ]
+        { id: "grp", label: "Perm Groups", value: String(data.kpis.groupsCount), sub: "Templates", onClick: () => selectTab("GROUPS") },
+        { id: "ovr", label: "Overrides", value: String(data.kpis.usersWithOverridesCount), sub: "Custom grants/denies", valueClass: "text-primary", onClick: () => selectTab("OVERRIDES") },
+      ]
       : []),
     { id: "app", label: "Pending Approvals", value: String(data.kpis.pendingApprovalsCount), sub: "Maker-checker queue", valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => selectTab("APPROVALS") },
   ];

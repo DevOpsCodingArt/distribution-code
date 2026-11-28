@@ -39,16 +39,22 @@ export async function ensureWalkInCustomerInTx(tx: DatabaseTransaction, tenantId
 export async function preemptLocksForProductInTx(
   tx: DatabaseTransaction,
   params: { tenantId: string; warehouseId: string; productId: string; neededScale4: bigint; actorUserId: string; reason: string | null }
-): Promise<bigint> {
+): Promise<{
+  freed: bigint;
+  preemptedOrders: Array<{ orderId: string; orderNumber: string; bookedByUserId: string | null }>;
+}> {
   const activeLocks = await tx
     .select({
       id: stockReservations.id,
       salesOrderId: stockReservations.salesOrderId,
+      orderNumber: salesOrders.orderNumber,
+      bookedByUserId: salesOrders.bookedByUserId,
       batchId: stockReservations.batchId,
       reservedBaseQty: stockReservations.reservedBaseQty,
     })
     .from(stockReservations)
     .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
+    .innerJoin(salesOrders, eq(stockReservations.salesOrderId, salesOrders.id))
     .where(
       and(
         eq(stockReservations.tenantId, params.tenantId),
@@ -80,7 +86,17 @@ export async function preemptLocksForProductInTx(
       await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
     })
   );
-  return freed;
+  const byOrder = new Map<string, { orderId: string; orderNumber: string; bookedByUserId: string | null }>();
+  for (const lock of toPreempt) {
+    if (!byOrder.has(lock.salesOrderId)) {
+      byOrder.set(lock.salesOrderId, {
+        orderId: lock.salesOrderId,
+        orderNumber: lock.orderNumber,
+        bookedByUserId: lock.bookedByUserId,
+      });
+    }
+  }
+  return { freed, preemptedOrders: [...byOrder.values()] };
 }
 
 export async function finalizeImmediateInvoiceInTx(

@@ -11,8 +11,10 @@ import {
   type ReactElement,
 } from "react";
 import {
+  ensureBellScope,
   getBellSnapshot,
-  publishBellSummary,
+  markAllBellReadLocally,
+  markBellItemReadLocally,
   subscribeBellStore,
 } from "@/lib/notifications/bell-store";
 import type {
@@ -22,6 +24,7 @@ import type {
 
 interface NotificationBellProps {
   initialSummary: NotificationSummaryDto;
+  scopeKey?: string;
 }
 
 function getSeverityDotClass(severity: NotificationItemDto["severity"]): string {
@@ -150,6 +153,7 @@ function NotificationDropdownList({
 
 export function NotificationBell({
   initialSummary,
+  scopeKey,
 }: NotificationBellProps): ReactElement {
   const router = useRouter();
   const pathname = usePathname();
@@ -162,6 +166,12 @@ export function NotificationBell({
   const [filterMode, setFilterMode] = useState<"all" | "unread">("all");
   const [isBusy, setIsBusy] = useState<boolean>(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (scopeKey) {
+      ensureBellScope(scopeKey);
+    }
+  }, [scopeKey]);
 
   const handleOutsideClick = useEffectEvent((event: MouseEvent) => {
     if (!isOpen || !(event.target instanceof Node)) return;
@@ -182,10 +192,7 @@ export function NotificationBell({
     setIsBusy(true);
     const res = await fetch("/api/notifications/read-all", { method: "POST" }).catch(() => null);
     if (res?.ok) {
-      publishBellSummary({
-        unreadTotal: 0,
-        items: summary.items.map((item) => ({ ...item, isRead: true })),
-      });
+      markAllBellReadLocally();
     }
     setIsBusy(false);
   }
@@ -193,12 +200,7 @@ export function NotificationBell({
   function handleOpenItem(item: NotificationItemDto): void {
     setIsOpen(false);
     if (!item.isRead) {
-      publishBellSummary({
-        unreadTotal: Math.max(0, summary.unreadTotal - item.aggregateCount),
-        items: summary.items.map((row) =>
-          row.id === item.id ? { ...row, isRead: true } : row
-        ),
-      });
+      markBellItemReadLocally(item.id, item.aggregateCount);
       void fetch(`/api/notifications/${item.id}/read`, { method: "PATCH" }).catch(
         () => {}
       );

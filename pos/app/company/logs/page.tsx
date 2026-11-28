@@ -14,19 +14,28 @@ async function AuditLogsWorkspaceData({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<ReactElement> {
   const path = "/company/logs";
-  const { initialData, filters } = await profileSsrPage(path, async () => {
+  const { initialData, filters, initialTab } = await profileSsrPage(path, async () => {
     const [session, rawSp] = await Promise.all([
       requirePageSession(getRoutePermissionByPath(path)?.requiredPermissions, path),
       searchParams,
     ]);
     const parsedFilters = parseAuditFiltersFromSearchParams(rawSp);
+    const rawTab = typeof rawSp.tab === "string" ? rawSp.tab.toUpperCase() : "";
+    const tab: "AUDIT" | "SESSIONS" = rawTab === "SESSIONS" ? "SESSIONS" : "AUDIT";
     return {
-      initialData: await getAuditLogsWorkspaceData(session, parsedFilters, { tab: "AUDIT" }),
+      initialData: await getAuditLogsWorkspaceData(session, parsedFilters, { tab }),
       filters: parsedFilters,
+      initialTab: tab,
     };
   });
 
-  return <AuditLogsShell initialData={initialData} initialEntityId={filters.entityId ?? ""} />;
+  return (
+    <AuditLogsShell
+      initialData={initialData}
+      initialEntityId={filters.entityId ?? ""}
+      initialTab={initialTab}
+    />
+  );
 }
 
 export default function CompanyLogsPage({

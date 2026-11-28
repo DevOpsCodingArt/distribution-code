@@ -1,4 +1,5 @@
 import type { BuyerTier, ExpiryTier, UomLevel } from "@/lib/company/inventory/inventory-types";
+import { refreshBellNow } from "@/lib/notifications/bell-store";
 import { toast } from "@/lib/ui/toast";
 
 export const UOM_OPTIONS: Array<{ value: UomLevel; label: string }> = [
@@ -72,6 +73,7 @@ export async function runStorefrontAction(
   try {
     const message = await action();
     toast.success(message);
+    if (typeof window !== "undefined") window.setTimeout(() => refreshBellNow(), 400);
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";

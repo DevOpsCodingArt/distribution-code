@@ -5,6 +5,7 @@ import type {
   PaymentMode,
   PdcChequeStatus,
 } from "@/lib/company/finance/finance-types";
+import { refreshBellNow } from "@/lib/notifications/bell-store";
 import { toast } from "@/lib/ui/toast";
 
 export const PKR_DENOMS = [5000, 1000, 500, 100, 50, 20, 10, 1] as const;
@@ -109,6 +110,7 @@ export async function runFinanceAction(
   try {
     const message = await action();
     toast.success(message);
+    if (typeof window !== "undefined") window.setTimeout(() => refreshBellNow(), 400);
     out = { ok: true };
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Operation failed.";
