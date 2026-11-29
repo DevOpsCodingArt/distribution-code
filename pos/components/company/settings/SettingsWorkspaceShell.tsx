@@ -99,6 +99,14 @@ export function SettingsWorkspaceShell({
     { id: "ANNOUNCEMENTS", label: "Ticker Announcements", visible: data.permissions.canManageAnnouncements },
   ];
 
+  const profileSyncKey = `${data.profile.fullName}|${data.profile.email ?? ""}|${data.profile.avatarUrl ?? ""}|${data.profile.preferredLocale}`;
+  const companySyncKey = data.company
+    ? `${data.company.tradeName}|${data.company.legalName}|${data.company.taxRegistrationNumber ?? ""}|${data.company.salesTaxNumber ?? ""}`
+    : "";
+  const brandingSyncKey = data.company
+    ? `${data.brand?.displayBrandName ?? ""}|${data.brand?.primaryLogoUrl ?? ""}|${data.brand?.secondaryLogoUrl ?? ""}|${data.brand?.themePrimaryHex ?? ""}|${data.brand?.themeSecondaryHex ?? ""}|${data.brand?.customDomain ?? ""}|${data.brand?.enablePosCounter ?? true}|${data.brand?.enableOrderTakerSfa ?? true}|${data.brand?.enableB2bRetailerPortal ?? true}|${data.brand?.enableB2cEndUserPortal ?? true}|${data.brand?.enableCompanyDepotHub ?? true}|${data.brand?.receiptHeaderText ?? ""}|${data.brand?.receiptFooterText ?? ""}|${data.brand?.invoiceTermsText ?? ""}|${data.company.workflowRulesConfig.softLockExpiryMinutes}|${data.company.workflowRulesConfig.strictFefoEnabled}|${data.company.workflowRulesConfig.creditLimitHardBlock}`
+    : "";
+
   return (
     <section className="space-y-3.5 sm:space-y-5">
       <div>
@@ -119,6 +127,7 @@ export function SettingsWorkspaceShell({
 
       {activeTab === "PROFILE" && (
         <ProfileSecurityPanel
+          key={profileSyncKey}
           profile={data.profile}
           mySessions={data.mySessions}
           busy={busy}
@@ -130,6 +139,7 @@ export function SettingsWorkspaceShell({
 
       {activeTab === "COMPANY" && data.company && (
         <CompanyBranchesPanel
+          key={companySyncKey}
           company={data.company}
           branches={data.branches}
           divisions={data.divisions}
@@ -146,6 +156,7 @@ export function SettingsWorkspaceShell({
 
       {activeTab === "BRANDING" && data.company && (
         <BrandingRulesPanel
+          key={brandingSyncKey}
           company={data.company}
           brand={data.brand}
           busy={busy}

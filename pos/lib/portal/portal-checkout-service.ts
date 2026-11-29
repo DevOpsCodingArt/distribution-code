@@ -119,7 +119,8 @@ export async function checkoutPortalCart(
     );
 
     const strictFefo = tenantRows[0]?.rules?.strictFefoEnabled ?? true;
-    const softLockExpiresAt = new Date(Date.now() + 180 * 60 * 1000);
+    const softLockMinutes = tenantRows[0]?.rules?.softLockExpiryMinutes ?? 240;
+    const softLockExpiresAt = new Date(Date.now() + softLockMinutes * 60_000);
     let grossTotalCents = BI_ZERO;
     const preparedLines: Array<{
       productId: string;

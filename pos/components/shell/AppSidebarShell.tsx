@@ -6,13 +6,13 @@ import {
   useEffectEvent,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
   type ReactElement,
   type ReactNode,
 } from "react";
 import { isSidebarTabActive, type SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { AppQueryProvider } from "@/lib/client/query-provider";
+import { buildTenantThemeVars } from "@/lib/client/tenant-theme-vars";
 import type {
   AnnouncementItemDto,
   NotificationSummaryDto,
@@ -21,6 +21,7 @@ import { AnnouncementTickerBar } from "@/components/notifications/AnnouncementTi
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { MobileSidebarChrome } from "./MobileSidebarChrome";
 import { ShellActions } from "./ShellActions";
+import { ShellMediaBadge } from "./ShellMediaBadge";
 import { UtilityIcon } from "./SidebarIcons";
 import { SidebarNavList } from "./SidebarNavList";
 
@@ -89,9 +90,13 @@ function SidebarIdentityFooter({
     <div className="p-3 border-t border-sidebar-border space-y-3">
       {!collapsed ? (
         <div className="flex items-center gap-2.5">
-          <span className="w-8 h-8 rounded-full shrink-0 border border-sidebar-border bg-sidebar-accent text-sidebar-foreground flex items-center justify-center text-[11px] font-semibold">
-            {userInitials}
-          </span>
+          <ShellMediaBadge
+            mediaKey={session.avatarUrl}
+            fallbackText={userInitials}
+            alt={session.fullName}
+            variant="avatar"
+            className="w-8 h-8"
+          />
           <div className="min-w-0">
             <p className="text-xs font-medium text-sidebar-foreground truncate">
               {session.fullName}
@@ -101,7 +106,18 @@ function SidebarIdentityFooter({
             </p>
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div className="flex justify-center">
+          <ShellMediaBadge
+            mediaKey={session.avatarUrl}
+            fallbackText={userInitials}
+            alt={session.fullName}
+            title={`${session.fullName} (${session.roleType})`}
+            variant="avatar"
+            className="w-8 h-8"
+          />
+        </div>
+      )}
 
       <ShellActions
         activeTenantId={session.activeTenantId}
@@ -165,14 +181,14 @@ export function AppSidebarShell({
     window.dispatchEvent(new Event(COLLAPSE_EVENT));
   }
 
-  const themeVars = {
-    "--primary": session.brandConfig.themePrimaryHex,
-    "--primary-hover": session.brandConfig.themePrimaryHex,
-    "--ring": session.brandConfig.themePrimaryHex,
-    "--secondary": session.brandConfig.themeSecondaryHex,
-  } as CSSProperties;
+  const themeVars = buildTenantThemeVars(
+    session.brandConfig.themePrimaryHex,
+    session.brandConfig.themeSecondaryHex
+  );
 
   const brandName = session.brandConfig.displayBrandName;
+  const brandLogoUrl =
+    session.brandConfig.primaryLogoUrl ?? session.brandConfig.secondaryLogoUrl ?? null;
   const brandInitial = brandName.slice(0, 1).toUpperCase();
   const activeTab =
     tabs.find((tab) => isSidebarTabActive(pathname, tab.href)) ?? tabs[0];
@@ -191,6 +207,7 @@ export function AppSidebarShell({
       <div className="flex-1 min-h-0 flex flex-col md:flex-row min-w-0">
         <MobileSidebarChrome
           brandName={brandName}
+          brandLogoUrl={brandLogoUrl}
           brandInitial={brandInitial}
           contextLabel={contextLabel}
           shellTitle={shellTitle}
@@ -218,9 +235,14 @@ export function AppSidebarShell({
         >
           <div className="p-3 border-b border-sidebar-border flex items-center justify-between gap-2 min-h-[60px]">
             <div className="flex items-center gap-2.5 min-w-0 mx-auto md:mx-0">
-              <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
-                {brandInitial}
-              </span>
+              <ShellMediaBadge
+                mediaKey={brandLogoUrl}
+                fallbackText={brandInitial}
+                alt={brandName}
+                title={brandName}
+                variant="brand"
+                className="w-8 h-8 rounded-sm"
+              />
               {!isCollapsed ? (
                 <div className="min-w-0">
                   <p className="text-sm font-semibold truncate">{brandName}</p>

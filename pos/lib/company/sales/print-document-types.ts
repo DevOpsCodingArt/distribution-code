@@ -3,6 +3,7 @@ import type { UomLevel } from "./sales-types";
 export interface PrintBrandHeaderDto {
   displayBrandName: string;
   primaryLogoUrl: string | null;
+  secondaryLogoUrl: string | null;
   branchName: string;
   branchCity: string;
   branchAddress: string | null;

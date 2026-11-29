@@ -5,11 +5,13 @@ import {
   type SidebarTabItem,
 } from "@/config/sidebar-tabs";
 import { IntentPrefetchLink } from "./IntentPrefetchLink";
+import { ShellMediaBadge } from "./ShellMediaBadge";
 import { SidebarNavIcon, UtilityIcon } from "./SidebarIcons";
 import { SidebarNavList } from "./SidebarNavList";
 
 interface MobileSidebarChromeProps {
   brandName: string;
+  brandLogoUrl: string | null;
   brandInitial: string;
   contextLabel: string;
   shellTitle: string;
@@ -25,6 +27,7 @@ interface MobileSidebarChromeProps {
 
 export function MobileSidebarChrome({
   brandName,
+  brandLogoUrl,
   brandInitial,
   contextLabel,
   shellTitle,
@@ -47,9 +50,13 @@ export function MobileSidebarChrome({
     <>
       <header className="md:hidden shrink-0 relative z-30 min-h-[52px] flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border bg-card">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-8 h-8 rounded-lg shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs">
-            {brandInitial}
-          </span>
+          <ShellMediaBadge
+            mediaKey={brandLogoUrl}
+            fallbackText={brandInitial}
+            alt={brandName}
+            variant="brand"
+            className="w-8 h-8 rounded-lg"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <p className="text-sm font-semibold text-foreground truncate">
@@ -82,11 +89,20 @@ export function MobileSidebarChrome({
           />
           <aside className="relative z-10 w-full max-h-[88dvh] flex flex-col border-t border-sidebar-border bg-sidebar text-sidebar-foreground rounded-t-2xl pb-safe shadow-2xl">
             <div className="px-4 py-3 border-b border-sidebar-border flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">{brandName}</p>
-                <p className="text-[11px] text-sidebar-muted truncate">
-                  {shellTitle} · {contextLabel}
-                </p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShellMediaBadge
+                  mediaKey={brandLogoUrl}
+                  fallbackText={brandInitial}
+                  alt={brandName}
+                  variant="brand"
+                  className="w-8 h-8 rounded-lg"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold truncate">{brandName}</p>
+                  <p className="text-[11px] text-sidebar-muted truncate">
+                    {shellTitle} · {contextLabel}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

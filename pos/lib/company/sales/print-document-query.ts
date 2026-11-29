@@ -68,6 +68,7 @@ export async function getPrintableDocumentData(
     const brand: PrintBrandHeaderDto = {
       displayBrandName: brandRow?.displayBrandName ?? session.activeTenantTradeName,
       primaryLogoUrl: brandRow?.primaryLogoUrl ?? null,
+      secondaryLogoUrl: brandRow?.secondaryLogoUrl ?? null,
       branchName: branchRow?.branchName ?? session.activeBranchName ?? "Head Office",
       branchCity: branchRow?.city ?? "",
       branchAddress: branchRow?.address ?? null,

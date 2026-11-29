@@ -1,10 +1,11 @@
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   PORTAL_NAV_TABS,
   filterVisibleSidebarTabs,
 } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { AppQueryProvider } from "@/lib/client/query-provider";
+import { buildTenantThemeVars } from "@/lib/client/tenant-theme-vars";
 import type {
   AnnouncementItemDto,
   NotificationSummaryDto,
@@ -30,12 +31,10 @@ export function PortalShell({
   initialAnnouncements = [],
   children,
 }: PortalShellProps): ReactElement {
-  const themeVars = {
-    "--primary": session.brandConfig.themePrimaryHex,
-    "--primary-hover": session.brandConfig.themePrimaryHex,
-    "--ring": session.brandConfig.themePrimaryHex,
-    "--secondary": session.brandConfig.themeSecondaryHex,
-  } as CSSProperties;
+  const themeVars = buildTenantThemeVars(
+    session.brandConfig.themePrimaryHex,
+    session.brandConfig.themeSecondaryHex
+  );
 
   const isPortalChannelDisabled =
     (session.roleType === "B2B_RETAILER_BUYER" && !session.brandConfig.enableB2bRetailerPortal) ||

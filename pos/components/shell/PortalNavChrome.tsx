@@ -9,6 +9,7 @@ import type { HydratedSessionPayload } from "@/lib/auth/session";
 import type { NotificationSummaryDto } from "@/lib/notifications/types";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { ShellActions } from "./ShellActions";
+import { ShellMediaBadge } from "./ShellMediaBadge";
 import { SidebarNavIcon } from "./SidebarIcons";
 
 interface PortalNavChromeProps {
@@ -43,7 +44,15 @@ export function PortalNavChrome({
     return () => window.removeEventListener(PORTAL_CART_EVENT, onCount);
   }, []);
   const brandName = session.brandConfig.displayBrandName;
+  const brandLogoUrl =
+    session.brandConfig.primaryLogoUrl ?? session.brandConfig.secondaryLogoUrl ?? null;
   const brandInitial = brandName.slice(0, 1).toUpperCase();
+  const userInitials =
+    session.fullName
+      .split(" ")
+      .slice(0, 2)
+      .map((part) => part.slice(0, 1).toUpperCase())
+      .join("") || "U";
   const modeLabel =
     session.roleType === "B2C_END_USER_BUYER"
       ? "Shopfront (MRP)"
@@ -59,9 +68,13 @@ export function PortalNavChrome({
         <div className="max-w-7xl mx-auto px-3 sm:px-6 min-h-[52px] md:h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-6 min-w-0">
             <Link href="/portal" className="flex items-center gap-3 min-w-0">
-              <span className="w-8 h-8 rounded-sm shrink-0 bg-primary text-primary-foreground flex items-center justify-center font-bold text-sm">
-                {brandInitial}
-              </span>
+              <ShellMediaBadge
+                mediaKey={brandLogoUrl}
+                fallbackText={brandInitial}
+                alt={brandName}
+                variant="brand"
+                className="w-8 h-8 rounded-sm"
+              />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-foreground truncate">
                   {brandName}
@@ -121,7 +134,33 @@ export function PortalNavChrome({
                     : "border-border bg-card text-foreground hover:bg-card-hover"
                 }`}
               >
-                <SidebarNavIcon name="account" className="w-4 h-4" />
+                {session.avatarUrl ? (
+                  <ShellMediaBadge
+                    mediaKey={session.avatarUrl}
+                    fallbackText={userInitials}
+                    alt={session.fullName}
+                    variant="avatar"
+                    className="w-7 h-7"
+                  />
+                ) : (
+                  <SidebarNavIcon name="account" className="w-4 h-4" />
+                )}
+              </Link>
+            ) : null}
+            {session.avatarUrl ? (
+              <Link
+                href={accountTab?.href ?? "/portal/account"}
+                title={session.fullName}
+                aria-label={`${session.fullName} account`}
+                className="hidden md:inline-flex"
+              >
+                <ShellMediaBadge
+                  mediaKey={session.avatarUrl}
+                  fallbackText={userInitials}
+                  alt={session.fullName}
+                  variant="avatar"
+                  className="w-8 h-8"
+                />
               </Link>
             ) : null}
             <ShellActions

@@ -25,6 +25,7 @@ export interface PreloadedGlobalUser {
   fullName: string;
   email: string | null;
   phone: string | null;
+  avatarUrl?: string | null;
   isPlatformSuperAdmin: boolean;
   isActive: boolean;
 }
@@ -34,6 +35,7 @@ export interface HydratedSessionPayload {
   fullName: string;
   email: string | null;
   phone: string | null;
+  avatarUrl?: string | null;
   isPlatformSuperAdmin: boolean;
   membershipId: string;
   activeTenantId: string;
@@ -114,6 +116,7 @@ export function buildHydratedSessionPayload(params: {
     fullName: user.fullName,
     email: user.email,
     phone: user.phone,
+    avatarUrl: user.avatarUrl ?? null,
     isPlatformSuperAdmin: user.isPlatformSuperAdmin,
     membershipId: active.membershipId,
     activeTenantId: active.tenantId,

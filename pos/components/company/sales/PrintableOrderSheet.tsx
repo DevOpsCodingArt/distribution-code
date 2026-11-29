@@ -1,27 +1,43 @@
 "use client";
 
+import Image from "next/image";
 import type { ReactElement } from "react";
 import type { PrintableOrderDocDto } from "@/lib/company/sales/print-document-query";
 import { shortUomLabel } from "@/lib/core-engine/uom-engine";
+import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { formatQty, formatRs } from "./sales-format";
 
 export type PrintPaperFormat = "A4" | "THERMAL_80MM";
+
+function formatTaxLine(ntn: string | null, strn: string | null): string {
+  return [ntn ? `NTN: ${ntn}` : null, strn ? `STRN: ${strn}` : null].filter(Boolean).join(" · ");
+}
 
 function ClassicBillHeader({ doc }: { doc: PrintableOrderDocDto }): ReactElement {
   const docTitle = doc.invoiceNumber ? "TAX / SALE / CASH / CREDIT INVOICE" : "SALES ORDER / DELIVERY CHALLAN";
   const addressLine = [doc.brand.branchAddress, doc.brand.branchCity, doc.brand.branchPhone ? `Ph: ${doc.brand.branchPhone}` : null]
     .filter(Boolean)
     .join(" · ");
+  const taxLine = formatTaxLine(doc.brand.taxRegistrationNumber, doc.brand.salesTaxNumber);
   const subTitle = doc.brand.receiptHeaderText || `Auth. Distributor · ${doc.brand.branchName}`;
+  const logoSrc = doc.brand.primaryLogoUrl ? buildMediaViewUrl(doc.brand.primaryLogoUrl) : "";
 
   return (
     <div className="px-4 pb-3 pt-3.5 text-center">
       <p className="text-[10px] font-bold uppercase tracking-wider">{docTitle}</p>
-      <h2 className="mt-1 text-xl font-black uppercase tracking-tight leading-none">
-        {doc.brand.displayBrandName}
-      </h2>
+      <div className="mt-1.5 flex items-center justify-center gap-3">
+        {logoSrc ? (
+          <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-sm border border-receipt-border bg-receipt-paper">
+            <Image src={logoSrc} alt={doc.brand.displayBrandName} fill unoptimized sizes="44px" className="object-contain p-0.5" />
+          </div>
+        ) : null}
+        <h2 className="text-xl font-black uppercase tracking-tight leading-none">
+          {doc.brand.displayBrandName}
+        </h2>
+      </div>
       <p className="mt-1 text-[11px] font-semibold">{subTitle}</p>
       {addressLine && <p className="mt-0.5 text-[10px] font-medium text-muted-foreground">{addressLine}</p>}
+      {taxLine && <p className="mt-0.5 font-mono text-[10px] font-semibold text-receipt-ink">{taxLine}</p>}
     </div>
   );
 }
@@ -164,22 +180,38 @@ function ClassicBillLedgerTable({
 }
 
 function ClassicBillFooter({ doc }: { doc: PrintableOrderDocDto }): ReactElement {
+  const termsText = doc.brand.invoiceTermsText?.trim() ?? "";
+  const footerText = doc.brand.receiptFooterText?.trim() ?? "";
+
   return (
-    <div className="grid grid-cols-2 divide-x divide-receipt-border border-t-2 border-receipt-border text-[10px]">
-      <div className="px-3 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-bold">Bill Prepared by</span>
-          <span className="truncate font-mono">{doc.bookedByName}</span>
+    <div className="border-t-2 border-receipt-border text-[10px]">
+      {termsText ? (
+        <div className="border-b border-receipt-border px-3 py-1.5 text-[9.5px] leading-snug text-muted-foreground whitespace-pre-line">
+          <span className="font-bold text-receipt-ink">Terms: </span>
+          {termsText}
         </div>
-        <p className="mt-6 text-right text-[9px] text-muted-foreground">Sign ________________________</p>
-      </div>
-      <div className="px-3 py-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-bold">Authorised / Receiver</span>
-          <span className="text-[9px] text-muted-foreground">Name __________________</span>
+      ) : null}
+      <div className="grid grid-cols-2 divide-x divide-receipt-border">
+        <div className="px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold">Bill Prepared by</span>
+            <span className="truncate font-mono">{doc.bookedByName}</span>
+          </div>
+          <p className="mt-6 text-right text-[9px] text-muted-foreground">Sign ________________________</p>
         </div>
-        <p className="mt-6 text-right text-[9px] text-muted-foreground">Sign ________________________</p>
+        <div className="px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-bold">Authorised / Receiver</span>
+            <span className="text-[9px] text-muted-foreground">Name __________________</span>
+          </div>
+          <p className="mt-6 text-right text-[9px] text-muted-foreground">Sign ________________________</p>
+        </div>
       </div>
+      {footerText ? (
+        <div className="border-t border-receipt-border px-3 py-1.5 text-center text-[9.5px] font-medium text-muted-foreground whitespace-pre-line">
+          {footerText}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -193,11 +225,24 @@ function Thermal80mmOrderSlip({
 }): ReactElement {
   const showPrev = showKhataBalance && !doc.customer.isWalkIn;
   const finalTotal = showPrev ? doc.totals.grandTotalWithPrevious : doc.totals.netPayableAmount;
+  const thermalLogoKey = doc.brand.secondaryLogoUrl ?? doc.brand.primaryLogoUrl;
+  const thermalLogoSrc = thermalLogoKey ? buildMediaViewUrl(thermalLogoKey) : "";
+  const taxLine = formatTaxLine(doc.brand.taxRegistrationNumber, doc.brand.salesTaxNumber);
+  const headerText = doc.brand.receiptHeaderText?.trim() ?? "";
+  const footerText = doc.brand.receiptFooterText?.trim() ?? "";
+
   return (
     <div className="pos-print-80mm mx-auto w-full max-w-[320px] rounded-xl border border-receipt-border bg-receipt-paper p-4 font-mono text-[11px] text-receipt-ink">
       <div className="border-b border-dashed border-receipt-border pb-2 text-center">
+        {thermalLogoSrc ? (
+          <div className="relative mx-auto mb-1.5 h-10 w-24 overflow-hidden">
+            <Image src={thermalLogoSrc} alt={doc.brand.displayBrandName} fill unoptimized sizes="96px" className="object-contain" />
+          </div>
+        ) : null}
         <p className="text-sm font-bold uppercase">{doc.brand.displayBrandName}</p>
         <p className="text-[10px] text-muted-foreground">{doc.brand.branchName}</p>
+        {headerText ? <p className="mt-0.5 text-[10px] text-receipt-ink whitespace-pre-line">{headerText}</p> : null}
+        {taxLine ? <p className="mt-0.5 text-[9.5px] font-semibold text-muted-foreground">{taxLine}</p> : null}
       </div>
       <div className="space-y-0.5 border-b border-dashed border-receipt-border py-2 text-[10px]">
         <p><strong>Doc:</strong> {doc.invoiceNumber ?? doc.orderNumber} ({doc.documentDate})</p>
@@ -233,6 +278,11 @@ function Thermal80mmOrderSlip({
           <span>{formatRs(finalTotal)}</span>
         </div>
       </div>
+      {footerText ? (
+        <div className="border-t border-dashed border-receipt-border pt-2 text-center text-[10px] text-muted-foreground whitespace-pre-line">
+          {footerText}
+        </div>
+      ) : null}
     </div>
   );
 }

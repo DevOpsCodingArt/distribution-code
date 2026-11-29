@@ -28,6 +28,8 @@ export interface MembershipSummary {
 
 export interface BrandThemeSummary {
   displayBrandName: string;
+  primaryLogoUrl?: string | null;
+  secondaryLogoUrl?: string | null;
   themePrimaryHex: string;
   themeSecondaryHex: string;
   enablePosCounter: boolean;
@@ -68,11 +70,13 @@ export function computeEffectivePermissions(params: {
 }
 
 export function buildBrandThemeSummary(
-  brand: BrandThemeSummary | null | undefined,
+  brand: Partial<BrandThemeSummary> | null | undefined,
   fallbackBrandName: string
 ): BrandThemeSummary {
   return {
     displayBrandName: brand?.displayBrandName ?? fallbackBrandName,
+    primaryLogoUrl: brand?.primaryLogoUrl ?? null,
+    secondaryLogoUrl: brand?.secondaryLogoUrl ?? null,
     themePrimaryHex: brand?.themePrimaryHex ?? "#0284c7",
     themeSecondaryHex: brand?.themeSecondaryHex ?? "#0f172a",
     enablePosCounter: brand?.enablePosCounter ?? true,
@@ -140,6 +144,8 @@ export async function loadTenantAuthContextAndPermissions(params: {
         FROM (
           SELECT
             display_brand_name AS "displayBrandName",
+            primary_logo_url AS "primaryLogoUrl",
+            secondary_logo_url AS "secondaryLogoUrl",
             theme_primary_hex AS "themePrimaryHex",
             theme_secondary_hex AS "themeSecondaryHex",
             enable_pos_counter AS "enablePosCounter",
@@ -199,6 +205,7 @@ export interface SingleRttSessionRow {
     fullName: string;
     email: string | null;
     phone: string | null;
+    avatarUrl: string | null;
     isPlatformSuperAdmin: boolean;
     isActive: boolean;
   } | null;
@@ -234,6 +241,7 @@ export async function fetchFullSessionInSingleQuery(params: {
         full_name AS "fullName",
         email,
         phone,
+        avatar_url AS "avatarUrl",
         is_platform_super_admin AS "isPlatformSuperAdmin",
         is_active AS "isActive"
       FROM global_users
@@ -296,6 +304,8 @@ export async function fetchFullSessionInSingleQuery(params: {
         FROM (
           SELECT
             display_brand_name AS "displayBrandName",
+            primary_logo_url AS "primaryLogoUrl",
+            secondary_logo_url AS "secondaryLogoUrl",
             theme_primary_hex AS "themePrimaryHex",
             theme_secondary_hex AS "themeSecondaryHex",
             enable_pos_counter AS "enablePosCounter",
