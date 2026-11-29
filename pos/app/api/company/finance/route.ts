@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { voidOperationalExpense } from "@/lib/company/finance/expense-void-helper";
 import {
   postManualJournalVoucher,
   recordOperationalExpense,
@@ -42,8 +43,11 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return withFinanceApiSession(request, async ({ session, meta }) => {
+  return withFinanceApiSession<unknown>(request, async ({ session, meta }) => {
     const body = await readFinanceJsonBody(request);
+    if (body.kind === "VOID_EXPENSE") {
+      return { data: await voidOperationalExpense(session, body, meta) };
+    }
     return { data: await transitionPdcCheque(session, body, meta) };
   });
 }

@@ -31,7 +31,7 @@ export function RoznamchaMobileCards({
                 </span>
               </div>
               <span className="shrink-0 rounded-full border border-border bg-card-subtle px-2 py-0.5 text-[10px] font-semibold text-foreground">
-                {SOURCE_TYPE_LABELS[entry.sourceType]}
+                {SOURCE_TYPE_LABELS[entry.sourceType]}{entry.isVoided ? " · Voided" : ""}
               </span>
             </div>
 

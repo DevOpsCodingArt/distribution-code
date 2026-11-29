@@ -3,6 +3,7 @@ import { withTenantContext } from "@/db";
 import { globalUsers, tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { customers } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import {
   cleanupReplacedKeys,
   makeDirectoryCode,
@@ -105,6 +106,7 @@ export async function createTradeAccount(
     }
   });
 
+  await invalidateTenantTags(session.activeTenantId, ["directory", "sales", "khata"]);
   return findTradeAccountOrThrow(session, createdId);
 }
 
@@ -258,5 +260,6 @@ export async function updateTradeAccount(
   });
 
   await cleanupReplacedKeys(session, replacedMedia.oldKeys, replacedMedia.newKeys);
+  await invalidateTenantTags(session.activeTenantId, ["directory", "sales", "khata"]);
   return findTradeAccountOrThrow(session, customerId);
 }

@@ -1,10 +1,15 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { after, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { apiError, apiSuccess } from "@/lib/api-response";
-import { REFRESH_TOKEN_COOKIE, signAccessToken } from "@/lib/auth/jwt";
+import {
+  ACCESS_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  signAccessToken,
+  verifyAccessToken,
+} from "@/lib/auth/jwt";
 import {
   applyAuthCookies,
   evictSessionCache,
@@ -56,36 +61,58 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const cookieStore = await cookies();
+    const rawRefresh = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
+    const rawAccess = cookieStore.get(ACCESS_TOKEN_COOKIE)?.value;
+    let activeSid: string | null = null;
+
+    if (rawRefresh) {
+      const [updatedToken] = await db
+        .update(authRefreshTokens)
+        .set({ activeTenantId: tenantId })
+        .where(
+          and(
+            eq(authRefreshTokens.tokenHash, hashRefreshToken(rawRefresh)),
+            eq(authRefreshTokens.globalUserId, currentSession.userId),
+            eq(authRefreshTokens.isRevoked, false),
+            gt(authRefreshTokens.expiresAt, new Date())
+          )
+        )
+        .returning({ id: authRefreshTokens.id });
+
+      if (!updatedToken) {
+        return apiError(
+          "UNAUTHORIZED",
+          "Active session has expired or been revoked.",
+          401,
+          currentSession.activeTenantSlug
+        );
+      }
+      activeSid = updatedToken.id;
+    } else if (rawAccess) {
+      const accessClaims = await verifyAccessToken(rawAccess);
+      activeSid = accessClaims?.sid ?? null;
+    }
+
     evictSessionCache(currentSession.userId);
     const nextSession = await hydrateSessionForUserAndTenant(
       currentSession.userId,
-      tenantId
+      tenantId,
+      undefined,
+      activeSid
     );
     if (!nextSession) {
       return apiError(
         "FORBIDDEN",
-        "Requested store membership is inactive.",
+        "Requested store membership or session is inactive.",
         403,
         currentSession.activeTenantSlug
       );
     }
 
-    const cookieStore = await cookies();
-    const rawRefresh = cookieStore.get(REFRESH_TOKEN_COOKIE)?.value;
-    if (rawRefresh) {
-      await db
-        .update(authRefreshTokens)
-        .set({ activeTenantId: nextSession.activeTenantId })
-        .where(
-          and(
-            eq(authRefreshTokens.tokenHash, hashRefreshToken(rawRefresh)),
-            eq(authRefreshTokens.globalUserId, currentSession.userId)
-          )
-        );
-    }
-
     const accessToken = await signAccessToken({
       sub: nextSession.userId,
+      sid: activeSid,
       activeTenantId: nextSession.activeTenantId,
       tenantSlug: nextSession.activeTenantSlug,
       membershipId: nextSession.membershipId,

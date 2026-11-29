@@ -5,13 +5,13 @@ import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { closeDatabaseConnection, db, withTenantContext } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
-import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { chartOfAccounts, journalEntries, journalLines } from "@/db/schema/08-finance-roznamcha-gl";
 import { hashSecret } from "@/lib/auth/password";
 import { ROLE_DEFAULT_PERMISSIONS, type PersonaRoleType } from "@/lib/auth/permissions-catalog";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { createQuickWarehouse, performBatchExpiryAction, receiveSupplyBatch } from "@/lib/company/inventory/batch-stock-service";
 import { createStorefrontProduct, removeProductUom, savePriceTierRule, saveProductUom, updateStorefrontProduct } from "@/lib/company/inventory/catalog-service";
 import { InventoryDomainError } from "@/lib/company/inventory/inventory-types";
@@ -160,11 +160,12 @@ async function runVerification(): Promise<void> {
       printedMrpPrice: "280",
       clearanceRate: "245",
       shortExpiryDecision: "ACCEPT_SALEABLE",
+      intakeMode: "OPENING_STOCK",
     }, META);
     assert.equal(shortBatch.expiryStatus, "SHORT");
     assert.equal(shortBatch.addedBaseQty, "12.0000");
 
-    await expectErrorCode(() => receiveSupplyBatch(ownerSession, { warehouseId: wh.id, productId: created.id, batchLotNumber: `LOT-SHORT-${tag}`, enteredQty: "5", expiryDate: longExp, printedMrpPrice: "280" }, META), "DUPLICATE_RECORD");
+    await expectErrorCode(() => receiveSupplyBatch(ownerSession, { warehouseId: wh.id, productId: created.id, batchLotNumber: `LOT-SHORT-${tag}`, enteredQty: "5", expiryDate: longExp, printedMrpPrice: "280", intakeMode: "OPENING_STOCK" }, META), "DUPLICATE_RECORD");
     const longBatch = await receiveSupplyBatch(ownerSession, {
       warehouseId: wh.id,
       productId: created.id,
@@ -174,9 +175,11 @@ async function runVerification(): Promise<void> {
       purchaseUnitCost: "235",
       landedUnitCost: "235",
       printedMrpPrice: "280",
+      intakeMode: "OPENING_STOCK",
     }, META);
     assert.equal(longBatch.expiryStatus, "LONG");
 
+    await invalidateTenantTags(alpha.id, ["inventory"]);
     const sfOwner = await getStorefrontInventoryData(ownerSession);
     const sfProd = sfOwner.products.find((p) => p.id === created.id)!;
     assert.equal(sfProd.batches.length, 2);
@@ -246,7 +249,6 @@ async function runVerification(): Promise<void> {
         await tx.delete(priceTierRules).where(eq(priceTierRules.tenantId, tid));
         await tx.delete(productUomConversions).where(eq(productUomConversions.tenantId, tid));
         await tx.delete(products).where(eq(products.tenantId, tid));
-        await tx.delete(immutableAuditLogs).where(eq(immutableAuditLogs.tenantId, tid));
       })
     )
   );

@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { closeDatabaseConnection, db } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
-import { immutableAuditLogs, makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
+import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
 import { priceTierRules, products } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { customers, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
@@ -267,7 +267,6 @@ async function run(): Promise<void> {
     runError = err;
   } finally {
     if (tenantIds.length > 0) {
-      await db.delete(immutableAuditLogs).where(inArray(immutableAuditLogs.tenantId, tenantIds));
       await db.delete(makerCheckerApprovals).where(inArray(makerCheckerApprovals.tenantId, tenantIds));
       await db.delete(stockReservations).where(inArray(stockReservations.tenantId, tenantIds));
       await db.delete(salesOrderLines).where(inArray(salesOrderLines.tenantId, tenantIds));

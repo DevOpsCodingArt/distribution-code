@@ -59,9 +59,16 @@ export function RoznamchaAndExpensesTable({
                   </button>
                 </td>
                 <td className="px-4 py-3">
-                  <span className="rounded-full border border-border bg-card-subtle px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                    {SOURCE_TYPE_LABELS[entry.sourceType]}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="rounded-full border border-border bg-card-subtle px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
+                      {SOURCE_TYPE_LABELS[entry.sourceType]}
+                    </span>
+                    {entry.isVoided && (
+                      <span className="rounded-full border border-destructive-border bg-destructive-subtle px-2 py-0.5 text-[10px] font-bold text-destructive">
+                        Voided
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-xs text-foreground">
                   <p className="font-medium">{entry.narration}</p>

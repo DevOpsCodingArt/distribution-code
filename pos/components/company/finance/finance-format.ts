@@ -35,9 +35,11 @@ export const PDC_STATUS_META: Record<PdcChequeStatus, { label: string; tone: str
 
 export const SOURCE_TYPE_LABELS: Record<JournalSourceType, string> = {
   POS_COUNTER_INVOICE: "POS Sale",
+  POS_COUNTER_RETURN_REFUND: "POS Return",
   ROUTE_DELIVERY_INVOICE: "Route Invoice",
   VAN_SALES_INVOICE: "Van Sale",
   SUPPLIER_GRN_PURCHASE: "Supplier GRN",
+  SUPPLIER_PAYMENT_SETTLEMENT: "Supplier Payout",
   COMPANY_DEPOT_CONVERSION: "Depot Conv.",
   CUSTOMER_PAYMENT_COLLECTION: "Customer Receipt",
   SALESMAN_EOD_CASH_SHORTAGE: "EOD Handover",
@@ -45,6 +47,7 @@ export const SOURCE_TYPE_LABELS: Record<JournalSourceType, string> = {
   CUSTOMER_CLAIM_CREDIT_NOTE: "Customer Claim",
   SUPPLIER_CLAIM_DEBIT_NOTE: "Supplier Claim",
   ROUTE_OR_PETTY_EXPENSE: "Expense",
+  EXPENSE_VOID_REVERSAL: "Expense Void",
   MANUAL_ADJUSTMENT_VOUCHER: "Manual JV",
 };
 

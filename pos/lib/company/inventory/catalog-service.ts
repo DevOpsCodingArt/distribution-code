@@ -134,6 +134,7 @@ export async function createStorefrontProduct(
       }
       if (v.wholesalePrice !== null && Number(v.wholesalePrice) > 0 && session.permissions.includes("pricing.view_wholesale")) {
         await syncTierRateInTx(tx, session.activeTenantId, inserted.id, "WHOLESALER", v.baseUom, v.wholesalePrice);
+        await syncTierRateInTx(tx, session.activeTenantId, inserted.id, "BUSINESS_RETAILER", v.baseUom, v.wholesalePrice);
       }
 
       await writeInventoryAudit(tx, {
@@ -205,6 +206,14 @@ export async function updateStorefrontProduct(
     }
     if (body.wholesalePrice !== undefined && v.wholesalePrice !== null && Number(v.wholesalePrice) > 0 && session.permissions.includes("pricing.view_wholesale")) {
       await syncTierRateInTx(tx, session.activeTenantId, existing.id, "WHOLESALER", existing.baseUom, v.wholesalePrice);
+      const [existingRetailerRule] = await tx
+        .select({ id: priceTierRules.id })
+        .from(priceTierRules)
+        .where(and(eq(priceTierRules.tenantId, session.activeTenantId), eq(priceTierRules.productId, existing.id), eq(priceTierRules.buyerTier, "BUSINESS_RETAILER"), eq(priceTierRules.uomName, existing.baseUom), eq(priceTierRules.minSlabBaseQty, "1.0000")))
+        .limit(1);
+      if (!existingRetailerRule) {
+        await syncTierRateInTx(tx, session.activeTenantId, existing.id, "BUSINESS_RETAILER", existing.baseUom, v.wholesalePrice);
+      }
     }
 
     await writeInventoryAudit(tx, {

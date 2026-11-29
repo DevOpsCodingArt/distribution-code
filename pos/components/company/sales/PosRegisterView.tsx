@@ -5,6 +5,7 @@ import { RecordCollectionDrawer } from "@/components/company/khata/RecordCollect
 import type {
   SalesCatalogProductDto,
   SalesWorkspacePayload,
+  ShopInvoiceRowDto,
   ShopWorkspacePayload,
   UomLevel,
 } from "@/lib/company/sales/sales-types";
@@ -48,6 +49,7 @@ function RegisterActiveBody({
   onOrderAction,
   onCreateLoadSheet,
   onDispatchAction,
+  onReturnInvoice,
   onPrintDoc,
 }: {
   section: WorkspaceSection;
@@ -73,6 +75,7 @@ function RegisterActiveBody({
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onReturnInvoice: (inv: ShopInvoiceRowDto) => void;
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const permissions = workspaceData.permissions;
@@ -88,6 +91,7 @@ function RegisterActiveBody({
         busy={busy}
         onOrderAction={onOrderAction}
         onOpenPay={onOpenPay}
+        onReturnInvoice={onReturnInvoice}
         onPrintDoc={onPrintDoc}
       />
     );
@@ -156,6 +160,7 @@ export function PosRegisterView({
   onQuickCollection,
   onCreateLoadSheet,
   onDispatchAction,
+  onReturnInvoice,
   onPrintDoc,
 }: {
   workspaceData: SalesWorkspacePayload;
@@ -170,6 +175,7 @@ export function PosRegisterView({
   onQuickCollection: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onReturnInvoice: (inv: ShopInvoiceRowDto) => void;
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [section, setSection] = useState<WorkspaceSection>("POS_ORDER");
@@ -287,6 +293,7 @@ export function PosRegisterView({
     onOrderAction,
     onCreateLoadSheet,
     onDispatchAction,
+    onReturnInvoice,
     onPrintDoc,
   };
 

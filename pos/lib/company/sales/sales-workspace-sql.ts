@@ -250,7 +250,18 @@ sheets_cte AS (
             'netPayableAmount', si.net_payable_amount::text,
             'balanceDueOnKhata', si.balance_due_on_khata::text,
             'epodStatus', si.epod_status,
-            'deliveredAt', CASE WHEN si.delivered_at IS NULL THEN NULL ELSE to_jsonb(si.delivered_at)#>>'{}' END
+            'deliveredAt', CASE WHEN si.delivered_at IS NULL THEN NULL ELSE to_jsonb(si.delivered_at)#>>'{}' END,
+            'items', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'productId', sol.product_id,
+                'productName', pr.product_name,
+                'baseUom', pr.base_uom,
+                'orderedBaseQty', sol.ordered_base_qty::text
+              ))
+              FROM _rls r2 CROSS JOIN sales_order_lines sol
+              INNER JOIN products pr ON pr.id = sol.product_id AND pr.tenant_id = $1::uuid
+              WHERE r2.ok IS NOT NULL AND sol.tenant_id = $1::uuid AND sol.sales_order_id = si.sales_order_id
+            ), '[]'::jsonb)
           )
         ),
         '[]'::jsonb

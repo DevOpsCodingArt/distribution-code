@@ -66,6 +66,8 @@ export function verifyDatabaseSchemaExports(): {
     "returnableAssetLedgers",
     "salesTargetsAndCommissions",
     "syncOutboxLogs",
+    "inAppNotifications",
+    "systemAnnouncements",
   ];
 
   const schemaRecord = schema as Record<string, unknown>;

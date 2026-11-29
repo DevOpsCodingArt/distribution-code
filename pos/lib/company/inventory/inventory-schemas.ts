@@ -3,6 +3,7 @@ import { z } from "zod";
 const UOM_LEVELS = ["PIECE", "DOZEN", "INNER_BOX", "MASTER_CARTON", "PALLET", "KG", "LITER", "METER"] as const;
 const BUYER_TIERS = ["END_USER_MRP", "VIP_MEMBER", "BUSINESS_RETAILER", "WHOLESALER", "SUB_DISTRIBUTOR", "INSTITUTIONAL"] as const;
 const OWNERSHIP_TYPES = ["DISTRIBUTOR_OWN", "COMPANY_DEPOT_CONSIGNMENT"] as const;
+const WAREHOUSE_TYPES = ["MAIN_GODOWN", "RETAIL_POS_STORE", "VAN_VEHICLE", "COLD_STORAGE", "QUARANTINE_ZONE"] as const;
 const STOCK_BUCKETS = [
   "SALEABLE",
   "SOFT_LOCKED_RESERVED",
@@ -118,6 +119,7 @@ export const batchReceiveSchema = z
     manufacturingDate: optDate("Mfg Date"),
     expiryDate: optDate("Expiry Date"),
     ownershipType: z.enum(OWNERSHIP_TYPES).default("DISTRIBUTOR_OWN"),
+    intakeMode: z.enum(["SUPPLIER_PURCHASE", "OPENING_STOCK"]).default("SUPPLIER_PURCHASE"),
     ownerSupplierId: optUuid("Supplier"),
     stockBucket: z.enum(STOCK_BUCKETS).default("SALEABLE"),
     purchaseUnitCost: dec4("Purchase Cost", 0, 999_999_999, "0.0000"),
@@ -130,6 +132,9 @@ export const batchReceiveSchema = z
     if (d.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" && !d.ownerSupplierId) {
       ctx.addIssue({ code: "custom", path: ["ownerSupplierId"], message: "Select Principal Supplier for Depot stock." });
     }
+    if (d.ownershipType === "DISTRIBUTOR_OWN" && d.intakeMode === "SUPPLIER_PURCHASE" && !d.ownerSupplierId) {
+      ctx.addIssue({ code: "custom", path: ["ownerSupplierId"], message: "Select Supplier for Purchase intake, or switch Intake Mode to Opening Stock." });
+    }
     if (d.manufacturingDate && d.expiryDate && d.expiryDate <= d.manufacturingDate) {
       ctx.addIssue({ code: "custom", path: ["expiryDate"], message: "Expiry Date must be after Mfg Date." });
     }
@@ -137,8 +142,13 @@ export const batchReceiveSchema = z
 
 export const batchActionSchema = z.object({
   batchId: reqUuid("Batch"),
-  action: z.enum(["BLOCK_EXPIRED", "UNBLOCK_EXPIRED", "UPDATE_CLEARANCE_RATE"]),
+  action: z.enum(["BLOCK_EXPIRED", "UNBLOCK_EXPIRED", "UPDATE_CLEARANCE_RATE", "REQUEST_WRITE_OFF"]),
   clearanceRate: optPrice2("Clearance Rate (Rs)"),
+  writeOffQty: optAny()
+    .transform((v) => (v === undefined || v === null || String(v).trim() === "" ? null : String(v).trim()))
+    .refine((v) => v === null || (DEC4_RE.test(v) && Number(v) > 0), "Write-off quantity must be > 0.")
+    .transform((v) => (v === null ? null : Number(v).toFixed(4))),
+  reason: optTrimmed(240, "Reason"),
 });
 
 export const uomSaveSchema = z.object({
@@ -167,6 +177,10 @@ export const quickWarehouseSchema = z.object({
   warehouseName: optAny()
     .transform((v) => (typeof v === "string" ? v.trim() : ""))
     .refine((v) => v.length >= 2 && v.length <= 255, "Warehouse Name must be 2-255 characters."),
+  warehouseType: z.enum(WAREHOUSE_TYPES).default("MAIN_GODOWN"),
+  branchId: optUuid("Branch"),
+  vehiclePlateNumber: optTrimmed(50, "Vehicle Plate"),
+  assignedVehicleUserId: optUuid("Assigned Driver"),
 });
 
 export function validateSchema<T>(

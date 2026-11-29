@@ -138,7 +138,9 @@ export function SettingsWorkspaceShell({
           onSaveBranch={(payload, isEdit) =>
             isEdit ? patchSettings(payload, "Branch updated.") : postSettings(payload, "Branch added.")
           }
-          onCreateDivision={(payload) => postSettings(payload, "Brand division added.")}
+          onSaveDivision={(payload, isEdit) =>
+            isEdit ? patchSettings(payload, "Brand division updated.") : postSettings(payload, "Brand division added.")
+          }
         />
       )}
 

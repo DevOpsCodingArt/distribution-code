@@ -16,7 +16,7 @@ function makeProfileDraft(profile: SettingsWorkspacePayload["profile"]): {
   return {
     fullName: profile.fullName,
     email: profile.email ?? "",
-    preferredLocale: profile.preferredLocale === "ur" ? "ur" : "en",
+    preferredLocale: "en",
     avatarUrl: profile.avatarUrl,
   };
 }
@@ -106,10 +106,9 @@ export function ProfileSecurityPanel({
             </div>
           </div>
           <div>
-            <label htmlFor="pf-loc" className="block text-xs font-semibold text-foreground">Preferred Language</label>
-            <select id="pf-loc" value={draft.preferredLocale} onChange={(e) => setDraft((d) => ({ ...d, preferredLocale: e.target.value as "en" | "ur" }))} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+            <label htmlFor="pf-loc" className="block text-xs font-semibold text-foreground">Language</label>
+            <select id="pf-loc" value={draft.preferredLocale} onChange={(e) => setDraft((d) => ({ ...d, preferredLocale: e.target.value as "en" }))} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
               <option value="en">English (LTR)</option>
-              <option value="ur">Urdu — اردو (RTL)</option>
             </select>
           </div>
           <div className="flex justify-end">

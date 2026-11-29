@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { type DatabaseTransaction, withTenantContext } from "@/db";
 import { products } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
@@ -85,7 +85,7 @@ export async function adjustStockBucketInTx(
     warehouseId: string;
     productId: string;
     batchId: string;
-    bucket: "SALEABLE" | "SOFT_LOCKED_RESERVED" | "IN_TRANSIT_GIT";
+    bucket: "SALEABLE" | "SOFT_LOCKED_RESERVED" | "IN_TRANSIT_GIT" | "QUARANTINE_INSPECTION";
     deltaScale4: bigint;
   }
 ): Promise<string> {
@@ -93,21 +93,25 @@ export async function adjustStockBucketInTx(
     sql`SELECT pg_advisory_xact_lock(hashtext(${`${params.tenantId}|STK|${params.warehouseId}|${params.productId}|${params.batchId}|${params.bucket}`}))`
   );
 
+  const baseFilters = and(
+    eq(stockBalances.tenantId, params.tenantId),
+    eq(stockBalances.warehouseId, params.warehouseId),
+    eq(stockBalances.productId, params.productId),
+    eq(stockBalances.batchId, params.batchId),
+    eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN"),
+    eq(stockBalances.stockBucket, params.bucket)
+  );
+
+  // Deductions match any row in the bucket (including binned or supplier-tagged rows); additions coalesce on default pool row
   const [existing] = await tx
     .select({ id: stockBalances.id, qty: stockBalances.quantityInBaseUom })
     .from(stockBalances)
     .where(
-      and(
-        eq(stockBalances.tenantId, params.tenantId),
-        eq(stockBalances.warehouseId, params.warehouseId),
-        eq(stockBalances.productId, params.productId),
-        eq(stockBalances.batchId, params.batchId),
-        eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN"),
-        eq(stockBalances.stockBucket, params.bucket),
-        isNull(stockBalances.binId),
-        isNull(stockBalances.ownerSupplierId)
-      )
+      params.deltaScale4 < BI_ZERO
+        ? baseFilters
+        : and(baseFilters, isNull(stockBalances.binId), isNull(stockBalances.ownerSupplierId))
     )
+    .orderBy(desc(stockBalances.quantityInBaseUom))
     .limit(1);
 
   if (existing) {
@@ -168,28 +172,26 @@ export async function sweepExpiredSoftLocksInTx(
 
   if (expiredRows.length === 0) return 0;
 
-  await Promise.all(
-    expiredRows.map(async (row) => {
-      const qtyScale4 = toScale4(row.reservedBaseQty);
-      await tx.update(stockReservations).set({ status: "EXPIRED" }).where(eq(stockReservations.id, row.id));
-      await adjustStockBucketInTx(tx, {
-        tenantId,
-        warehouseId: row.warehouseId,
-        productId: row.productId,
-        batchId: row.batchId,
-        bucket: "SOFT_LOCKED_RESERVED",
-        deltaScale4: -qtyScale4,
-      });
-      await adjustStockBucketInTx(tx, {
-        tenantId,
-        warehouseId: row.warehouseId,
-        productId: row.productId,
-        batchId: row.batchId,
-        bucket: "SALEABLE",
-        deltaScale4: qtyScale4,
-      });
-    })
-  );
+  for (const row of expiredRows) {
+    const qtyScale4 = toScale4(row.reservedBaseQty);
+    await tx.update(stockReservations).set({ status: "EXPIRED" }).where(eq(stockReservations.id, row.id));
+    await adjustStockBucketInTx(tx, {
+      tenantId,
+      warehouseId: row.warehouseId,
+      productId: row.productId,
+      batchId: row.batchId,
+      bucket: "SOFT_LOCKED_RESERVED",
+      deltaScale4: -qtyScale4,
+    });
+    await adjustStockBucketInTx(tx, {
+      tenantId,
+      warehouseId: row.warehouseId,
+      productId: row.productId,
+      batchId: row.batchId,
+      bucket: "SALEABLE",
+      deltaScale4: qtyScale4,
+    });
+  }
   return expiredRows.length;
 }
 
@@ -237,27 +239,25 @@ export async function transferStockBetweenWarehouses(
       );
     }
 
-    await Promise.all(
-      alloc.slices.map(async (slice) => {
-        const moveScale4 = toScale4(slice.allocatedBaseQty);
-        await adjustStockBucketInTx(tx, {
-          tenantId: session.activeTenantId,
-          warehouseId: v.fromWarehouseId,
-          productId: v.productId,
-          batchId: slice.batchId,
-          bucket: "SALEABLE",
-          deltaScale4: -moveScale4,
-        });
-        await adjustStockBucketInTx(tx, {
-          tenantId: session.activeTenantId,
-          warehouseId: v.toWarehouseId,
-          productId: v.productId,
-          batchId: slice.batchId,
-          bucket: "SALEABLE",
-          deltaScale4: moveScale4,
-        });
-      })
-    );
+    for (const slice of alloc.slices) {
+      const moveScale4 = toScale4(slice.allocatedBaseQty);
+      await adjustStockBucketInTx(tx, {
+        tenantId: session.activeTenantId,
+        warehouseId: v.fromWarehouseId,
+        productId: v.productId,
+        batchId: slice.batchId,
+        bucket: "SALEABLE",
+        deltaScale4: -moveScale4,
+      });
+      await adjustStockBucketInTx(tx, {
+        tenantId: session.activeTenantId,
+        warehouseId: v.toWarehouseId,
+        productId: v.productId,
+        batchId: slice.batchId,
+        bucket: "SALEABLE",
+        deltaScale4: moveScale4,
+      });
+    }
 
     await writeSalesAudit(tx, {
       tenantId: session.activeTenantId,

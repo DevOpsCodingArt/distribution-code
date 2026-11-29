@@ -8,6 +8,7 @@ import type {
   VehicleAssignmentDto,
 } from "@/lib/company/admin/admin-types";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
+import { isEligibleDriverRole, isEligibleOrderTakerRole } from "@/lib/company/admin/staff-role-filters";
 import { formatDateTime, initialsFor, ROLE_LABELS } from "../admin/admin-format";
 import { StaffMobileCards } from "./StaffMobileCards";
 
@@ -158,6 +159,8 @@ export function FieldAssignmentsPanel({
   onAssign: (targetType: "BEAT_ORDER_TAKER" | "BEAT_DRIVER" | "VEHICLE_DRIVER", targetId: string, userId: string | null) => void;
 }): ReactElement {
   const activeStaff = members.filter((m) => m.isActive);
+  const orderTakerStaff = activeStaff.filter((m) => isEligibleOrderTakerRole(m.roleType));
+  const driverStaff = activeStaff.filter((m) => isEligibleDriverRole(m.roleType));
 
   return (
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -187,7 +190,7 @@ export function FieldAssignmentsPanel({
                     className="mt-1 min-h-11 md:min-h-0 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
                   >
                     <option value="">Unassigned</option>
-                    {activeStaff.map((s) => (
+                    {orderTakerStaff.map((s) => (
                       <option key={s.userId} value={s.userId}>{s.fullName}</option>
                     ))}
                   </select>
@@ -202,7 +205,7 @@ export function FieldAssignmentsPanel({
                     className="mt-1 min-h-11 md:min-h-0 w-full rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground"
                   >
                     <option value="">Unassigned</option>
-                    {activeStaff.map((s) => (
+                    {driverStaff.map((s) => (
                       <option key={s.userId} value={s.userId}>{s.fullName}</option>
                     ))}
                   </select>
@@ -237,7 +240,7 @@ export function FieldAssignmentsPanel({
                   className="min-h-11 md:min-h-0 rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground sm:w-52"
                 >
                   <option value="">Unassigned</option>
-                  {activeStaff.map((s) => (
+                  {driverStaff.map((s) => (
                     <option key={s.userId} value={s.userId}>{s.fullName}</option>
                   ))}
                 </select>

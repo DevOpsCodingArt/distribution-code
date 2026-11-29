@@ -5,12 +5,15 @@ import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-work
 import type {
   SalesWorkspacePayload,
   ShopCardDto,
+  ShopInvoiceRowDto,
   ShopWorkspacePayload,
 } from "@/lib/company/sales/sales-types";
 import { toast } from "@/lib/ui/toast";
 import type { CompletedSaleReceipt } from "./CheckoutTenderModal";
+import { ManagerOverridePinModal } from "./ManagerOverridePinModal";
 import { OrdersAndDispatchHub, type OrdersHubSubTab } from "./OrdersAndDispatchHub";
 import { PosRegisterView } from "./PosRegisterView";
+import { PosReturnModal } from "./PosReturnModal";
 import { formatRs, loadShop360Payload, runSalesAction, salesApi } from "./sales-format";
 import { HubTopBar, type HubMode } from "./SalesHubTopBar";
 import { type PrintDocumentTarget, SalesPrintPreviewModal } from "./SalesPrintPreviewModal";
@@ -51,6 +54,8 @@ export function SalesDispatchShell({
   const [shiftOpen, setShiftOpen] = useState(false);
   const [transferOpen, setTransferOpen] = useState(false);
   const [printTarget, setPrintTarget] = useState<PrintDocumentTarget | null>(null);
+  const [pinOrderId, setPinOrderId] = useState<string | null>(null);
+  const [returnInvoice, setReturnInvoice] = useState<ShopInvoiceRowDto | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function ensureHubSliceLoaded(mode: HubMode): Promise<void> {
@@ -158,12 +163,17 @@ export function SalesDispatchShell({
     return out;
   }
 
-  function handleOrderAction(orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK"): void {
+  function submitOrderAction(
+    orderId: string,
+    action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK",
+    extra?: { managerOverridePin?: string; reason?: string }
+  ): void {
     void runSalesAction(setBusy, async () => {
       const res = await salesApi<{ status: string; invoiceNumber?: string }>("/api/company/sales", {
         method: "PATCH",
-        body: JSON.stringify({ orderId, action }),
+        body: JSON.stringify({ orderId, action, ...extra }),
       });
+      setPinOrderId(null);
       await refreshAll(currentShopRef());
       return res.invoiceNumber
         ? {
@@ -172,6 +182,24 @@ export function SalesDispatchShell({
         }
         : `Order updated (${res.status.replaceAll("_", " ")}).`;
     });
+  }
+
+  function handleOrderAction(orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK"): void {
+    if (action === "APPROVE_CREDIT_HOLD" && !data.permissions.canApproveCreditHold) {
+      setPinOrderId(orderId);
+      return;
+    }
+    submitOrderAction(orderId, action);
+  }
+
+  async function handleCounterReturn(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
+    const res = await runSalesAction(setBusy, async () => {
+      const out = await salesApi<{ creditNoteNumber: string; refundAmountRs: string }>("/api/company/sales", { method: "PATCH", body: JSON.stringify(payload) });
+      await refreshAll(currentShopRef());
+      return `Return ${out.creditNoteNumber} issued (${formatRs(out.refundAmountRs)}).`;
+    });
+    if (res.ok) setReturnInvoice(null);
+    return res;
   }
 
   async function handleCreateLoadSheet(payload: Record<string, unknown>): Promise<{ ok: boolean; error?: string }> {
@@ -232,6 +260,7 @@ export function SalesDispatchShell({
             }
             onCreateLoadSheet={handleCreateLoadSheet}
             onDispatchAction={handleDispatchAction}
+            onReturnInvoice={setReturnInvoice}
             onPrintDoc={setPrintTarget}
           />
         ) : (
@@ -261,6 +290,25 @@ export function SalesDispatchShell({
       )}
 
       <SalesPrintPreviewModal key={printKey} target={printTarget} onClose={() => setPrintTarget(null)} />
+
+      <ManagerOverridePinModal
+        key={pinOrderId ?? "closed"}
+        open={Boolean(pinOrderId)}
+        title="Manager Override PIN Required"
+        subtitle="Approving a credit-held order without Admin RBAC requires a verified Manager PIN."
+        busy={busy}
+        onClose={() => setPinOrderId(null)}
+        onConfirm={(pin, reason) => {
+          if (pinOrderId) submitOrderAction(pinOrderId, "APPROVE_CREDIT_HOLD", { managerOverridePin: pin, reason: reason || undefined });
+        }}
+      />
+
+      <PosReturnModal
+        invoice={returnInvoice}
+        busy={busy}
+        onClose={() => setReturnInvoice(null)}
+        onSubmit={handleCounterReturn}
+      />
 
       <PosShiftDrawer
         open={shiftOpen}

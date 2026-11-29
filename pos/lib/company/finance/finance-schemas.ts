@@ -129,6 +129,11 @@ export const eodHandoverSchema = z.object({
     .default({}),
 });
 
+export const voidExpenseSchema = z.object({
+  journalEntryId: reqUuid("Expense Voucher"),
+  reason: optTrimmed(240, "Void Reason"),
+});
+
 export const manualJournalSchema = z
   .object({
     entryDate: optDate("Entry Date").transform((v) => v ?? new Date().toISOString().slice(0, 10)),

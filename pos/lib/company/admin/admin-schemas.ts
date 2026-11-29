@@ -146,11 +146,15 @@ export const branchSaveSchema = z.object({
   isActive: z.boolean().default(true),
 });
 
-export const divisionCreateSchema = z.object({
+export const divisionSaveSchema = z.object({
+  divisionId: optUuid("Division").optional(),
   divisionCode: reqTrimmed(2, 50, "Division Code"),
   divisionName: reqTrimmed(2, 150, "Division Name"),
   description: optTrimmed(240, "Description"),
+  isActive: z.boolean().default(true),
 });
+
+export const divisionCreateSchema = divisionSaveSchema;
 
 export const brandingRulesSchema = z.object({
   displayBrandName: reqTrimmed(2, 200, "Display Brand Name"),

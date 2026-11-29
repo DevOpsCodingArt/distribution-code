@@ -42,6 +42,7 @@ export interface SalesPermissionsDto {
   canBookOrder: boolean;
   canDispatchFleet: boolean;
   canManageAllFleet: boolean;
+  canApproveCreditHold: boolean;
   canPreemptSoftLock: boolean;
   canOverrideFloor: boolean;
   canTransferStock: boolean;
@@ -133,7 +134,9 @@ export interface ShopInvoiceRowDto {
   cashPaidAmount: string;
   cardOrQrPaidAmount: string;
   balanceDueOnKhata: string;
+  creditNoteAdjustedAmount?: string;
   epodStatus: EpodStatus;
+  deliveryOtpCode?: string | null;
   dispatchLoadSheetId: string | null;
 }
 
@@ -159,6 +162,13 @@ export interface SalesOrderRowDto {
   linesSummary: string;
 }
 
+export interface LoadSheetStopItemDto {
+  productId: string;
+  productName: string;
+  baseUom: UomLevel;
+  orderedBaseQty: string;
+}
+
 export interface LoadSheetStopDto {
   invoiceId: string;
   salesOrderId: string;
@@ -168,8 +178,10 @@ export interface LoadSheetStopDto {
   customerPhone: string;
   netPayableAmount: string;
   balanceDueOnKhata: string;
+  creditNoteAdjustedAmount?: string;
   epodStatus: EpodStatus;
   deliveredAt: string | null;
+  items?: LoadSheetStopItemDto[];
 }
 
 export interface LoadSheetRowDto {

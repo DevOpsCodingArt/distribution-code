@@ -127,6 +127,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const isProtectedApi =
     pathname.startsWith("/api/") &&
     !pathname.startsWith("/api/auth/") &&
+    pathname !== "/api/public/contact" &&
     pathname !== "/api/health" &&
     pathname !== "/api/media/public";
 

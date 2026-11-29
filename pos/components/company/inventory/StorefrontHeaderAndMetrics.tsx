@@ -24,6 +24,7 @@ interface StorefrontHeaderAndMetricsProps {
   setViewMode: (v: "GRID" | "LIST") => void;
   onAddProduct: () => void;
   onReceiveBatch: () => void;
+  onCreateWarehouse: () => void;
 }
 
 export function StorefrontHeaderAndMetrics({
@@ -41,6 +42,7 @@ export function StorefrontHeaderAndMetrics({
   setViewMode,
   onAddProduct,
   onReceiveBatch,
+  onCreateWarehouse,
 }: StorefrontHeaderAndMetricsProps): ReactElement {
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -101,7 +103,10 @@ export function StorefrontHeaderAndMetrics({
         </div>
 
         {data.permissions.canManage && (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button type="button" onClick={onCreateWarehouse} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3 md:px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs transition hover:bg-card-subtle">
+              + Warehouse
+            </button>
             <button type="button" onClick={onReceiveBatch} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs sm:text-sm font-semibold text-foreground shadow-xs transition hover:bg-card-subtle">
               + Batch
             </button>

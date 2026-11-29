@@ -4,7 +4,7 @@ import { useState, type ReactElement } from "react";
 import {
   branchSaveSchema,
   companyProfileSchema,
-  divisionCreateSchema,
+  divisionSaveSchema,
   validateAdminSchema,
 } from "@/lib/company/admin/admin-schemas";
 import type {
@@ -12,6 +12,7 @@ import type {
   BrandDivisionRowDto,
   SettingsWorkspacePayload,
 } from "@/lib/company/admin/admin-types";
+import { BranchEditModal, DivisionEditModal } from "./OrgEditModals";
 
 function makeCompanyDraft(company: NonNullable<SettingsWorkspacePayload["company"]>): {
   tradeName: string;
@@ -34,7 +35,7 @@ export function CompanyBranchesPanel({
   busy,
   onSaveCompany,
   onSaveBranch,
-  onCreateDivision,
+  onSaveDivision,
 }: {
   company: NonNullable<SettingsWorkspacePayload["company"]>;
   branches: BranchRowDto[];
@@ -42,10 +43,12 @@ export function CompanyBranchesPanel({
   busy: boolean;
   onSaveCompany: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onSaveBranch: (payload: Record<string, unknown>, isEdit: boolean) => Promise<{ ok: boolean; error?: string }>;
-  onCreateDivision: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
+  onSaveDivision: (payload: Record<string, unknown>, isEdit: boolean) => Promise<{ ok: boolean; error?: string }>;
 }): ReactElement {
   const [compDraft, setCompDraft] = useState(() => makeCompanyDraft(company));
   const [compErr, setCompErr] = useState<string | null>(null);
+  const [editingBranch, setEditingBranch] = useState<BranchRowDto | null>(null);
+  const [editingDivision, setEditingDivision] = useState<BrandDivisionRowDto | null>(null);
 
   const [bCode, setBCode] = useState("");
   const [bName, setBName] = useState("");
@@ -107,13 +110,13 @@ export function CompanyBranchesPanel({
 
   async function submitDivision(e: React.FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    const check = validateAdminSchema(divisionCreateSchema, { divisionCode: dCode, divisionName: dName });
+    const check = validateAdminSchema(divisionSaveSchema, { divisionCode: dCode, divisionName: dName, isActive: true });
     if (!check.ok) {
       setDivErr(check.firstError);
       return;
     }
     setDivErr(null);
-    const res = await onCreateDivision({ kind: "DIVISION", ...check.data });
+    const res = await onSaveDivision({ kind: "DIVISION", ...check.data }, false);
     if (res.ok) {
       setDCode("");
       setDName("");
@@ -175,14 +178,17 @@ export function CompanyBranchesPanel({
                   </p>
                   <p className="text-muted-foreground">{b.city}{b.phone ? ` · ${b.phone}` : ""}</p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void onSaveBranch({ kind: "BRANCH", branchId: b.id, branchCode: b.branchCode, branchName: b.branchName, city: b.city, address: b.address, phone: b.phone, isHeadOffice: b.isHeadOffice, isActive: !b.isActive }, true)}
-                  className={`min-h-10 md:min-h-0 rounded-full border px-3 py-1 text-[11px] font-semibold ${b.isActive ? "border-success-border bg-success-subtle text-success" : "border-border bg-muted text-muted-foreground"}`}
-                >
-                  {b.isActive ? "Active" : "Inactive"}
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button type="button" disabled={busy} onClick={() => setEditingBranch(b)} className="min-h-10 md:min-h-0 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">Edit</button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onSaveBranch({ kind: "BRANCH", branchId: b.id, branchCode: b.branchCode, branchName: b.branchName, city: b.city, address: b.address, phone: b.phone, isHeadOffice: b.isHeadOffice, isActive: !b.isActive }, true)}
+                    className={`min-h-10 md:min-h-0 rounded-full border px-3 py-1 text-[11px] font-semibold ${b.isActive ? "border-success-border bg-success-subtle text-success" : "border-border bg-muted text-muted-foreground"}`}
+                  >
+                    {b.isActive ? "Active" : "Inactive"}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -218,14 +224,22 @@ export function CompanyBranchesPanel({
               <p className="p-4 text-center text-xs text-muted-foreground">No brand divisions created yet.</p>
             ) : (
               divisions.map((d) => (
-                <div key={d.id} className="flex items-center justify-between px-3.5 py-2.5 text-xs">
+                <div key={d.id} className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs">
                   <div>
                     <span className="font-semibold text-foreground">{d.divisionName}</span>
                     <span className="ml-2 font-mono text-muted-foreground">({d.divisionCode})</span>
                   </div>
-                  <span className="rounded-full border border-success-border bg-success-subtle px-2 py-0.5 text-[10px] font-semibold text-success">
-                    {d.isActive ? "Active" : "Inactive"}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button type="button" disabled={busy} onClick={() => setEditingDivision(d)} className="min-h-10 md:min-h-0 rounded-full border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">Edit</button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSaveDivision({ kind: "DIVISION", divisionId: d.id, divisionCode: d.divisionCode, divisionName: d.divisionName, description: d.description, isActive: !d.isActive }, true)}
+                      className={`min-h-10 md:min-h-0 rounded-full border px-2.5 py-1 text-[10px] font-semibold ${d.isActive ? "border-success-border bg-success-subtle text-success" : "border-border bg-muted text-muted-foreground"}`}
+                    >
+                      {d.isActive ? "Active" : "Inactive"}
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -246,6 +260,13 @@ export function CompanyBranchesPanel({
           </form>
         </div>
       </div>
+
+      {editingBranch && (
+        <BranchEditModal key={editingBranch.id} branch={editingBranch} busy={busy} onClose={() => setEditingBranch(null)} onSave={onSaveBranch} />
+      )}
+      {editingDivision && (
+        <DivisionEditModal key={editingDivision.id} division={editingDivision} busy={busy} onClose={() => setEditingDivision(null)} onSave={onSaveDivision} />
+      )}
     </div>
   );
 }

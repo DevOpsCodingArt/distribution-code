@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { closeDatabaseConnection, db, withTenantContext } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
-import { immutableAuditLogs, makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
+import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
 import { priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import {
@@ -235,8 +235,14 @@ async function runVerification(): Promise<void> {
     assert.equal(driverWs.shops.length, 0);
     assert.equal(driverWs.loadSheets.length, 1);
     const stopInvId = driverWs.loadSheets[0].stops[0].invoiceId;
+    await expectErrorCode(
+      () => handleDispatchAction(driverSession, { action: "CONFIRM_EPOD", invoiceId: stopInvId, epodMode: "DELIVERED_OTP_VERIFIED", deliveryOtpCode: "1234", codCollectedRs: "425.00" }, META),
+      "INVALID_DELIVERY_OTP"
+    );
+    const [invOtpRow] = await db.select({ otp: salesInvoices.deliveryOtpCode }).from(salesInvoices).where(eq(salesInvoices.id, stopInvId));
+    assert.ok(invOtpRow?.otp, "Generated delivery OTP missing after GATE_DISPATCH.");
 
-    await handleDispatchAction(driverSession, { action: "CONFIRM_EPOD", invoiceId: stopInvId, epodMode: "DELIVERED_OTP_VERIFIED", deliveryOtpCode: "1234", codCollectedRs: "425.00" }, META);
+    await handleDispatchAction(driverSession, { action: "CONFIRM_EPOD", invoiceId: stopInvId, epodMode: "DELIVERED_OTP_VERIFIED", deliveryOtpCode: invOtpRow.otp, codCollectedRs: "425.00" }, META);
     const [codRow] = await db.select().from(paymentCollections).where(and(eq(paymentCollections.tenantId, alpha.id), eq(paymentCollections.collectedByUserId, driver.id)));
     assert.equal(codRow.amountCollected, "425.00");
 
@@ -292,7 +298,6 @@ async function runVerification(): Promise<void> {
     runError = err;
   } finally {
     if (tenantIds.length > 0) {
-      await db.delete(immutableAuditLogs).where(inArray(immutableAuditLogs.tenantId, tenantIds));
       await db.delete(makerCheckerApprovals).where(inArray(makerCheckerApprovals.tenantId, tenantIds));
       await db.delete(paymentCollections).where(inArray(paymentCollections.tenantId, tenantIds));
       await db.delete(journalLines).where(inArray(journalLines.tenantId, tenantIds));

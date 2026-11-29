@@ -15,6 +15,7 @@ import {
 import { StorefrontMobileProductCard } from "./StorefrontMobileProductCard";
 import { StorefrontProductCard } from "./StorefrontProductCard";
 import { StorefrontProductList } from "./StorefrontProductList";
+import { WarehouseCreateModal, type WarehouseDraftInput } from "./WarehouseCreateModal";
 
 const PAGE_SIZE = 12;
 
@@ -137,6 +138,7 @@ export function StorefrontInventoryShell({
   const [page, setPage] = useState(1);
   const [productDrawer, setProductDrawer] = useState<{ open: boolean; editing: StorefrontProductDto | null }>({ open: false, editing: null });
   const [batchDrawer, setBatchDrawer] = useState<{ open: boolean; productId: string | null }>({ open: false, productId: null });
+  const [whModalOpen, setWhModalOpen] = useState(false);
   const pickersLoadedRef = useRef<boolean>(initialData.suppliers.length > 0);
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -178,11 +180,25 @@ export function StorefrontInventoryShell({
     return res;
   }
 
-  async function handleQuickWarehouse(warehouseName: string): Promise<{ ok: boolean; error?: string }> {
+  async function handleQuickWarehouse(input: WarehouseDraftInput): Promise<{ ok: boolean; error?: string }> {
     return runStorefrontAction(setBusy, async () => {
-      await storefrontApi("/api/company/inventory/batches", { method: "POST", body: JSON.stringify({ kind: "QUICK_WAREHOUSE", warehouseName }) });
+      await storefrontApi("/api/company/inventory/batches", {
+        method: "POST",
+        body: JSON.stringify({ kind: "QUICK_WAREHOUSE", ...input }),
+      });
       await refreshStorefront();
-      return `Warehouse "${warehouseName}" created.`;
+      return `Warehouse "${input.warehouseName}" created.`;
+    });
+  }
+
+  async function handleRequestWriteOff(batchId: string, writeOffQty: string, reason: string): Promise<void> {
+    await runStorefrontAction(setBusy, async () => {
+      await storefrontApi("/api/company/inventory/batches", {
+        method: "PATCH",
+        body: JSON.stringify({ batchId, action: "REQUEST_WRITE_OFF", writeOffQty, reason: reason || null }),
+      });
+      await refreshStorefront();
+      return "Stock write-off submitted to Maker-Checker Approvals.";
     });
   }
 
@@ -250,6 +266,7 @@ export function StorefrontInventoryShell({
         setViewMode={setViewMode}
         onAddProduct={() => setProductDrawer({ open: true, editing: null })}
         onReceiveBatch={() => openReceiveBatchDrawer(null)}
+        onCreateWarehouse={() => setWhModalOpen(true)}
       />
 
       <StorefrontCatalogContent
@@ -286,7 +303,11 @@ export function StorefrontInventoryShell({
       )}
 
       {inspectedProduct && (
-        <ProductQuickViewDrawer key={inspectedProduct.id} product={inspectedProduct} canManage={data.permissions.canManage} canViewCost={data.permissions.canViewCost} canViewFloor={data.permissions.canViewFloor} canViewWholesale={data.permissions.canViewWholesale} busy={busy} onClose={() => setQuickViewProductId(null)} onEditProduct={(p) => { setQuickViewProductId(null); setProductDrawer({ open: true, editing: p }); }} onReceiveBatch={(p) => { setQuickViewProductId(null); openReceiveBatchDrawer(p.id); }} onBlockExpiredBatch={handleBlockExpiredBatch} onUpdateClearanceRate={handleUpdateBatchClearance} onSaveUomOrPrice={handleSaveUomOrPrice} onDeleteUom={handleDeleteUom} />
+        <ProductQuickViewDrawer key={inspectedProduct.id} product={inspectedProduct} canManage={data.permissions.canManage} canViewCost={data.permissions.canViewCost} canViewFloor={data.permissions.canViewFloor} canViewWholesale={data.permissions.canViewWholesale} busy={busy} onClose={() => setQuickViewProductId(null)} onEditProduct={(p) => { setQuickViewProductId(null); setProductDrawer({ open: true, editing: p }); }} onReceiveBatch={(p) => { setQuickViewProductId(null); openReceiveBatchDrawer(p.id); }} onBlockExpiredBatch={handleBlockExpiredBatch} onUpdateClearanceRate={handleUpdateBatchClearance} onRequestWriteOff={handleRequestWriteOff} onSaveUomOrPrice={handleSaveUomOrPrice} onDeleteUom={handleDeleteUom} />
+      )}
+
+      {whModalOpen && (
+        <WarehouseCreateModal open={whModalOpen} busy={busy} onClose={() => setWhModalOpen(false)} onSubmit={handleQuickWarehouse} />
       )}
     </div>
   );

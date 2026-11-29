@@ -4,61 +4,16 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
 import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
-import type { KhataWorkspacePayload } from "@/lib/company/finance/finance-types";
+import type { KhataWorkspacePayload, SupplierKhataRowDto } from "@/lib/company/finance/finance-types";
 import { financeApi, formatRs, runFinanceAction } from "../finance/finance-format";
+import { KhataKpiRow } from "./KhataKpiRow";
 import { KhataTablesPanel, type KhataTabMode } from "./KhataTablesPanel";
 import { PartyStatementDrawer } from "./PartyStatementDrawer";
 import { RecordCollectionDrawer } from "./RecordCollectionDrawer";
+import { SupplierFormDrawer } from "./SupplierFormDrawer";
 import { SupplierPaymentDrawer } from "./SupplierPaymentDrawer";
 
 type CustomerStatusFilter = "ALL" | "DUE" | "OVERDUE" | "LOCKED";
-
-function KhataKpiRow({
-  data,
-  onFilterOverdue,
-  onOpenPending,
-}: {
-  data: KhataWorkspacePayload;
-  onFilterOverdue: () => void;
-  onOpenPending: () => void;
-}): ReactElement {
-  return (
-    <div className="hidden md:grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total Receivables (Khata)</p>
-        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.totalReceivablesRs)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{data.customers.length} active customer ledgers</p>
-      </div>
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Total Payables (AP)</p>
-        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">
-          {data.kpis.totalPayablesRs !== null ? formatRs(data.kpis.totalPayablesRs) : "Restricted"}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {data.permissions.canViewPayables ? `${data.suppliers.length} suppliers` : "Office finance access only"}
-        </p>
-      </div>
-      <button
-        type="button"
-        onClick={onFilterOverdue}
-        className="rounded-2xl border border-destructive-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-destructive">Overdue & Bounce Locked</p>
-        <p className="mt-1.5 font-mono text-xl font-bold text-destructive">{formatRs(data.kpis.overdueOrLockedRs)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{data.kpis.overdueOrLockedCount} shops require follow-up</p>
-      </button>
-      <button
-        type="button"
-        onClick={onOpenPending}
-        className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Field Receipts</p>
-        <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{formatRs(data.kpis.pendingFieldCollectionsRs)}</p>
-        <p className="mt-1 text-xs text-muted-foreground">{data.kpis.pendingFieldCollectionsCount} waiting for EOD handover</p>
-      </button>
-    </div>
-  );
-}
 
 function resolveInitialKhataTab(
   initialTab: KhataTabMode,
@@ -91,6 +46,7 @@ export function KhataLedgerShell({
   const [statementTarget, setStatementTarget] = useState<{ partyType: "CUSTOMER" | "SUPPLIER"; partyId: string } | null>(null);
   const [collectDrawer, setCollectDrawer] = useState<{ open: boolean; customerId: string | null }>({ open: false, customerId: null });
   const [payDrawer, setPayDrawer] = useState<{ open: boolean; supplierId: string | null }>({ open: false, supplierId: null });
+  const [supplierDrawer, setSupplierDrawer] = useState<{ open: boolean; editing: SupplierKhataRowDto | null }>({ open: false, editing: null });
   const [busy, setBusy] = useState(false);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const loadedTabsRef = useRef<Record<string, boolean>>({ [safeInitialTab]: true });
@@ -190,6 +146,24 @@ export function KhataLedgerShell({
     });
   }
 
+  async function handleSaveSupplier(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
+    const res = await runFinanceAction(setBusy, async () => {
+      await financeApi("/api/company/khata", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
+      await refreshWorkspace();
+      return isEdit ? "Supplier details updated." : "New supplier registered.";
+    });
+    if (res.ok) setSupplierDrawer({ open: false, editing: null });
+    return res;
+  }
+
+  function handleToggleSupplier(s: SupplierKhataRowDto): void {
+    void runFinanceAction(setBusy, async () => {
+      await financeApi("/api/company/khata", { method: "PATCH", body: JSON.stringify({ kind: "SUPPLIER_TOGGLE_ACTIVE", supplierId: s.id, isActive: !s.isActive }) });
+      await refreshWorkspace();
+      return s.isActive ? `Supplier "${s.supplierName}" paused.` : `Supplier "${s.supplierName}" enabled.`;
+    });
+  }
+
   const tabs: Array<{ id: KhataTabMode; label: string; count: number; visible: boolean }> = [
     { id: "CUSTOMERS", label: "Customer Khata", count: filteredCustomers.length, visible: true },
     { id: "SUPPLIERS", label: "Supplier Payables", count: data.suppliers.length ? filteredSuppliers.length : (data.tabCounts?.suppliersCount ?? 0), visible: data.permissions.canViewPayables },
@@ -214,14 +188,24 @@ export function KhataLedgerShell({
 
         <div className="flex shrink-0 items-center gap-2">
           {data.permissions.canVerifyOfficeFinance && (
-            <button
-              type="button"
-              onMouseEnter={() => ensureKhataTabLoaded("SUPPLIERS")}
-              onClick={() => { ensureKhataTabLoaded("SUPPLIERS"); setPayDrawer({ open: true, supplierId: null }); }}
-              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs sm:text-sm font-semibold text-foreground shadow-xs hover:bg-card-subtle"
-            >
-              + Pay Supplier
-            </button>
+            <>
+              <button
+                type="button"
+                onMouseEnter={() => ensureKhataTabLoaded("SUPPLIERS")}
+                onClick={() => { ensureKhataTabLoaded("SUPPLIERS"); setSupplierDrawer({ open: true, editing: null }); }}
+                className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 py-2 text-xs sm:text-sm font-semibold text-foreground shadow-xs hover:bg-card-subtle"
+              >
+                + Supplier
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() => ensureKhataTabLoaded("SUPPLIERS")}
+                onClick={() => { ensureKhataTabLoaded("SUPPLIERS"); setPayDrawer({ open: true, supplierId: null }); }}
+                className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs sm:text-sm font-semibold text-foreground shadow-xs hover:bg-card-subtle"
+              >
+                + Pay Supplier
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -284,7 +268,18 @@ export function KhataLedgerShell({
         onCollectCustomer={(c) => setCollectDrawer({ open: true, customerId: c.id })}
         onOpenCustomerStatement={(c) => setStatementTarget({ partyType: "CUSTOMER", partyId: c.id })}
         onPaySupplier={(s) => setPayDrawer({ open: true, supplierId: s.id })}
+        onEditSupplier={(s) => setSupplierDrawer({ open: true, editing: s })}
+        onToggleSupplierActive={handleToggleSupplier}
         onOpenSupplierStatement={(s) => setStatementTarget({ partyType: "SUPPLIER", partyId: s.id })}
+      />
+
+      <SupplierFormDrawer
+        key={supplierDrawer.editing?.id ?? (supplierDrawer.open ? "new-sup" : "closed-sup")}
+        open={supplierDrawer.open}
+        editing={supplierDrawer.editing}
+        busy={busy}
+        onClose={() => setSupplierDrawer({ open: false, editing: null })}
+        onSubmit={handleSaveSupplier}
       />
 
       <PartyStatementDrawer

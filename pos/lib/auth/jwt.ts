@@ -26,9 +26,37 @@ let cachedKeyBundle: {
   signKeyPromise: Promise<CryptoKey>;
   verifyKeyPromise: Promise<CryptoKey>;
 } | null = null;
+let warnedWeakSecret = false;
+
+function isPlaceholderJwtSecret(secret: string): boolean {
+  const lower = secret.trim().toLowerCase();
+  return (
+    lower.length < 32 ||
+    lower === DEFAULT_DEV_SECRET ||
+    lower.includes("replace-with-") ||
+    lower.includes("change-in-production") ||
+    lower.includes("placeholder")
+  );
+}
+
+export function getJwtSecretStatus(): "configured" | "placeholder_warning" {
+  const configured = process.env.AUTH_JWT_SECRET?.trim() ?? "";
+  return isPlaceholderJwtSecret(configured) ? "placeholder_warning" : "configured";
+}
 
 function getJwtSecretString(): string {
   const configured = process.env.AUTH_JWT_SECRET?.trim() ?? "";
+  if (isPlaceholderJwtSecret(configured)) {
+    if (process.env.FORCE_STRICT_JWT_SECRET === "true") {
+      throw new Error("FATAL_CONFIG: AUTH_JWT_SECRET must be a unique 32+ char secret (not placeholder).");
+    }
+    if (!warnedWeakSecret) {
+      warnedWeakSecret = true;
+      console.warn(
+        "[SECURITY_WARNING] AUTH_JWT_SECRET is missing, short (<32 chars), or still uses a placeholder template string. Generate a strong secret before production deployment."
+      );
+    }
+  }
   if (configured.length >= 32) {
     return configured;
   }

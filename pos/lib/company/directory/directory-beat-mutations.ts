@@ -1,7 +1,10 @@
 import { and, eq } from "drizzle-orm";
-import { withTenantContext } from "@/db";
+import { withTenantContext, type DatabaseTransaction } from "@/db";
+import { tenantMemberships } from "@/db/schema/01-tenant-and-network";
 import { routeBeats } from "@/db/schema/06-customer-schemes-sales";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
+import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
+import { isEligibleDriverRole, isEligibleOrderTakerRole } from "@/lib/company/admin/staff-role-filters";
 import {
   makeDirectoryCode,
   mapDirectoryPgError,
@@ -24,10 +27,30 @@ async function findBeatOrThrow(
   session: HydratedSessionPayload,
   beatId: string
 ): Promise<RouteBeatDto> {
+  await invalidateTenantTags(session.activeTenantId, ["directory", "sales"]);
   const payload = await listTradeDirectoryData(session);
   const found = payload.beats.find((b) => b.id === beatId);
   if (!found) throw new DirectoryDomainError("NOT_FOUND", "Route beat not found.", 404);
   return found;
+}
+
+async function assertBeatStaffEligibilityInTx(
+  tx: DatabaseTransaction,
+  tenantId: string,
+  userId: string | null,
+  roleKind: "ORDER_TAKER" | "DRIVER"
+): Promise<void> {
+  if (!userId) return;
+  const [m] = await tx
+    .select({ roleType: tenantMemberships.roleType })
+    .from(tenantMemberships)
+    .where(and(eq(tenantMemberships.tenantId, tenantId), eq(tenantMemberships.globalUserId, userId), eq(tenantMemberships.isActive, true)))
+    .limit(1);
+  if (!m) throw new DirectoryDomainError("NOT_FOUND", "Assigned staff member is not active in this tenant.", 404);
+  const ok = roleKind === "ORDER_TAKER" ? isEligibleOrderTakerRole(m.roleType) : isEligibleDriverRole(m.roleType);
+  if (!ok) {
+    throw new DirectoryDomainError("VALIDATION_ERROR", `Staff role ${m.roleType} cannot be assigned as beat ${roleKind === "ORDER_TAKER" ? "Order Taker" : "Driver"}.`, 400);
+  }
 }
 
 export async function createRouteBeat(
@@ -54,6 +77,8 @@ export async function createRouteBeat(
 
   const beatId = await withTenantContext(session.activeTenantId, async (tx) => {
     try {
+      await assertBeatStaffEligibilityInTx(tx, session.activeTenantId, assignedOrderTakerUserId, "ORDER_TAKER");
+      await assertBeatStaffEligibilityInTx(tx, session.activeTenantId, assignedDriverUserId, "DRIVER");
       const [inserted] = await tx
         .insert(routeBeats)
         .values({
@@ -86,6 +111,7 @@ export async function createRouteBeat(
     }
   });
 
+  await invalidateTenantTags(session.activeTenantId, ["directory", "sales"]);
   return findBeatOrThrow(session, beatId);
 }
 
@@ -109,6 +135,25 @@ export async function updateRouteBeat(
 
     if (!existing) throw new DirectoryDomainError("NOT_FOUND", "Route beat not found.", 404);
 
+    const nextOtId =
+      body.assignedOrderTakerUserId !== undefined
+        ? isValidUuid(body.assignedOrderTakerUserId)
+          ? body.assignedOrderTakerUserId.trim()
+          : null
+        : existing.assignedOrderTakerUserId;
+    const nextDriverId =
+      body.assignedDriverUserId !== undefined
+        ? isValidUuid(body.assignedDriverUserId)
+          ? body.assignedDriverUserId.trim()
+          : null
+        : existing.assignedDriverUserId;
+    if (body.assignedOrderTakerUserId !== undefined) {
+      await assertBeatStaffEligibilityInTx(tx, session.activeTenantId, nextOtId, "ORDER_TAKER");
+    }
+    if (body.assignedDriverUserId !== undefined) {
+      await assertBeatStaffEligibilityInTx(tx, session.activeTenantId, nextDriverId, "DRIVER");
+    }
+
     await tx
       .update(routeBeats)
       .set({
@@ -121,18 +166,8 @@ export async function updateRouteBeat(
           body.scheduledDayOfWeek !== undefined
             ? optionalText(body.scheduledDayOfWeek, 30)
             : existing.scheduledDayOfWeek,
-        assignedOrderTakerUserId:
-          body.assignedOrderTakerUserId !== undefined
-            ? isValidUuid(body.assignedOrderTakerUserId)
-              ? body.assignedOrderTakerUserId.trim()
-              : null
-            : existing.assignedOrderTakerUserId,
-        assignedDriverUserId:
-          body.assignedDriverUserId !== undefined
-            ? isValidUuid(body.assignedDriverUserId)
-              ? body.assignedDriverUserId.trim()
-              : null
-            : existing.assignedDriverUserId,
+        assignedOrderTakerUserId: nextOtId,
+        assignedDriverUserId: nextDriverId,
         isActive: body.isActive !== undefined ? body.isActive === true : existing.isActive,
       })
       .where(eq(routeBeats.id, existing.id));
@@ -149,6 +184,7 @@ export async function updateRouteBeat(
     });
   });
 
+  await invalidateTenantTags(session.activeTenantId, ["directory", "sales"]);
   const payload = await listTradeDirectoryData(session);
   const found = payload.beats.find((b) => b.id === beatId);
   if (!found) throw new DirectoryDomainError("NOT_FOUND", "Updated route beat not found.", 404);

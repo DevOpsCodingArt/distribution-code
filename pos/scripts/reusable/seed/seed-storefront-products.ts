@@ -284,6 +284,7 @@ async function runSeed(): Promise<void> {
         landedUnitCost: spec.cost,
         clearanceRate: bat.clearance ?? "",
         shortExpiryDecision: bat.shortDecision ?? "NORMAL",
+        intakeMode: "OPENING_STOCK",
       }, META);
     }
   }

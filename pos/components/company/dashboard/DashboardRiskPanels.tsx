@@ -267,7 +267,7 @@ export function DashboardRiskPanels({ data }: { data: ExecutiveDashboardPayload 
         </div>
 
         <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
-          <PanelHeader title="Open Claims Exposure" sub="Downstream RMA & Upstream supplier claims" href="/company/inventory" linkLabel="Inspect" />
+          <PanelHeader title="Open Claims Exposure" sub="Downstream RMA & Upstream supplier claims" href="/company/rbac?tab=APPROVALS" linkLabel="Approvals" />
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl border border-border-subtle bg-card-subtle/60 p-3">
               <p className="text-[10px] font-bold uppercase text-muted-foreground">Customer RMAs</p>

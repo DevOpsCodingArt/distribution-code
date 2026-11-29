@@ -13,6 +13,7 @@ import {
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import { emitStaffGovernanceNotification } from "@/lib/notifications/emit-admin-security";
 import { assertStaffAccess, writeAdminAudit } from "./admin-route-helpers";
+import { isEligibleDriverRole, isEligibleOrderTakerRole } from "./staff-role-filters";
 import {
   fieldAssignmentSchema,
   onboardStaffSchema,
@@ -276,6 +277,16 @@ export async function updateFieldAssignment(
   const v = parsed.data;
 
   const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    if (v.userId) {
+      const [member] = await tx
+        .select({ roleType: tenantMemberships.roleType })
+        .from(tenantMemberships)
+        .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.globalUserId, v.userId), eq(tenantMemberships.isActive, true)))
+        .limit(1);
+      if (!member) throw new AdminDomainError("NOT_FOUND", "Assigned user is not active in this tenant.", 404);
+      const valid = v.targetType === "BEAT_ORDER_TAKER" ? isEligibleOrderTakerRole(member.roleType) : isEligibleDriverRole(member.roleType);
+      if (!valid) throw new AdminDomainError("VALIDATION_ERROR", `Role ${member.roleType} is not eligible for ${v.targetType === "BEAT_ORDER_TAKER" ? "Order Taker" : "Driver"} assignment.`, 400);
+    }
     if (v.targetType === "VEHICLE_DRIVER") {
       const [wh] = await tx.select({ id: warehouses.id, name: warehouses.warehouseName, prev: warehouses.assignedVehicleUserId })
         .from(warehouses).where(and(eq(warehouses.id, v.targetId), eq(warehouses.tenantId, session.activeTenantId))).limit(1);

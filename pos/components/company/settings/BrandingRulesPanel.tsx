@@ -36,7 +36,7 @@ function makeInitialBrandingDraft(
     themePrimaryHex: brand?.themePrimaryHex ?? "#0284c7",
     themeSecondaryHex: brand?.themeSecondaryHex ?? "#0f172a",
     customDomain: brand?.customDomain ?? "",
-    defaultLocale: brand?.defaultLocale === "ur" ? "ur" : "en",
+    defaultLocale: "en",
     enablePosCounter: brand?.enablePosCounter ?? true,
     enableOrderTakerSfa: brand?.enableOrderTakerSfa ?? true,
     enableB2bRetailerPortal: brand?.enableB2bRetailerPortal ?? true,
@@ -81,9 +81,8 @@ function WhiteLabelIdentityCard({
         </div>
         <div>
           <label htmlFor="br-loc" className="block text-xs font-semibold text-foreground">Default Locale</label>
-          <select id="br-loc" value={draft.defaultLocale} onChange={(e) => setDraft((d) => ({ ...d, defaultLocale: e.target.value as "en" | "ur" }))} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
+          <select id="br-loc" value={draft.defaultLocale} onChange={(e) => setDraft((d) => ({ ...d, defaultLocale: e.target.value as "en" }))} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-sm text-foreground">
             <option value="en">English (LTR)</option>
-            <option value="ur">Urdu (RTL)</option>
           </select>
         </div>
         <div>
@@ -145,42 +144,13 @@ function WorkflowRulesCard({
           Strict FEFO Dispatch
         </label>
         <label className="flex items-center gap-2 font-medium text-foreground">
-          <input type="checkbox" checked={rules.allowNegativeStockBilling} onChange={(e) => patchRules({ allowNegativeStockBilling: e.target.checked })} className="accent-primary" />
-          Allow Negative Stock Billing
-        </label>
-        <label className="flex items-center gap-2 font-medium text-foreground">
           <input type="checkbox" checked={rules.creditLimitHardBlock} onChange={(e) => patchRules({ creditLimitHardBlock: e.target.checked })} className="accent-primary" />
           Credit Limit Hard-Block
         </label>
-        <label className="flex items-center gap-2 font-medium text-foreground">
-          <input type="checkbox" checked={rules.requireGeofenceForOrderTaker} onChange={(e) => patchRules({ requireGeofenceForOrderTaker: e.target.checked })} className="accent-primary" />
-          Require Order-Taker Geofence
-        </label>
-        <label className="flex items-center gap-2 font-medium text-foreground sm:col-span-2">
-          <input type="checkbox" checked={rules.countSelfServiceOrdersInSalesmanTarget} onChange={(e) => patchRules({ countSelfServiceOrdersInSalesmanTarget: e.target.checked })} className="accent-primary" />
-          Count Portal Self-Service Orders in Salesman Target
-        </label>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor="rl-sl" className="block text-xs font-semibold text-foreground">Soft-Lock Expiry (min)</label>
-          <input id="rl-sl" type="number" inputMode="numeric" min={15} max={1440} value={rules.softLockExpiryMinutes} onChange={(e) => patchRules({ softLockExpiryMinutes: Number(e.target.value) || 240 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
-        </div>
-        <div>
-          <label htmlFor="rl-clm" className="block text-xs font-semibold text-foreground">Instant Spot Claim Limit (Rs.)</label>
-          <input id="rl-clm" type="number" inputMode="decimal" min={0} value={rules.instantSpotClaimThresholdRs} onChange={(e) => patchRules({ instantSpotClaimThresholdRs: Number(e.target.value) || 0 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
-        </div>
-        <div>
-          <label htmlFor="rl-geo" className="block text-xs font-semibold text-foreground">Geofence Radius (meters)</label>
-          <input id="rl-geo" type="number" inputMode="numeric" min={20} max={5000} value={rules.geofenceRadiusMeters} onChange={(e) => patchRules({ geofenceRadiusMeters: Number(e.target.value) || 100 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
-        </div>
-        <div>
-          <label htmlFor="rl-sch" className="block text-xs font-semibold text-foreground">Scheme Return Policy</label>
-          <select id="rl-sch" value={rules.schemeReturnPolicy} onChange={(e) => patchRules({ schemeReturnPolicy: e.target.value as "PRO_RATA_NET_REFUND" | "CLAWBACK_FREE_GOODS" })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground">
-            <option value="PRO_RATA_NET_REFUND">Pro-Rata Net Refund</option>
-            <option value="CLAWBACK_FREE_GOODS">Clawback Free Goods</option>
-          </select>
-        </div>
+      <div>
+        <label htmlFor="rl-sl" className="block text-xs font-semibold text-foreground">Soft-Lock Expiry (min)</label>
+        <input id="rl-sl" type="number" inputMode="numeric" min={15} max={1440} value={rules.softLockExpiryMinutes} onChange={(e) => patchRules({ softLockExpiryMinutes: Number(e.target.value) || 240 })} className="mt-1 min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 font-mono text-xs text-foreground" />
       </div>
       <div className="space-y-2.5">
         <input aria-label="Receipt Header" value={draft.receiptHeaderText} onChange={(e) => setDraft((d) => ({ ...d, receiptHeaderText: e.target.value }))} placeholder="Thermal receipt header text" className="w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground" />

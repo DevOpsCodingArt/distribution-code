@@ -1,12 +1,12 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
-import { tenantBranches } from "@/db/schema/01-tenant-and-network";
+import { tenantBrandConfigs } from "@/db/schema/01-tenant-and-network";
 import { products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, warehouseBins, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { suppliers } from "@/db/schema/05-supplier-procurement-grn";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
-import { computeWeightedAvgScale4, fromScale4, multiplyScale4ByPriceCents, toScale4 } from "@/lib/core-engine/money";
+import { computeWeightedAvgScale4, fromCents, fromScale4, multiplyScale4ByPriceCents, toScale4 } from "@/lib/core-engine/money";
 import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import {
@@ -14,54 +14,13 @@ import {
   emitBatchReceivedNotification,
 } from "@/lib/notifications/emit-inventory-finance";
 import { diffDaysFromToday, getTodayUtcYmd } from "./expiry-helpers";
-import { batchActionSchema, batchReceiveSchema, quickWarehouseSchema, validateSchema } from "./inventory-schemas";
+import { requestBatchWriteOffInTx } from "./batch-writeoff-helper";
+import { batchActionSchema, batchReceiveSchema, validateSchema } from "./inventory-schemas";
 import { type AuditMetaInput, InventoryDomainError } from "./inventory-types";
-import { assertInventoryManage, makeSecureCode, writeInventoryAudit } from "./route-helpers";
+import { assertInventoryManage, writeInventoryAudit } from "./route-helpers";
+export { createQuickWarehouse } from "./warehouse-service";
 
 const BI_ZERO = BigInt(0);
-
-export async function createQuickWarehouse(
-  session: HydratedSessionPayload,
-  body: Record<string, unknown>,
-  meta: AuditMetaInput
-): Promise<{ id: string; warehouseCode: string }> {
-  assertInventoryManage(session);
-  const parsed = validateSchema(quickWarehouseSchema, body);
-  if (!parsed.ok) throw new InventoryDomainError("VALIDATION_ERROR", parsed.firstError, 400);
-
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    let branchId = session.activeBranchId ?? "";
-    if (!branchId) {
-      const [br] = await tx.select({ id: tenantBranches.id }).from(tenantBranches).where(eq(tenantBranches.tenantId, session.activeTenantId)).limit(1);
-      if (!br) throw new InventoryDomainError("NOT_FOUND", "Create a branch first before adding warehouses.", 404);
-      branchId = br.id;
-    }
-
-    const warehouseCode = makeSecureCode("WH");
-    const [created] = await tx
-      .insert(warehouses)
-      .values({
-        tenantId: session.activeTenantId,
-        branchId,
-        warehouseCode,
-        warehouseName: parsed.data.warehouseName,
-        warehouseType: "MAIN_GODOWN",
-        isActive: true,
-      })
-      .returning({ id: warehouses.id, warehouseCode: warehouses.warehouseCode });
-
-    await writeInventoryAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      actionType: "CREATE_WAREHOUSE",
-      entityTable: "warehouses",
-      entityId: created.id,
-      newValues: { warehouseCode, warehouseName: parsed.data.warehouseName },
-      meta,
-    });
-    return created;
-  });
-}
 
 export async function receiveSupplyBatch(
   session: HydratedSessionPayload,
@@ -76,6 +35,16 @@ export async function receiveSupplyBatch(
   const canSetClearance = session.permissions.includes("pricing.view_floor") || session.permissions.includes("rbac.manage_users");
 
   const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
+    if (v.ownershipType === "COMPANY_DEPOT_CONSIGNMENT") {
+      const [brandCfg] = await tx
+        .select({ enableDepot: tenantBrandConfigs.enableCompanyDepotHub })
+        .from(tenantBrandConfigs)
+        .where(eq(tenantBrandConfigs.tenantId, session.activeTenantId))
+        .limit(1);
+      if (brandCfg && !brandCfg.enableDepot) {
+        throw new InventoryDomainError("CHANNEL_DISABLED", "Company Depot 3PL Hub is disabled in Organization Settings.", 403);
+      }
+    }
     const [[wh], [prod], uoms] = await Promise.all([
       tx.select().from(warehouses).where(and(eq(warehouses.id, v.warehouseId), eq(warehouses.tenantId, session.activeTenantId))).limit(1),
       tx.select().from(products).where(and(eq(products.id, v.productId), eq(products.tenantId, session.activeTenantId))).limit(1),
@@ -171,6 +140,7 @@ export async function receiveSupplyBatch(
       batchId = insertedBatch.id;
     }
 
+    const balOwnerSupplierId = v.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" ? v.ownerSupplierId : null;
     const [existingBal] = await tx
       .select()
       .from(stockBalances)
@@ -182,7 +152,7 @@ export async function receiveSupplyBatch(
           eq(stockBalances.productId, prod.id),
           eq(stockBalances.batchId, batchId),
           eq(stockBalances.ownershipType, v.ownershipType),
-          v.ownerSupplierId ? eq(stockBalances.ownerSupplierId, v.ownerSupplierId) : isNull(stockBalances.ownerSupplierId),
+          balOwnerSupplierId ? eq(stockBalances.ownerSupplierId, balOwnerSupplierId) : isNull(stockBalances.ownerSupplierId),
           eq(stockBalances.stockBucket, targetBucket)
         )
       )
@@ -190,22 +160,44 @@ export async function receiveSupplyBatch(
 
     const stockBalanceId = existingBal
       ? (await tx.update(stockBalances).set({ quantityInBaseUom: fromScale4(toScale4(existingBal.quantityInBaseUom) + addedScale4), updatedAt: new Date() }).where(eq(stockBalances.id, existingBal.id)).returning({ id: stockBalances.id }))[0].id
-      : (await tx.insert(stockBalances).values({ tenantId: session.activeTenantId, warehouseId: wh.id, binId: v.binId, productId: prod.id, batchId, ownershipType: v.ownershipType, ownerSupplierId: v.ownerSupplierId, stockBucket: targetBucket, quantityInBaseUom: addedBaseQty }).returning({ id: stockBalances.id }))[0].id;
+      : (await tx.insert(stockBalances).values({ tenantId: session.activeTenantId, warehouseId: wh.id, binId: v.binId, productId: prod.id, batchId, ownershipType: v.ownershipType, ownerSupplierId: balOwnerSupplierId, stockBucket: targetBucket, quantityInBaseUom: addedBaseQty }).returning({ id: stockBalances.id }))[0].id;
 
     const totalValueCents = multiplyScale4ByPriceCents(addedScale4, toScale4(landedCost));
     if (v.ownershipType === "DISTRIBUTOR_OWN" && totalValueCents > BI_ZERO) {
-      await postBalancedJournalEntryInTx(tx, {
-        tenantId: session.activeTenantId,
-        actorUserId: session.userId,
-        entryDate: todayUtc,
-        sourceType: "MANUAL_ADJUSTMENT_VOUCHER",
-        sourceDocumentId: stockBalanceId,
-        narration: `Batch stock ${prod.skuCode} (${v.batchLotNumber}) +${addedBaseQty} ${prod.baseUom}`,
-        lines: [
-          { accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: totalValueCents },
-          { accountCode: SYSTEM_GL_CODES.OPENING_EQUITY, creditCents: totalValueCents },
-        ],
-      });
+      if (v.intakeMode === "SUPPLIER_PURCHASE" && v.ownerSupplierId) {
+        const valueStr = fromCents(totalValueCents);
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${session.activeTenantId}|SUPP|${v.ownerSupplierId}`}))`);
+        await tx
+          .update(suppliers)
+          .set({ currentPayableBalance: sql`(${suppliers.currentPayableBalance} + ${valueStr}::numeric(14,2))` })
+          .where(and(eq(suppliers.id, v.ownerSupplierId), eq(suppliers.tenantId, session.activeTenantId)));
+
+        await postBalancedJournalEntryInTx(tx, {
+          tenantId: session.activeTenantId,
+          actorUserId: session.userId,
+          entryDate: todayUtc,
+          sourceType: "SUPPLIER_GRN_PURCHASE",
+          sourceDocumentId: stockBalanceId,
+          narration: `Supplier batch purchase ${prod.skuCode} (${v.batchLotNumber}) +${addedBaseQty} ${prod.baseUom}`,
+          lines: [
+            { accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: totalValueCents },
+            { accountCode: SYSTEM_GL_CODES.SUPPLIER_AP, creditCents: totalValueCents, partySupplierId: v.ownerSupplierId },
+          ],
+        });
+      } else {
+        await postBalancedJournalEntryInTx(tx, {
+          tenantId: session.activeTenantId,
+          actorUserId: session.userId,
+          entryDate: todayUtc,
+          sourceType: "MANUAL_ADJUSTMENT_VOUCHER",
+          sourceDocumentId: stockBalanceId,
+          narration: `Opening stock batch ${prod.skuCode} (${v.batchLotNumber}) +${addedBaseQty} ${prod.baseUom}`,
+          lines: [
+            { accountCode: SYSTEM_GL_CODES.INVENTORY_OWN, debitCents: totalValueCents },
+            { accountCode: SYSTEM_GL_CODES.OPENING_EQUITY, creditCents: totalValueCents },
+          ],
+        });
+      }
     }
 
     await writeInventoryAudit(tx, {
@@ -214,7 +206,7 @@ export async function receiveSupplyBatch(
       actionType: "RECEIVE_BATCH_STOCK",
       entityTable: "stock_balances",
       entityId: stockBalanceId,
-      newValues: { productId: prod.id, batchLotNumber: v.batchLotNumber, expiryDate: v.expiryDate, addedBaseQty, targetBucket, shortExpiryDecision: v.shortExpiryDecision },
+      newValues: { productId: prod.id, batchLotNumber: v.batchLotNumber, expiryDate: v.expiryDate, addedBaseQty, targetBucket, intakeMode: v.intakeMode, ownerSupplierId: v.ownerSupplierId, shortExpiryDecision: v.shortExpiryDecision },
       meta,
     });
 
@@ -261,6 +253,22 @@ export async function performBatchExpiryAction(
       .limit(1);
     if (!row) throw new InventoryDomainError("NOT_FOUND", "Batch not found.", 404);
     const { batch, productName } = row;
+    if (v.action === "REQUEST_WRITE_OFF") {
+      const approvalId = await requestBatchWriteOffInTx(tx, {
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        batchId: batch.id,
+        batchLotNumber: batch.batchLotNumber,
+        landedUnitCost: batch.landedUnitCost,
+        writeOffQty: v.writeOffQty,
+        reason: v.reason,
+      });
+      await writeInventoryAudit(tx, {
+        tenantId: session.activeTenantId, actorUserId: session.userId, actionType: "BATCH_REQUEST_WRITE_OFF",
+        entityTable: "maker_checker_approvals", entityId: approvalId, newValues: { batchId: batch.id, writeOffQty: v.writeOffQty, reason: v.reason }, meta,
+      });
+      return { batchId: batch.id, batchLotNumber: batch.batchLotNumber, productName, skipExpiryNotif: true };
+    }
     if (v.action === "UNBLOCK_EXPIRED" && batch.expiryDate && batch.expiryDate <= getTodayUtcYmd()) {
       throw new InventoryDomainError("VALIDATION_ERROR", `Batch expired on ${batch.expiryDate} and cannot be unblocked.`, 400);
     }
@@ -287,20 +295,23 @@ export async function performBatchExpiryAction(
       newValues: { action: v.action, clearanceRate: v.clearanceRate ?? null },
       meta,
     });
-    return { batchId: batch.id, batchLotNumber: batch.batchLotNumber, productName };
+    return { batchId: batch.id, batchLotNumber: batch.batchLotNumber, productName, skipExpiryNotif: false };
   });
 
-  scheduleNotificationsAfter(() =>
-    emitBatchExpiryActionNotification({
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      actorName: session.fullName,
-      batchId: txOut.batchId,
-      productName: txOut.productName,
-      batchLotNumber: txOut.batchLotNumber,
-      action: v.action,
-      clearanceRate: v.clearanceRate ?? null,
-    })
-  );
+  if (!txOut.skipExpiryNotif && v.action !== "REQUEST_WRITE_OFF") {
+    const expiryAction = v.action;
+    scheduleNotificationsAfter(() =>
+      emitBatchExpiryActionNotification({
+        tenantId: session.activeTenantId,
+        actorUserId: session.userId,
+        actorName: session.fullName,
+        batchId: txOut.batchId,
+        productName: txOut.productName,
+        batchLotNumber: txOut.batchLotNumber,
+        action: expiryAction,
+        clearanceRate: v.clearanceRate ?? null,
+      })
+    );
+  }
   return { batchId: txOut.batchId };
 }

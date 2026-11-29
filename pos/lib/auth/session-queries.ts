@@ -34,6 +34,7 @@ export interface BrandThemeSummary {
   enableOrderTakerSfa: boolean;
   enableB2bRetailerPortal: boolean;
   enableB2cEndUserPortal: boolean;
+  enableCompanyDepotHub?: boolean;
 }
 
 export function computeEffectivePermissions(params: {
@@ -78,6 +79,7 @@ export function buildBrandThemeSummary(
     enableOrderTakerSfa: brand?.enableOrderTakerSfa ?? true,
     enableB2bRetailerPortal: brand?.enableB2bRetailerPortal ?? true,
     enableB2cEndUserPortal: brand?.enableB2cEndUserPortal ?? true,
+    enableCompanyDepotHub: brand?.enableCompanyDepotHub ?? true,
   };
 }
 
@@ -143,7 +145,8 @@ export async function loadTenantAuthContextAndPermissions(params: {
             enable_pos_counter AS "enablePosCounter",
             enable_order_taker_sfa AS "enableOrderTakerSfa",
             enable_b2b_retailer_portal AS "enableB2bRetailerPortal",
-            enable_b2c_end_user_portal AS "enableB2cEndUserPortal"
+            enable_b2c_end_user_portal AS "enableB2cEndUserPortal",
+            enable_company_depot_hub AS "enableCompanyDepotHub"
           FROM tenant_brand_configs, _rls
           WHERE tenant_id = ${params.tenantId}
             AND _rls.ok IS NOT NULL
@@ -298,7 +301,8 @@ export async function fetchFullSessionInSingleQuery(params: {
             enable_pos_counter AS "enablePosCounter",
             enable_order_taker_sfa AS "enableOrderTakerSfa",
             enable_b2b_retailer_portal AS "enableB2bRetailerPortal",
-            enable_b2c_end_user_portal AS "enableB2cEndUserPortal"
+            enable_b2c_end_user_portal AS "enableB2cEndUserPortal",
+            enable_company_depot_hub AS "enableCompanyDepotHub"
           FROM tenant_brand_configs, _t_rls, active_m
           WHERE tenant_id = active_m."tenantId"
             AND _t_rls.ok IS NOT NULL

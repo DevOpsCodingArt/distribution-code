@@ -46,6 +46,7 @@ export function buildSalesPermissions(
     canBookOrder,
     canDispatchFleet,
     canManageAllFleet,
+    canApproveCreditHold: isAdmin,
     canPreemptSoftLock: p.has("orders.override_soft_lock") || isAdmin,
     canOverrideFloor: p.has("pos.override_floor_price") || isAdmin,
     canTransferStock: p.has("inventory.transfer_stock") || p.has("inventory.blind_grn") || canManageAllFleet || isAdmin,

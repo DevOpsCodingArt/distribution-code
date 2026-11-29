@@ -5,7 +5,6 @@ import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { closeDatabaseConnection, db, withTenantContext } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
-import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
 import { warehouses } from "@/db/schema/04-warehouse-fefo-depot";
 import { suppliers } from "@/db/schema/05-supplier-procurement-grn";
 import { customers, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
@@ -367,7 +366,6 @@ async function runVerification(): Promise<void> {
       await deleteStoredObject(k).catch(() => undefined);
     }
     if (tenantIds.length > 0) {
-      await db.delete(immutableAuditLogs).where(inArray(immutableAuditLogs.tenantId, tenantIds));
       await db.delete(postDatedChequeVault).where(inArray(postDatedChequeVault.tenantId, tenantIds));
       await db.delete(collectionInvoiceAllocations).where(inArray(collectionInvoiceAllocations.tenantId, tenantIds));
       await db.delete(paymentCollections).where(inArray(paymentCollections.tenantId, tenantIds));

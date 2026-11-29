@@ -363,9 +363,11 @@ export const glAccountCategoryEnum = pgEnum("gl_account_category", [
 
 export const journalSourceTypeEnum = pgEnum("journal_source_type", [
   "POS_COUNTER_INVOICE",
+  "POS_COUNTER_RETURN_REFUND",
   "ROUTE_DELIVERY_INVOICE",
   "VAN_SALES_INVOICE",
   "SUPPLIER_GRN_PURCHASE",
+  "SUPPLIER_PAYMENT_SETTLEMENT",
   "COMPANY_DEPOT_CONVERSION",
   "CUSTOMER_PAYMENT_COLLECTION",
   "SALESMAN_EOD_CASH_SHORTAGE",
@@ -373,6 +375,7 @@ export const journalSourceTypeEnum = pgEnum("journal_source_type", [
   "CUSTOMER_CLAIM_CREDIT_NOTE",
   "SUPPLIER_CLAIM_DEBIT_NOTE",
   "ROUTE_OR_PETTY_EXPENSE",
+  "EXPENSE_VOID_REVERSAL",
   "MANUAL_ADJUSTMENT_VOUCHER",
 ]);
 

@@ -343,7 +343,6 @@ async function runVerification(): Promise<void> {
       await deleteStoredObject(k).catch(() => undefined);
     }
     if (tenantIds.length > 0) {
-      await db.delete(immutableAuditLogs).where(inArray(immutableAuditLogs.tenantId, tenantIds));
       await db.delete(makerCheckerApprovals).where(inArray(makerCheckerApprovals.tenantId, tenantIds));
       await db.delete(userPermissionOverrides).where(inArray(userPermissionOverrides.tenantId, tenantIds));
       await db.delete(permissionGroupItems).where(inArray(permissionGroupItems.tenantId, tenantIds));

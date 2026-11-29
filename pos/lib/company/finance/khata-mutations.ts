@@ -220,7 +220,7 @@ export async function recordSupplierPayment(
       tenantId: session.activeTenantId,
       actorUserId: session.userId,
       entryDate: new Date().toISOString().slice(0, 10),
-      sourceType: "MANUAL_ADJUSTMENT_VOUCHER",
+      sourceType: "SUPPLIER_PAYMENT_SETTLEMENT",
       sourceDocumentId: supp.id,
       narration: v.narration || `Supplier payment to ${supp.supplierName} (${v.paymentMode})${refText}`,
       roznamchaCashOutCents: amtCents,

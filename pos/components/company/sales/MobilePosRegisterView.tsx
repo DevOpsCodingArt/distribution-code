@@ -5,6 +5,7 @@ import { ScrollableTabStrip, type ScrollableTabItem } from "@/components/ui/Scro
 import type {
   SalesCatalogProductDto,
   SalesWorkspacePayload,
+  ShopInvoiceRowDto,
   ShopWorkspacePayload,
   UomLevel,
 } from "@/lib/company/sales/sales-types";
@@ -89,6 +90,7 @@ export function MobilePosRegisterView({
   onOrderAction,
   onCreateLoadSheet,
   onDispatchAction,
+  onReturnInvoice,
   onPrintDoc,
 }: {
   workspaceData: SalesWorkspacePayload;
@@ -115,6 +117,7 @@ export function MobilePosRegisterView({
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE" | "APPROVE_CREDIT_HOLD" | "PREEMPT_SOFT_LOCK") => void;
   onCreateLoadSheet: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
   onDispatchAction: (payload: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onReturnInvoice: (inv: ShopInvoiceRowDto) => void;
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [tab, setTab] = useState<MobilePosTab>("CATALOG");
@@ -228,6 +231,7 @@ export function MobilePosRegisterView({
           busy={busy}
           onOrderAction={onOrderAction}
           onOpenPay={onOpenPay}
+          onReturnInvoice={onReturnInvoice}
           onPrintDoc={onPrintDoc}
         />
       ) : null}

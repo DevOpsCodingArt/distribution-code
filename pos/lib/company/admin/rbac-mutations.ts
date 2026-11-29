@@ -7,12 +7,8 @@ import {
   permissionGroups,
   userPermissionOverrides,
 } from "@/db/schema/02-rbac-and-security";
-import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
-import { salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { evictSessionCache, type HydratedSessionPayload } from "@/lib/auth/session";
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
-import { adjustStockBucketInTx } from "@/lib/company/sales/stock-bucket-ops";
-import { toScale4 } from "@/lib/core-engine/money";
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import {
   emitApprovalResolvedNotifications,
@@ -26,7 +22,10 @@ import {
   validateAdminSchema,
 } from "./admin-schemas";
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
+import { applyMakerCheckerDecisionInTx } from "./maker-checker-helpers";
 import { ensurePermissionCatalogInTx, TENANT_ASSIGNABLE_SET } from "./rbac-queries";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function savePermissionGroup(
   session: HydratedSessionPayload,
@@ -100,11 +99,15 @@ export async function deletePermissionGroup(
   meta: AdminAuditMeta
 ): Promise<{ groupId: string }> {
   assertRbacAccess(session);
+  const cleanId = groupId.trim();
+  if (!UUID_RE.test(cleanId)) {
+    throw new AdminDomainError("VALIDATION_ERROR", "Valid groupId UUID is required.", 400);
+  }
   return withTenantContext(session.activeTenantId, async (tx) => {
     const [existing] = await tx
       .select()
       .from(permissionGroups)
-      .where(and(eq(permissionGroups.id, groupId), eq(permissionGroups.tenantId, session.activeTenantId)))
+      .where(and(eq(permissionGroups.id, cleanId), eq(permissionGroups.tenantId, session.activeTenantId)))
       .limit(1);
     if (!existing) throw new AdminDomainError("NOT_FOUND", "Permission group not found.", 404);
     if (existing.isSystemDefault) throw new AdminDomainError("PROTECTED_GROUP", "System default permission groups cannot be deleted.", 400);
@@ -112,8 +115,8 @@ export async function deletePermissionGroup(
     await tx
       .update(tenantMemberships)
       .set({ permissionGroupId: null })
-      .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.permissionGroupId, groupId)));
-    await tx.delete(permissionGroups).where(eq(permissionGroups.id, groupId));
+      .where(and(eq(tenantMemberships.tenantId, session.activeTenantId), eq(tenantMemberships.permissionGroupId, cleanId)));
+    await tx.delete(permissionGroups).where(eq(permissionGroups.id, cleanId));
 
     await writeAdminAudit(tx, {
       tenantId: session.activeTenantId,
@@ -121,14 +124,14 @@ export async function deletePermissionGroup(
       moduleName: "rbac",
       actionType: "DELETE_PERMISSION_GROUP",
       entityTable: "permission_groups",
-      entityId: groupId,
+      entityId: cleanId,
       oldValues: { groupName: existing.groupName },
       newValues: { deleted: true },
       meta,
     });
 
     evictTenantSessionCache(session.activeTenantId);
-    return { groupId };
+    return { groupId: cleanId };
   });
 }
 
@@ -234,55 +237,13 @@ export async function resolveMakerCheckerApproval(
       .set({ status: v.decision, approvedByUserId: session.userId, resolvedAt: new Date() })
       .where(eq(makerCheckerApprovals.id, reqRow.id));
 
-    let syncedOrderStatus: string | null = null;
-    let orderNumber: string | null = null;
-    let customerId: string | null = null;
-    if (reqRow.actionType === "CREDIT_GATE_HOLD_OVERRIDE" && reqRow.referenceEntityTable === "sales_orders") {
-      const [ordInfo] = await tx
-        .select({ orderNumber: salesOrders.orderNumber, customerId: salesOrders.customerId })
-        .from(salesOrders)
-        .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)))
-        .limit(1);
-      orderNumber = ordInfo?.orderNumber ?? null;
-      customerId = ordInfo?.customerId ?? null;
-      if (v.decision === "APPROVED") {
-        await tx
-          .update(salesOrders)
-          .set({
-            creditGateStatus: "MANAGER_OVERRIDDEN",
-            creditOverrideByUserId: session.userId,
-            fulfillmentStatus: "APPROVED_FOR_PICKING",
-          })
-          .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)));
-        syncedOrderStatus = "APPROVED_FOR_PICKING";
-      } else {
-        const activeLocks = await tx
-          .select({
-            id: stockReservations.id,
-            productId: stockReservations.productId,
-            batchId: stockReservations.batchId,
-            qty: stockReservations.reservedBaseQty,
-            warehouseId: stockBalances.warehouseId,
-          })
-          .from(stockReservations)
-          .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
-          .where(and(eq(stockReservations.salesOrderId, reqRow.referenceEntityId), eq(stockReservations.status, "ACTIVE_LOCK")));
-
-        await Promise.all(
-          activeLocks.map(async (r) => {
-            const q = toScale4(r.qty);
-            await tx.update(stockReservations).set({ status: "CANCELLED", overriddenByUserId: session.userId, overrideNotes: v.reason ?? "Approval rejected" }).where(eq(stockReservations.id, r.id));
-            await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: r.warehouseId, productId: r.productId, batchId: r.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
-            await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: r.warehouseId, productId: r.productId, batchId: r.batchId, bucket: "SALEABLE", deltaScale4: q });
-          })
-        );
-        await tx
-          .update(salesOrders)
-          .set({ fulfillmentStatus: "CANCELLED_OR_REJECTED" })
-          .where(and(eq(salesOrders.id, reqRow.referenceEntityId), eq(salesOrders.tenantId, session.activeTenantId)));
-        syncedOrderStatus = "CANCELLED_OR_REJECTED";
-      }
-    }
+    const outcome = await applyMakerCheckerDecisionInTx(tx, {
+      tenantId: session.activeTenantId,
+      actorUserId: session.userId,
+      reqRow,
+      decision: v.decision,
+      reason: v.reason,
+    });
 
     await writeAdminAudit(tx, {
       tenantId: session.activeTenantId,
@@ -292,7 +253,12 @@ export async function resolveMakerCheckerApproval(
       entityTable: "maker_checker_approvals",
       entityId: reqRow.id,
       oldValues: { status: reqRow.status },
-      newValues: { status: v.decision, actionType: reqRow.actionType, referenceEntityId: reqRow.referenceEntityId, syncedOrderStatus },
+      newValues: {
+        status: v.decision,
+        actionType: reqRow.actionType,
+        referenceEntityId: reqRow.referenceEntityId,
+        syncedOrderStatus: outcome.syncedStatus,
+      },
       reason: v.reason,
       meta,
     });
@@ -309,8 +275,8 @@ export async function resolveMakerCheckerApproval(
         requestedByUserId: reqRow.requestedByUserId,
         referenceEntityTable: reqRow.referenceEntityTable,
         referenceEntityId: reqRow.referenceEntityId,
-        orderNumber,
-        customerId,
+        orderNumber: outcome.orderNumber,
+        customerId: outcome.customerId,
         reason: v.reason,
       },
     };

@@ -150,7 +150,8 @@ export async function fetchLoginContextByIdentifier(
             enable_pos_counter AS "enablePosCounter",
             enable_order_taker_sfa AS "enableOrderTakerSfa",
             enable_b2b_retailer_portal AS "enableB2bRetailerPortal",
-            enable_b2c_end_user_portal AS "enableB2cEndUserPortal"
+            enable_b2c_end_user_portal AS "enableB2cEndUserPortal",
+            enable_company_depot_hub AS "enableCompanyDepotHub"
           FROM tenant_brand_configs, _tenant_rls, active_m
           WHERE tenant_id = active_m."tenantId"
             AND _tenant_rls.ok IS NOT NULL

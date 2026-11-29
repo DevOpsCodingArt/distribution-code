@@ -133,7 +133,7 @@ SELECT jsonb_build_object(
     'drivers', COALESCE((
       SELECT jsonb_agg(jsonb_build_object('id', m.id, 'fullName', m."fullName", 'employeeCode', m."employeeCode"))
       FROM members_cte m
-      WHERE m."roleType" IN ('DELIVERY_DRIVER', 'VAN_SALESMAN', 'OPERATIONS_MANAGER')
+      WHERE m."roleType" IN ('DELIVERY_DRIVER', 'VAN_SALESMAN', 'OPERATIONS_MANAGER', 'OWNER_CEO')
     ), '[]'::jsonb)
   )
 ) AS payload

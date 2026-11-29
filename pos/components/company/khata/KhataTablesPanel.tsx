@@ -163,15 +163,19 @@ function SuppliersTable({
   suppliers,
   canPay,
   onPay,
+  onEdit,
+  onToggleActive,
   onStatement,
 }: {
   suppliers: SupplierKhataRowDto[];
   canPay: boolean;
   onPay: (s: SupplierKhataRowDto) => void;
+  onEdit: (s: SupplierKhataRowDto) => void;
+  onToggleActive: (s: SupplierKhataRowDto) => void;
   onStatement: (s: SupplierKhataRowDto) => void;
 }): ReactElement {
   if (suppliers.length === 0) {
-    return <EmptyState title="No supplier payables found" note="Suppliers appear here once registered or matched by search." />;
+    return <EmptyState title="No supplier payables found" note="Use + Supplier to add principals, mills, or vendors." />;
   }
   return (
     <KhataTableCard
@@ -186,13 +190,14 @@ function SuppliersTable({
       {suppliers.map((s) => (
         <tr key={s.id} className="border-t border-border-subtle transition-colors hover:bg-card-subtle">
           <td className="px-4 py-3">
-            <button
-              type="button"
-              onClick={() => onStatement(s)}
-              className="text-left text-sm font-semibold text-foreground hover:text-primary"
-            >
-              {s.supplierName}
-            </button>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => onStatement(s)} className="text-left text-sm font-semibold text-foreground hover:text-primary">
+                {s.supplierName}
+              </button>
+              {!s.isActive && (
+                <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">Inactive</span>
+              )}
+            </div>
             <p className="font-mono text-xs text-muted-foreground">{s.supplierCode}</p>
           </td>
           <td className="px-4 py-3 text-xs text-muted-foreground">
@@ -206,21 +211,21 @@ function SuppliersTable({
           </td>
           <td className="px-4 py-3 text-right">
             <div className="flex justify-end gap-1.5">
-              <button
-                type="button"
-                onClick={() => onStatement(s)}
-                className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-card-subtle"
-              >
-                Statement
+              <button type="button" onClick={() => onStatement(s)} className="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle">
+                Stmt
               </button>
               {canPay && (
-                <button
-                  type="button"
-                  onClick={() => onPay(s)}
-                  className="rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary-hover"
-                >
-                  Pay
-                </button>
+                <>
+                  <button type="button" onClick={() => onEdit(s)} className="rounded-full border border-border bg-background px-2.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle">
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => onToggleActive(s)} className="rounded-full border border-border bg-card-subtle px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
+                    {s.isActive ? "Pause" : "Enable"}
+                  </button>
+                  <button type="button" onClick={() => onPay(s)} className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary-hover">
+                    Pay
+                  </button>
+                </>
               )}
             </div>
           </td>
@@ -308,6 +313,8 @@ export function KhataTablesPanel(props: {
   onCollectCustomer: (c: CustomerKhataRowDto) => void;
   onOpenCustomerStatement: (c: CustomerKhataRowDto) => void;
   onPaySupplier: (s: SupplierKhataRowDto) => void;
+  onEditSupplier: (s: SupplierKhataRowDto) => void;
+  onToggleSupplierActive: (s: SupplierKhataRowDto) => void;
   onOpenSupplierStatement: (s: SupplierKhataRowDto) => void;
 }): ReactElement {
   const { activeTab, customers, suppliers, pendingCollections, returnableAssets } = props;
@@ -315,7 +322,14 @@ export function KhataTablesPanel(props: {
     <>
       <KhataMobileCards {...props} />
       {activeTab === "SUPPLIERS" ? (
-        <SuppliersTable suppliers={suppliers} canPay={props.canPaySupplier} onPay={props.onPaySupplier} onStatement={props.onOpenSupplierStatement} />
+        <SuppliersTable
+          suppliers={suppliers}
+          canPay={props.canPaySupplier}
+          onPay={props.onPaySupplier}
+          onEdit={props.onEditSupplier}
+          onToggleActive={props.onToggleSupplierActive}
+          onStatement={props.onOpenSupplierStatement}
+        />
       ) : activeTab === "PENDING" ? (
         <PendingCollectionsTable rows={pendingCollections} />
       ) : activeTab === "CRATES" ? (

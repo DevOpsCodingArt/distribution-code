@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { handleOrderAction } from "@/lib/company/sales/order-lifecycle-mutations";
 import { createSaleOrOrder } from "@/lib/company/sales/pos-order-mutations";
+import { processCounterReturnRefund } from "@/lib/company/sales/pos-return-service";
 import { readSalesJsonBody, withSalesApiSession } from "@/lib/company/sales/sales-route-helpers";
 import { getShopWorkspaceData } from "@/lib/company/sales/shop-360-query";
 import { getSalesWorkspaceData, type SalesWorkspaceTabScope } from "@/lib/company/sales/shop-workspace-queries";
@@ -29,8 +30,11 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
-  return withSalesApiSession(request, async ({ session, meta }) => {
+  return withSalesApiSession<unknown>(request, async ({ session, meta }) => {
     const body = await readSalesJsonBody(request);
+    if (body.action === "COUNTER_RETURN_REFUND") {
+      return { data: await processCounterReturnRefund(session, body, meta) };
+    }
     return { data: await handleOrderAction(session, body, meta) };
   });
 }

@@ -20,6 +20,8 @@ export function KhataMobileCards({
   onCollectCustomer,
   onOpenCustomerStatement,
   onPaySupplier,
+  onEditSupplier,
+  onToggleSupplierActive,
   onOpenSupplierStatement,
 }: {
   activeTab: KhataTabMode;
@@ -31,6 +33,8 @@ export function KhataMobileCards({
   onCollectCustomer: (c: CustomerKhataRowDto) => void;
   onOpenCustomerStatement: (c: CustomerKhataRowDto) => void;
   onPaySupplier: (s: SupplierKhataRowDto) => void;
+  onEditSupplier: (s: SupplierKhataRowDto) => void;
+  onToggleSupplierActive: (s: SupplierKhataRowDto) => void;
   onOpenSupplierStatement: (s: SupplierKhataRowDto) => void;
 }): ReactElement | null {
   if (activeTab === "SUPPLIERS") {
@@ -58,7 +62,7 @@ export function KhataMobileCards({
               Terms: {s.creditDaysTerm}d · Limit {formatRs(s.creditLimitGrantedBySupplier)}
             </p>
 
-            <div className="flex items-center gap-2 border-t border-border-subtle pt-2.5">
+            <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2.5">
               <button
                 type="button"
                 onClick={() => onOpenSupplierStatement(s)}
@@ -67,13 +71,21 @@ export function KhataMobileCards({
                 Statement
               </button>
               {canPaySupplier ? (
-                <button
-                  type="button"
-                  onClick={() => onPaySupplier(s)}
-                  className="min-h-11 flex-1 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground"
-                >
-                  Pay Supplier
-                </button>
+                <>
+                  <button type="button" onClick={() => onEditSupplier(s)} className="min-h-11 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground">
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => onToggleSupplierActive(s)} className="min-h-11 rounded-xl border border-border bg-card-subtle px-3 text-xs font-semibold text-muted-foreground">
+                    {s.isActive ? "Pause" : "Enable"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPaySupplier(s)}
+                    className="min-h-11 flex-1 rounded-xl bg-primary px-3 text-xs font-semibold text-primary-foreground"
+                  >
+                    Pay Supplier
+                  </button>
+                </>
               ) : null}
             </div>
           </div>

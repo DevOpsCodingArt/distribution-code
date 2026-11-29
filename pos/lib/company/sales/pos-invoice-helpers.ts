@@ -86,6 +86,16 @@ export async function preemptLocksForProductInTx(
       await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
     })
   );
+  for (const lock of toPreempt) {
+    const q = toScale4(lock.reservedBaseQty);
+    await tx
+      .update(stockReservations)
+      .set({ status: "OVERRIDDEN_BY_POS_PRIORITY", overriddenByUserId: params.actorUserId, overrideNotes: params.reason ?? "Preempted by Counter POS" })
+      .where(eq(stockReservations.id, lock.id));
+    await tx.update(salesOrders).set({ fulfillmentStatus: "BACKORDERED_SHORT_STOCK" }).where(eq(salesOrders.id, lock.salesOrderId));
+    await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
+    await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
+  }
   const byOrder = new Map<string, { orderId: string; orderNumber: string; bookedByUserId: string | null }>();
   for (const lock of toPreempt) {
     if (!byOrder.has(lock.salesOrderId)) {
@@ -124,10 +134,10 @@ export async function finalizeImmediateInvoiceInTx(
   const [activeShift] =
     params.mode === "DESK_SALE"
       ? await tx
-          .select()
-          .from(posShiftSessions)
-          .where(and(eq(posShiftSessions.tenantId, params.tenantId), eq(posShiftSessions.cashierUserId, params.actorUserId), eq(posShiftSessions.isClosed, false)))
-          .limit(1)
+        .select()
+        .from(posShiftSessions)
+        .where(and(eq(posShiftSessions.tenantId, params.tenantId), eq(posShiftSessions.cashierUserId, params.actorUserId), eq(posShiftSessions.isClosed, false)))
+        .limit(1)
       : [];
 
   const [inv] = await tx
@@ -225,6 +235,7 @@ export async function recordOrderMakerCheckerInTx(
     creditLimitAmount: string;
     overrideReason: string | null;
     floorBreachedByPin: boolean;
+    floorBreachPending?: boolean;
     floorBreachRateStr: string | null;
     floorBreachMinStr: string | null;
   }
@@ -271,6 +282,18 @@ export async function recordOrderMakerCheckerInTx(
       approvalMethod: "MANAGER_PIN",
       status: "APPROVED",
       resolvedAt: new Date(),
+    });
+  } else if (params.floorBreachPending) {
+    await tx.insert(makerCheckerApprovals).values({
+      tenantId: params.tenantId,
+      actionType: "FLOOR_PRICE_BARGAIN_OVERRIDE",
+      referenceEntityTable: "sales_orders",
+      referenceEntityId: params.orderId,
+      requestedByUserId: params.actorUserId,
+      requestedAmountOrRate: params.floorBreachRateStr,
+      thresholdFloorOrLimit: params.floorBreachMinStr,
+      requestReason: params.overrideReason ?? `Below-floor bargain approval requested on ${params.orderNumber}`,
+      approvalMethod: "REMOTE_QUEUE",
     });
   }
 }

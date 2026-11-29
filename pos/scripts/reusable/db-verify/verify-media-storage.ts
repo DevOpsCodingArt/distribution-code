@@ -117,13 +117,6 @@ async function runMediaStorageVerification(): Promise<void> {
         await deleteStoredObject(k).catch(() => undefined);
       })
     );
-    await Promise.all(
-      tenantIds.map((tid) =>
-        withTenantContext(tid, async (tx) => {
-          await tx.delete(immutableAuditLogs).where(eq(immutableAuditLogs.tenantId, tid));
-        })
-      )
-    );
     if (tenantIds.length > 0) await db.delete(tenants).where(inArray(tenants.id, tenantIds));
     if (userIds.length > 0) await db.delete(globalUsers).where(inArray(globalUsers.id, userIds));
     await closeDatabaseConnection();

@@ -91,7 +91,24 @@ prods_cte AS (
       ))
       FROM _rls CROSS JOIN price_tier_rules tr
       WHERE _rls.ok IS NOT NULL AND tr.tenant_id = $1::uuid AND tr.product_id = pr.id AND tr.is_active = true
-    ), '[]'::jsonb) AS tiers
+    ), '[]'::jsonb) AS tiers,
+    (
+      SELECT jsonb_build_object(
+        'agreedNetUnitPrice', csr.agreed_net_unit_price::text,
+        'minFloorPriceOverride', csr.min_floor_price_override::text
+      )
+      FROM _rls CROSS JOIN p CROSS JOIN customer_special_rates csr
+      WHERE _rls.ok IS NOT NULL
+        AND NOT p.is_walkin
+        AND p.cust_id IS NOT NULL
+        AND csr.tenant_id = $1::uuid
+        AND csr.customer_id = p.cust_id
+        AND csr.product_id = pr.id
+        AND csr.is_active = true
+        AND csr.effective_from <= CURRENT_DATE
+        AND (csr.effective_to IS NULL OR csr.effective_to >= CURRENT_DATE)
+      LIMIT 1
+    ) AS "specialRate"
   FROM _rls CROSS JOIN products pr
   LEFT JOIN brand_divisions bd ON bd.id = pr.brand_division_id AND bd.tenant_id = $1::uuid
   WHERE _rls.ok IS NOT NULL
@@ -147,8 +164,10 @@ shop_inv_cte AS (
     si.net_payable_amount::text AS "netPayableAmount",
     si.cash_paid_amount::text AS "cashPaidAmount",
     si.card_or_qr_paid_amount::text AS "cardOrQrPaidAmount",
+    si.credit_note_adjusted_amount::text AS "creditNoteAdjustedAmount",
     si.balance_due_on_khata::text AS "balanceDueOnKhata",
     si.epod_status AS "epodStatus",
+    si.delivery_otp_code AS "deliveryOtpCode",
     si.dispatch_load_sheet_id AS "dispatchLoadSheetId"
   FROM _rls CROSS JOIN shop_cte sc CROSS JOIN sales_invoices si
   WHERE _rls.ok IS NOT NULL

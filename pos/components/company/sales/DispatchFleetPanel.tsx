@@ -24,9 +24,10 @@ function LoadSheetInspector({
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [epodInvId, setEpodInvId] = useState<string | null>(null);
-  const [epodMode, setEpodMode] = useState<"DELIVERED_OTP_VERIFIED" | "DELIVERED_SIGNATURE_VERIFIED" | "REJECTED_AT_DOORSTEP">("DELIVERED_OTP_VERIFIED");
+  const [epodMode, setEpodMode] = useState<"DELIVERED_OTP_VERIFIED" | "DELIVERED_SIGNATURE_VERIFIED" | "PARTIAL_DELIVERY_EXCEPTION" | "REJECTED_AT_DOORSTEP">("DELIVERED_OTP_VERIFIED");
   const [otp, setOtp] = useState("");
   const [codRs, setCodRs] = useState("");
+  const [partialQtyByProd, setPartialQtyByProd] = useState<Record<string, string>>({});
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
 
@@ -40,20 +41,29 @@ function LoadSheetInspector({
     );
   }
 
-  async function submitEpod(e: React.FormEvent<HTMLFormElement>, invoiceId: string): Promise<void> {
+  async function submitEpod(e: React.FormEvent<HTMLFormElement>, stop: NonNullable<LoadSheetRowDto["stops"]>[number]): Promise<void> {
     e.preventDefault();
     const res = await onConfirmEpod({
       action: "CONFIRM_EPOD",
-      invoiceId,
+      invoiceId: stop.invoiceId,
       epodMode,
       deliveryOtpCode: otp || null,
       epodPhotoKey: photoKey,
       codCollectedRs: codRs || "0",
+      ...(epodMode === "PARTIAL_DELIVERY_EXCEPTION"
+        ? {
+            deliveredLines: (stop.items ?? []).map((it) => ({
+              productId: it.productId,
+              deliveredBaseQty: partialQtyByProd[it.productId] ?? it.orderedBaseQty,
+            })),
+          }
+        : {}),
     });
     if (res.ok) {
       setEpodInvId(null);
       setOtp("");
       setCodRs("");
+      setPartialQtyByProd({});
       setPhotoKey(null);
     }
   }
@@ -116,7 +126,15 @@ function LoadSheetInspector({
                     Slip
                   </button>
                   {st.epodStatus === "IN_TRANSIT" && (
-                    <button type="button" onClick={() => { setEpodInvId(st.invoiceId); setCodRs(st.balanceDueOnKhata); }} className="rounded-xl bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEpodInvId(st.invoiceId);
+                        setCodRs(st.balanceDueOnKhata);
+                        setPartialQtyByProd(Object.fromEntries((st.items ?? []).map((it) => [it.productId, it.orderedBaseQty])));
+                      }}
+                      className="rounded-xl bg-primary px-3 py-1 text-[11px] font-semibold text-primary-foreground hover:bg-primary-hover"
+                    >
                       Confirm e-POD
                     </button>
                   )}
@@ -124,16 +142,45 @@ function LoadSheetInspector({
               </div>
 
               {epodInvId === st.invoiceId && (
-                <form onSubmit={(e) => void submitEpod(e, st.invoiceId)} className="mt-3 space-y-3 border-t border-border-subtle pt-3 text-xs">
+                <form onSubmit={(e) => void submitEpod(e, st)} className="mt-3 space-y-3 border-t border-border-subtle pt-3 text-xs">
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <select aria-label="e-POD outcome" value={epodMode} onChange={(e) => setEpodMode(e.target.value as typeof epodMode)} className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 text-xs text-foreground">
                       <option value="DELIVERED_OTP_VERIFIED">Delivered (OTP)</option>
                       <option value="DELIVERED_SIGNATURE_VERIFIED">Delivered (Photo / Sign)</option>
+                      <option value="PARTIAL_DELIVERY_EXCEPTION">Partial Delivery (Return Balance)</option>
                       <option value="REJECTED_AT_DOORSTEP">Rejected at Doorstep</option>
                     </select>
-                    <input aria-label="Delivery OTP" inputMode="numeric" value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="OTP (optional)" className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
+                    <input
+                      aria-label="Delivery OTP"
+                      inputMode="numeric"
+                      required={epodMode === "DELIVERED_OTP_VERIFIED"}
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value)}
+                      placeholder={epodMode === "DELIVERED_OTP_VERIFIED" ? "6-digit Delivery OTP *" : "OTP (optional)"}
+                      className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground"
+                    />
                     <input aria-label="COD Cash Collected" type="number" inputMode="decimal" min="0" step="0.01" value={codRs} onChange={(e) => setCodRs(e.target.value)} placeholder="COD Cash Rs." className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-2.5 py-2 font-mono text-xs text-foreground" />
                   </div>
+                  {epodMode === "PARTIAL_DELIVERY_EXCEPTION" && (st.items?.length ?? 0) > 0 && (
+                    <div className="space-y-2 rounded-xl border border-border-subtle bg-background p-2.5">
+                      <p className="text-[11px] font-semibold text-muted-foreground">Delivered Qty per SKU (Undelivered returns to Saleable stock):</p>
+                      {(st.items ?? []).map((it) => (
+                        <div key={it.productId} className="flex items-center justify-between gap-2">
+                          <span className="truncate text-foreground">{it.productName} <span className="font-mono text-muted-foreground">(Ord: {formatQty(it.orderedBaseQty)} {it.baseUom})</span></span>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            max={it.orderedBaseQty}
+                            step="0.0001"
+                            value={partialQtyByProd[it.productId] ?? it.orderedBaseQty}
+                            onChange={(e) => setPartialQtyByProd((prev) => ({ ...prev, [it.productId]: e.target.value }))}
+                            className="w-24 rounded-lg border border-input bg-input-background px-2 py-1 font-mono text-xs text-foreground"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <ImageUploadField id={`epod-${st.invoiceId}`} label="e-POD Signature / Doorstep Photo" category="EPOD_SIGNATURE" value={photoKey} onChange={setPhotoKey} onBusyChange={setMediaBusy} disabled={busy} captureEnvironment />
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setEpodInvId(null)} className="min-h-11 md:min-h-0 rounded-xl border border-border px-3.5 py-1.5 text-xs font-semibold">Cancel</button>
@@ -248,7 +295,11 @@ export function DispatchFleetPanel({
                       <span className={`font-mono text-[10px] font-semibold ${isHeld ? "text-destructive" : "text-warning"}`}>{isHeld ? "Hold" : formatLockCountdown(o.earliestLockExpiresAt)}</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {isHeld && data.permissions.canManageAllFleet && <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "APPROVE_CREDIT_HOLD")} className="rounded-lg bg-success px-2 py-1 text-[10px] font-semibold text-success-foreground">Approve</button>}
+                      {isHeld && (data.permissions.canApproveCreditHold || data.permissions.canManageAllFleet) && (
+                        <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "APPROVE_CREDIT_HOLD")} className="rounded-lg bg-success px-2 py-1 text-[10px] font-semibold text-success-foreground">
+                          {data.permissions.canApproveCreditHold ? "Approve" : "Approve (PIN)"}
+                        </button>
+                      )}
                       {data.permissions.canPreemptSoftLock && <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "PREEMPT_SOFT_LOCK")} className="rounded-lg border border-warning-border bg-warning-subtle px-2 py-1 text-[10px] font-semibold text-warning">Preempt</button>}
                       <button type="button" disabled={busy} onClick={() => onOrderAction(o.id, "CANCEL_RELEASE")} className="rounded-lg border border-border px-2 py-1 text-[10px] font-semibold text-destructive">Release</button>
                     </div>

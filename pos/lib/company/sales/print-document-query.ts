@@ -203,6 +203,7 @@ export async function getPrintableDocumentData(
       tx
         .select({
           id: salesOrderLines.id,
+          productId: salesOrderLines.productId,
           productName: products.productName,
           skuCode: products.skuCode,
           orderedUom: salesOrderLines.orderedUom,
@@ -234,6 +235,7 @@ export async function getPrintableDocumentData(
       itemDiscCents += discCents;
       return {
         id: l.id,
+        productId: l.productId,
         productName: l.productName,
         skuCode: l.skuCode,
         orderedUom: l.orderedUom,

@@ -241,6 +241,17 @@ export function FinanceTreasuryShell({
     });
   }
 
+  async function handleVoidExpense(journalEntryId: string, reason: string): Promise<{ ok: boolean; error?: string }> {
+    return runFinanceAction(setBusy, async () => {
+      await financeApi<{ reversalJournalEntryId: string }>("/api/company/finance", {
+        method: "PATCH",
+        body: JSON.stringify({ kind: "VOID_EXPENSE", journalEntryId, reason: reason || undefined }),
+      });
+      await refreshWorkspace();
+      return "Expense voided with balanced GL reversal.";
+    });
+  }
+
   const rangedEntries = filterEntriesByRange(data.roznamcha, dateRange);
   const expenseEntries = rangedEntries.filter((e) => e.sourceType === "ROUTE_OR_PETTY_EXPENSE");
 
@@ -270,18 +281,10 @@ export function FinanceTreasuryShell({
 
         {data.permissions.canWriteFinance && (
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleSelectTab("EOD")}
-              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs font-semibold text-foreground shadow-xs hover:bg-card-subtle"
-            >
+            <button type="button" onClick={() => handleSelectTab("EOD")} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-card px-3.5 md:px-4 py-2 text-xs font-semibold text-foreground shadow-xs hover:bg-card-subtle">
               + EOD
             </button>
-            <button
-              type="button"
-              onClick={() => setExpenseOpen(true)}
-              className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
-            >
+            <button type="button" onClick={() => setExpenseOpen(true)} className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover">
               + Expense
             </button>
           </div>
@@ -293,17 +296,10 @@ export function FinanceTreasuryShell({
 
       <div className="space-y-2.5">
         <ScrollableTabStrip tabs={tabs} activeId={activeTab} onSelect={handleSelectTab} onHover={ensureFinanceTabLoaded} ariaLabel="Finance views" />
-
         {(activeTab === "ROZNAMCHA" || activeTab === "EXPENSES") && (
           <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
             {(["TODAY", "7D", "MONTH", "ALL"] as const).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setDateRange(r)}
-                className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${dateRange === r ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
-                  }`}
-              >
+              <button key={r} type="button" onClick={() => setDateRange(r)} className={`min-h-11 md:min-h-8 shrink-0 rounded-full border px-3.5 py-1 transition-colors ${dateRange === r ? "border-primary bg-primary-subtle text-primary" : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"}`}>
                 {r === "TODAY" ? "Today" : r === "7D" ? "7 Days" : r === "MONTH" ? "This Month" : "All Dates"}
               </button>
             ))}
@@ -311,29 +307,9 @@ export function FinanceTreasuryShell({
         )}
       </div>
 
-      <FinanceTabPanel
-        activeTab={activeTab}
-        data={data}
-        rangedEntries={rangedEntries}
-        expenseEntries={expenseEntries}
-        busy={busy}
-        onSelectEntry={handleSelectJournal}
-        onPdcTransition={handlePdcTransition}
-        onEodHandover={handleEodHandover}
-        onManualJournal={handleManualJournal}
-      />
-
-      <JournalDetailDrawer entry={selectedJournal} onClose={() => setSelectedJournal(null)} />
-
-      {expenseOpen && (
-        <RecordExpenseDrawer
-          open={expenseOpen}
-          staffPicker={data.staffPicker}
-          busy={busy}
-          onClose={() => setExpenseOpen(false)}
-          onSubmit={handleRecordExpense}
-        />
-      )}
+      <FinanceTabPanel activeTab={activeTab} data={data} rangedEntries={rangedEntries} expenseEntries={expenseEntries} busy={busy} onSelectEntry={handleSelectJournal} onPdcTransition={handlePdcTransition} onEodHandover={handleEodHandover} onManualJournal={handleManualJournal} />
+      <JournalDetailDrawer entry={selectedJournal} canWriteFinance={data.permissions.canWriteFinance} busy={busy} onClose={() => setSelectedJournal(null)} onVoidExpense={handleVoidExpense} />
+      {expenseOpen && <RecordExpenseDrawer open={expenseOpen} staffPicker={data.staffPicker} busy={busy} onClose={() => setExpenseOpen(false)} onSubmit={handleRecordExpense} />}
     </section>
   );
 }

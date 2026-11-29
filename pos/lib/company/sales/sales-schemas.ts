@@ -54,6 +54,7 @@ export const createSaleOrOrderSchema = z.object({
   managerOverridePin: optTrimmed(12, "Manager PIN"),
   overrideReason: optTrimmed(240, "Override Reason"),
   allowPosPreempt: z.boolean().default(false),
+  requestFloorApproval: z.boolean().default(false),
   lines: z
     .array(
       z.object({
@@ -75,6 +76,22 @@ export const orderActionSchema = z.object({
   cardOrQrPaidAmount: optNonNegDec2("Bank / QR Paid"),
   managerOverridePin: optTrimmed(12, "Manager PIN"),
   reason: optTrimmed(240, "Reason"),
+});
+
+export const counterReturnSchema = z.object({
+  action: z.literal("COUNTER_RETURN_REFUND"),
+  invoiceId: reqUuid("Invoice"),
+  refundMode: z.enum(["CASH", "KHATA_CREDIT_NOTE"]),
+  restockBucket: z.enum(["SALEABLE", "QUARANTINE_INSPECTION"]).default("SALEABLE"),
+  reason: optTrimmed(240, "Return Reason"),
+  lines: z
+    .array(
+      z.object({
+        productId: reqUuid("Product"),
+        returnBaseQty: reqPosDec4("Return Quantity"),
+      })
+    )
+    .min(1, "Enter at least one returned SKU quantity."),
 });
 
 export const stockTransferSchema = z
@@ -104,10 +121,26 @@ export const dispatchActionSchema = z.object({
   action: z.enum(["GATE_DISPATCH", "CONFIRM_EPOD"]),
   loadSheetId: optUuid("Load Sheet"),
   invoiceId: optUuid("Invoice"),
-  epodMode: z.enum(["DELIVERED_OTP_VERIFIED", "DELIVERED_SIGNATURE_VERIFIED", "REJECTED_AT_DOORSTEP"]).default("DELIVERED_OTP_VERIFIED"),
+  epodMode: z.enum([
+    "DELIVERED_OTP_VERIFIED",
+    "DELIVERED_SIGNATURE_VERIFIED",
+    "PARTIAL_DELIVERY_EXCEPTION",
+    "REJECTED_AT_DOORSTEP",
+  ]).default("DELIVERED_OTP_VERIFIED"),
   deliveryOtpCode: optTrimmed(10, "OTP"),
   epodPhotoKey: optTrimmed(300, "e-POD Photo"),
   codCollectedRs: optNonNegDec2("COD Collected"),
+  deliveredLines: z
+    .array(
+      z.object({
+        productId: reqUuid("Product"),
+        deliveredBaseQty: optAny()
+          .transform((v) => (v === undefined || v === null || String(v).trim() === "" ? "0.0000" : String(v).trim()))
+          .refine((v) => DEC4_RE.test(v) && Number(v) >= 0, "Delivered Qty must be >= 0.")
+          .transform((v) => Number(v).toFixed(4)),
+      })
+    )
+    .optional(),
 });
 
 export const shiftOpenSchema = z.object({

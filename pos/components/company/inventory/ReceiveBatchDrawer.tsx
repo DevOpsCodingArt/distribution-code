@@ -10,8 +10,10 @@ import type {
   StorefrontProductDto,
   StorefrontWarehouseDto,
   UomLevel,
+  WarehouseType,
 } from "@/lib/company/inventory/inventory-types";
 import { EXPIRY_PILL_STYLES } from "./inventory-format";
+import { WAREHOUSE_TYPE_OPTIONS, type WarehouseDraftInput } from "./WarehouseCreateModal";
 
 interface ReceiveBatchDrawerProps {
   open: boolean;
@@ -24,7 +26,7 @@ interface ReceiveBatchDrawerProps {
   canViewWholesale: boolean;
   busy: boolean;
   onClose: () => void;
-  onQuickCreateWarehouse: (name: string) => Promise<{ ok: boolean; error?: string }>;
+  onQuickCreateWarehouse: (input: WarehouseDraftInput) => Promise<{ ok: boolean; error?: string }>;
   onSubmit: (payload: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>;
 }
 
@@ -38,6 +40,7 @@ interface BatchDraft {
   manufacturingDate: string;
   expiryDate: string;
   ownershipType: StockOwnershipType;
+  intakeMode: "SUPPLIER_PURCHASE" | "OPENING_STOCK";
   ownerSupplierId: string;
   purchaseUnitCost: string;
   landedUnitCost: string;
@@ -54,15 +57,36 @@ function Err({ msg }: { msg?: string }): ReactElement | null {
   return msg ? <p className="mt-1 text-xs font-medium text-destructive">{msg}</p> : null;
 }
 
-function QuickWarehouseCard({ busy, onQuickCreateWarehouse }: { busy: boolean; onQuickCreateWarehouse: (name: string) => Promise<{ ok: boolean; error?: string }> }): ReactElement {
+function QuickWarehouseCard({
+  busy,
+  onQuickCreateWarehouse,
+}: {
+  busy: boolean;
+  onQuickCreateWarehouse: (input: WarehouseDraftInput) => Promise<{ ok: boolean; error?: string }>;
+}): ReactElement {
   const [whName, setWhName] = useState("Main Godown");
+  const [whType, setWhType] = useState<WarehouseType>("MAIN_GODOWN");
+  const [plate, setPlate] = useState("");
   return (
     <div className="space-y-3 rounded-2xl border border-border-subtle bg-background/60 p-5 text-sm">
       <p className="font-semibold text-foreground">Create your first warehouse before adding stock lots:</p>
-      <div className="flex gap-2">
-        <input aria-label="Warehouse Name" value={whName} onChange={(e) => setWhName(e.target.value)} className="flex-1 rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm" />
-        <button type="button" disabled={busy || !whName.trim()} onClick={() => void onQuickCreateWarehouse(whName.trim())} className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50">Create Godown</button>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <input aria-label="Warehouse Name" value={whName} onChange={(e) => setWhName(e.target.value)} className="rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm" />
+        <select aria-label="Warehouse Type" value={whType} onChange={(e) => setWhType(e.target.value as WarehouseType)} className="rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm">
+          {WAREHOUSE_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
       </div>
+      {whType === "VAN_VEHICLE" && (
+        <input aria-label="Vehicle Plate" value={plate} onChange={(e) => setPlate(e.target.value)} placeholder="Vehicle Plate # (optional)" className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2 font-mono text-sm" />
+      )}
+      <button
+        type="button"
+        disabled={busy || !whName.trim()}
+        onClick={() => void onQuickCreateWarehouse({ warehouseName: whName.trim(), warehouseType: whType, vehiclePlateNumber: whType === "VAN_VEHICLE" ? plate.trim() || null : null })}
+        className="rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-sm hover:bg-primary-hover disabled:opacity-50"
+      >
+        Create Warehouse
+      </button>
     </div>
   );
 }
@@ -162,7 +186,7 @@ function BatchFormFields({
         <div>
           <label htmlFor="rb-wh" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Warehouse *</label>
           <select id="rb-wh" value={activeWhId} onChange={(e) => { patch("warehouseId", e.target.value); patch("binId", ""); }} className={cls("warehouseId")}>
-            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.warehouseName}</option>)}
+            {warehouses.map((w) => <option key={w.id} value={w.id}>{w.warehouseName} ({w.warehouseType.replace(/_/g, " ")})</option>)}
           </select>
           <Err msg={fieldErrors.warehouseId} />
         </div>
@@ -196,8 +220,11 @@ function BatchFormFields({
         {canViewCost && <div><label htmlFor="rb-cost" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Landed Cost / {baseLabel} (Rs.)</label><input id="rb-cost" type="number" inputMode="decimal" min={0} step="0.0001" value={draft.landedUnitCost} onChange={(e) => { patch("landedUnitCost", e.target.value); patch("purchaseUnitCost", e.target.value); }} className={`${cls("landedUnitCost")} font-mono`} /><Err msg={fieldErrors.landedUnitCost} /></div>}
         {canViewFloor && canViewWholesale && <div><label htmlFor="rb-clr" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Short-Expiry Clearance Rate (Rs., Opt)</label><input id="rb-clr" type="number" inputMode="decimal" min={0} step="0.01" value={draft.clearanceRate} onChange={(e) => patch("clearanceRate", e.target.value)} placeholder="Clearance discount rate" className={`${cls("clearanceRate")} font-mono`} /><Err msg={fieldErrors.clearanceRate} /></div>}
         <div><label htmlFor="rb-own" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Stock Ownership Pool</label><select id="rb-own" value={draft.ownershipType} onChange={(e) => patch("ownershipType", e.target.value as StockOwnershipType)} className={cls("ownershipType")}><option value="DISTRIBUTOR_OWN">Distributor Own Stock</option><option value="COMPANY_DEPOT_CONSIGNMENT">Company Depot Consignment</option></select></div>
-        {draft.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" && (
-          <div className="sm:col-span-2"><label htmlFor="rb-sup" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Principal Supplier *</label><select id="rb-sup" value={draft.ownerSupplierId} onChange={(e) => patch("ownerSupplierId", e.target.value)} className={cls("ownerSupplierId")}><option value="">Select supplier...</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}</select><Err msg={fieldErrors.ownerSupplierId} /></div>
+        {draft.ownershipType === "DISTRIBUTOR_OWN" && (
+          <div><label htmlFor="rb-intake" className="mb-1.5 block text-xs font-semibold text-muted-foreground">Intake Accounting Mode</label><select id="rb-intake" value={draft.intakeMode} onChange={(e) => patch("intakeMode", e.target.value as BatchDraft["intakeMode"])} className={cls("intakeMode")}><option value="SUPPLIER_PURCHASE">Supplier Purchase (AP Khata)</option><option value="OPENING_STOCK">Opening / Initial Stock (Equity)</option></select></div>
+        )}
+        {(draft.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" || draft.intakeMode === "SUPPLIER_PURCHASE") && (
+          <div className="sm:col-span-2"><label htmlFor="rb-sup" className="mb-1.5 block text-xs font-semibold text-muted-foreground">{draft.ownershipType === "COMPANY_DEPOT_CONSIGNMENT" ? "Principal Supplier *" : "Supplier (AP Credit) *"}</label><select id="rb-sup" value={draft.ownerSupplierId} onChange={(e) => patch("ownerSupplierId", e.target.value)} className={cls("ownerSupplierId")}><option value="">Select supplier...</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}</select><Err msg={fieldErrors.ownerSupplierId} /></div>
         )}
       </div>
     </>
@@ -229,7 +256,8 @@ export function ReceiveBatchDrawer({
     manufacturingDate: "",
     expiryDate: "",
     ownershipType: "DISTRIBUTOR_OWN",
-    ownerSupplierId: "",
+    intakeMode: "SUPPLIER_PURCHASE",
+    ownerSupplierId: suppliers[0]?.id ?? "",
     purchaseUnitCost: firstProd?.landedCost ?? "0.00",
     landedUnitCost: firstProd?.landedCost ?? "0.00",
     printedMrpPrice: firstProd?.retailMrpPrice ?? "0.00",

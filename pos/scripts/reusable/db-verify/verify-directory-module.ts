@@ -5,7 +5,7 @@ import path from "node:path";
 import { eq, inArray, sql } from "drizzle-orm";
 import { closeDatabaseConnection, db, withTenantContext } from "@/db";
 import { globalUsers, tenantBranches, tenantMemberships, tenants } from "@/db/schema/01-tenant-and-network";
-import { authRefreshTokens, immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
+import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { customers, routeBeats } from "@/db/schema/06-customer-schemes-sales";
 import { hashSecret, verifySecret } from "@/lib/auth/password";
 import { ROLE_DEFAULT_PERMISSIONS } from "@/lib/auth/permissions-catalog";
@@ -126,7 +126,6 @@ async function runDirectoryVerification(): Promise<void> {
         withTenantContext(tid, async (tx) => {
           await tx.delete(customers).where(eq(customers.tenantId, tid));
           await tx.delete(routeBeats).where(eq(routeBeats.tenantId, tid));
-          await tx.delete(immutableAuditLogs).where(eq(immutableAuditLogs.tenantId, tid));
         })
       )
     );
@@ -227,6 +226,7 @@ async function runDirectoryVerification(): Promise<void> {
     // Seed refresh token so password reset revocation is verified
     await db.insert(authRefreshTokens).values({
       globalUserId: tradeAcc.portalUserId,
+      activeTenantId: alpha.id,
       tokenHash: hashSecret(`rt-${tag}`),
       expiresAt: new Date(Date.now() + 86400_000),
       isRevoked: false,

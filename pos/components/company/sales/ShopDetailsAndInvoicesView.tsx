@@ -190,6 +190,7 @@ export function ShopDetailsAndInvoicesView({
   busy,
   onOrderAction,
   onOpenPay,
+  onReturnInvoice,
   onPrintDoc,
 }: {
   shop: ShopCardDto | null;
@@ -199,6 +200,7 @@ export function ShopDetailsAndInvoicesView({
   busy: boolean;
   onOrderAction: (orderId: string, action: "CANCEL_RELEASE" | "CONVERT_TO_DESK_INVOICE") => void;
   onOpenPay: () => void;
+  onReturnInvoice: (inv: ShopInvoiceRowDto) => void;
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   const [filter, setFilter] = useState<InvoiceFilter>("ALL");
@@ -250,7 +252,12 @@ export function ShopDetailsAndInvoicesView({
           <p className="p-8 text-center text-xs text-muted-foreground">No invoices match this filter.</p>
         ) : (
           <>
-            <Shop360MobileCards invoices={visibleInvoices} onPrintDoc={onPrintDoc} />
+            <Shop360MobileCards
+              invoices={visibleInvoices}
+              canReturn={permissions.canDeskBill}
+              onReturnInvoice={onReturnInvoice}
+              onPrintDoc={onPrintDoc}
+            />
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs">
             <thead className="border-b border-border-subtle bg-card-subtle/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -261,7 +268,7 @@ export function ShopDetailsAndInvoicesView({
                 <th className="px-4 py-2.5 text-right">Net Total</th>
                 <th className="px-4 py-2.5 text-right">Paid</th>
                 <th className="px-4 py-2.5 text-right">Khata Due</th>
-                <th className="px-4 py-2.5 text-right">Print</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
@@ -269,6 +276,7 @@ export function ShopDetailsAndInvoicesView({
                 const ep = EPOD_STATUS_META[inv.epodStatus];
                 const paid = Number(inv.cashPaidAmount) + Number(inv.cardOrQrPaidAmount);
                 const due = Number(inv.balanceDueOnKhata);
+                const canRet = permissions.canDeskBill && (inv.epodStatus === "COUNTER_HANDOVER" || inv.epodStatus.startsWith("DELIVERED_"));
                 return (
                   <tr key={inv.id} className="hover:bg-card-subtle/40">
                     <td className="px-4 py-2.5 font-mono font-semibold text-foreground">{inv.invoiceNumber}</td>
@@ -278,10 +286,17 @@ export function ShopDetailsAndInvoicesView({
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums text-success">{formatRs(paid)}</td>
                     <td className={`px-4 py-2.5 text-right font-mono font-bold tabular-nums ${due > 0 ? "text-warning" : "text-muted-foreground"}`}>{formatRs(due)}</td>
                     <td className="px-4 py-2.5 text-right">
-                      <button type="button" onClick={() => onPrintDoc({ invoiceId: inv.id, defaultFormat: "A4" })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
-                        <SalesIcon name="printer" className="h-3 w-3" />
-                        Print
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {canRet && (
+                          <button type="button" onClick={() => onReturnInvoice(inv)} className="rounded-lg border border-destructive-border bg-destructive-subtle px-2.5 py-1 text-[11px] font-semibold text-destructive">
+                            Return
+                          </button>
+                        )}
+                        <button type="button" onClick={() => onPrintDoc({ invoiceId: inv.id, defaultFormat: "A4" })} className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-card-subtle">
+                          <SalesIcon name="printer" className="h-3 w-3" />
+                          Print
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

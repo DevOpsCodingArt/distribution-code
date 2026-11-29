@@ -13,11 +13,33 @@ export function AuthContactForm(): ReactElement {
   const [companyName, setCompanyName] = useState<string>("");
   const [contactPhone, setContactPhone] = useState<string>("");
   const [contactMessage, setContactMessage] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [requestSent, setRequestSent] = useState<boolean>(false);
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>): void {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    setRequestSent(true);
+    if (isSubmitting) return;
+    setErrorMessage(null);
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/public/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactName, contactPhone, companyName, contactMessage }),
+      });
+      const payload = (await response.json()) as { success?: boolean; error?: { message?: string } };
+      if (!response.ok || !payload.success) {
+        setErrorMessage(payload.error?.message ?? "Could not send request. Please verify all fields.");
+        setIsSubmitting(false);
+        return;
+      }
+      setRequestSent(true);
+    } catch {
+      setErrorMessage("Network error while sending request. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -54,7 +76,12 @@ export function AuthContactForm(): ReactElement {
           <strong>{contactPhone}</strong>.
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-3">
+          {errorMessage && (
+            <div role="alert" className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs font-medium">
+              {errorMessage}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label
@@ -129,9 +156,10 @@ export function AuthContactForm(): ReactElement {
 
           <button
             type="submit"
-            className="mt-1 w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover text-primary-foreground cursor-pointer transition-colors"
+            disabled={isSubmitting}
+            className="mt-1 w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
           >
-            Send Workspace Request
+            {isSubmitting ? "Sending Request..." : "Send Workspace Request"}
           </button>
         </form>
       )}

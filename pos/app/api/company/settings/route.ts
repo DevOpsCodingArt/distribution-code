@@ -2,8 +2,8 @@ import type { NextRequest } from "next/server";
 import { readAdminJsonBody, withAdminApiSession } from "@/lib/company/admin/admin-route-helpers";
 import {
   changeMyPassword,
-  createBrandDivision,
   saveBranch,
+  saveBrandDivision,
   updateBrandingAndRules,
   updateCompanyProfile,
   updateMyProfile,
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   return withAdminApiSession<unknown>(request, async ({ session, meta }) => {
     const body = await readAdminJsonBody(request);
     if (body.kind === "DIVISION") {
-      return { data: await createBrandDivision(session, body, meta), status: 201 };
+      return { data: await saveBrandDivision(session, body, meta), status: 201 };
     }
     return { data: await saveBranch(session, body, meta), status: 201 };
   });
@@ -44,6 +44,9 @@ export async function PATCH(request: NextRequest) {
     }
     if (body.kind === "BRANCH") {
       return { data: await saveBranch(session, body, meta) };
+    }
+    if (body.kind === "DIVISION") {
+      return { data: await saveBrandDivision(session, body, meta) };
     }
     if (body.kind === "BRANDING_RULES") {
       return { data: await updateBrandingAndRules(session, body, meta) };

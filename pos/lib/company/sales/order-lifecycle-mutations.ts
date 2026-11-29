@@ -1,13 +1,15 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
+import { tenants } from "@/db/schema/01-tenant-and-network";
 import { makerCheckerApprovals } from "@/db/schema/02-rbac-and-security";
-import { inventoryBatches, stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
-import { customers, posShiftSessions, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
+import { stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
+import { customers, posShiftSessions, salesInvoices, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
-import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, toCents, toScale4 } from "@/lib/core-engine/money";
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import { emitOrderLifecycleNotifications } from "@/lib/notifications/emit-sales-orders";
+import { consumeOrderStockAndComputeCogsInTx } from "./order-stock-helper";
 import {
   buildSalesPermissions,
   makeSalesCode,
@@ -19,7 +21,6 @@ import { type SalesAuditMeta, SalesDomainError } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
 
 const BI_ZERO = BigInt(0);
-const BI_SCALE4 = BigInt(10000);
 
 export async function handleOrderAction(
   session: HydratedSessionPayload,
@@ -100,31 +101,29 @@ export async function handleOrderAction(
       const nextResStatus = v.action === "PREEMPT_SOFT_LOCK" ? "OVERRIDDEN_BY_POS_PRIORITY" : "CANCELLED";
       const nextOrdStatus = v.action === "PREEMPT_SOFT_LOCK" ? "BACKORDERED_SHORT_STOCK" : "CANCELLED_OR_REJECTED";
 
-      await Promise.all(
-        activeRes.map(async (r) => {
-          const q = toScale4(r.qty);
-          await tx
-            .update(stockReservations)
-            .set({ status: nextResStatus, overriddenByUserId: session.userId, overrideNotes: v.reason ?? v.action })
-            .where(eq(stockReservations.id, r.id));
-          await adjustStockBucketInTx(tx, {
-            tenantId: session.activeTenantId,
-            warehouseId: r.warehouseId,
-            productId: r.productId,
-            batchId: r.batchId,
-            bucket: "SOFT_LOCKED_RESERVED",
-            deltaScale4: -q,
-          });
-          await adjustStockBucketInTx(tx, {
-            tenantId: session.activeTenantId,
-            warehouseId: r.warehouseId,
-            productId: r.productId,
-            batchId: r.batchId,
-            bucket: "SALEABLE",
-            deltaScale4: q,
-          });
-        })
-      );
+      for (const r of activeRes) {
+        const q = toScale4(r.qty);
+        await tx
+          .update(stockReservations)
+          .set({ status: nextResStatus, overriddenByUserId: session.userId, overrideNotes: v.reason ?? v.action })
+          .where(eq(stockReservations.id, r.id));
+        await adjustStockBucketInTx(tx, {
+          tenantId: session.activeTenantId,
+          warehouseId: r.warehouseId,
+          productId: r.productId,
+          batchId: r.batchId,
+          bucket: "SOFT_LOCKED_RESERVED",
+          deltaScale4: -q,
+        });
+        await adjustStockBucketInTx(tx, {
+          tenantId: session.activeTenantId,
+          warehouseId: r.warehouseId,
+          productId: r.productId,
+          batchId: r.batchId,
+          bucket: "SALEABLE",
+          deltaScale4: q,
+        });
+      }
 
       await tx.update(salesOrders).set({ fulfillmentStatus: nextOrdStatus }).where(eq(salesOrders.id, order.id));
       if (v.action === "CANCEL_RELEASE") {
@@ -172,7 +171,10 @@ export async function handleOrderAction(
       throw new SalesDomainError("CREDIT_GATE_BLOCKED", "Order is on credit hold. Approve credit hold before invoicing.", 403);
     }
 
-    const [cust] = await tx.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
+    const [[cust], [tenantRow]] = await Promise.all([
+      tx.select().from(customers).where(eq(customers.id, order.customerId)).limit(1),
+      tx.select({ rules: tenants.workflowRulesConfig }).from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
+    ]);
     if (!cust) throw new SalesDomainError("NOT_FOUND", "Customer not found.", 404);
 
     const netCents = toCents(order.netPayableAmount);
@@ -181,45 +183,14 @@ export async function handleOrderAction(
     if (cashCents + cardCents > netCents) throw new SalesDomainError("VALIDATION_ERROR", "Tender exceeds order total.", 400);
     const creditCents = netCents - cashCents - cardCents;
 
-    const batchIds = [...new Set(activeRes.map((r) => r.batchId))];
-    const batchRows = batchIds.length
-      ? await tx.select({ id: inventoryBatches.id, cost: inventoryBatches.landedUnitCost }).from(inventoryBatches).where(inArray(inventoryBatches.id, batchIds))
-      : [];
-    const costMap = new Map(batchRows.map((b) => [b.id, b.cost]));
-
-    let cogsCents = BI_ZERO;
-    if (activeRes.length > 0) {
-      await Promise.all(
-        activeRes.map(async (r) => {
-          const q = toScale4(r.qty);
-          cogsCents += roundDivHalfUp(toCents(costMap.get(r.batchId) ?? "0.00") * q, BI_SCALE4);
-          await tx.update(stockReservations).set({ status: "CONSUMED_BY_INVOICE" }).where(eq(stockReservations.id, r.id));
-          await adjustStockBucketInTx(tx, {
-            tenantId: session.activeTenantId,
-            warehouseId: r.warehouseId,
-            productId: r.productId,
-            batchId: r.batchId,
-            bucket: "SOFT_LOCKED_RESERVED",
-            deltaScale4: -q,
-          });
-        })
-      );
-    } else {
-      const lines = await tx.select().from(salesOrderLines).where(eq(salesOrderLines.salesOrderId, order.id));
-      await Promise.all(
-        lines.map(async (l) => {
-          if (!l.allocatedBatchId) return;
-          await adjustStockBucketInTx(tx, {
-            tenantId: session.activeTenantId,
-            warehouseId: order.warehouseId,
-            productId: l.productId,
-            batchId: l.allocatedBatchId,
-            bucket: "SALEABLE",
-            deltaScale4: -toScale4(l.orderedBaseQty),
-          });
-        })
-      );
-    }
+    const { cogsCents } = await consumeOrderStockAndComputeCogsInTx(tx, {
+      tenantId: session.activeTenantId,
+      orderId: order.id,
+      warehouseId: order.warehouseId,
+      orderChannel: order.orderChannel,
+      strictFefoEnabled: tenantRow?.rules?.strictFefoEnabled ?? true,
+      targetMode: "DIRECT_SALE",
+    });
 
     const todayIso = new Date().toISOString().slice(0, 10);
     const invoiceNumber = makeSalesCode("INV");
@@ -251,10 +222,26 @@ export async function handleOrderAction(
       .returning({ id: salesInvoices.id });
 
     if (activeShift && cashCents > BI_ZERO) {
-      await tx.update(posShiftSessions).set({ systemExpectedCash: fromCents(toCents(activeShift.systemExpectedCash) + cashCents) }).where(eq(posShiftSessions.id, activeShift.id));
+      const cashDeltaStr = fromCents(cashCents);
+      await tx
+        .update(posShiftSessions)
+        .set({ systemExpectedCash: sql`(${posShiftSessions.systemExpectedCash} + ${cashDeltaStr}::numeric(14,2))` })
+        .where(and(eq(posShiftSessions.id, activeShift.id), eq(posShiftSessions.tenantId, session.activeTenantId)));
     }
     if (creditCents > BI_ZERO) {
-      await tx.update(customers).set({ currentOutstandingBalance: fromCents(toCents(cust.currentOutstandingBalance) + creditCents), lastOrderDate: todayIso }).where(eq(customers.id, cust.id));
+      const creditDeltaStr = fromCents(creditCents);
+      await tx
+        .update(customers)
+        .set({
+          currentOutstandingBalance: sql`(${customers.currentOutstandingBalance} + ${creditDeltaStr}::numeric(14,2))`,
+          lastOrderDate: todayIso,
+        })
+        .where(and(eq(customers.id, cust.id), eq(customers.tenantId, session.activeTenantId)));
+    } else {
+      await tx
+        .update(customers)
+        .set({ lastOrderDate: todayIso })
+        .where(and(eq(customers.id, cust.id), eq(customers.tenantId, session.activeTenantId)));
     }
     await tx.update(salesOrders).set({ fulfillmentStatus: "DELIVERED_FULL" }).where(eq(salesOrders.id, order.id));
 

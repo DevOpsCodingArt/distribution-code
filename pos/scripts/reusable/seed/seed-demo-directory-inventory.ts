@@ -74,7 +74,7 @@ export async function seedDirectoryAndInventory(
             uomName: spec.baseUom, enteredQty: "240",
             expiryDate: spec.trackExpiry ? daysFromTodayYmd(240) : null,
             printedMrpPrice: spec.mrp, purchaseUnitCost: spec.cost, landedUnitCost: spec.cost,
-            clearanceRate: "", shortExpiryDecision: "NORMAL",
+            clearanceRate: "", shortExpiryDecision: "NORMAL", intakeMode: "OPENING_STOCK",
           }, META);
         }
       }
@@ -103,7 +103,7 @@ export async function seedDirectoryAndInventory(
         uomName: spec.baseUom, enteredQty: bat.qty,
         expiryDate: bat.daysLeft !== null ? daysFromTodayYmd(bat.daysLeft) : null,
         printedMrpPrice: spec.mrp, purchaseUnitCost: spec.cost, landedUnitCost: spec.cost,
-        clearanceRate: bat.clearance ?? "", shortExpiryDecision: bat.shortDecision ?? "NORMAL",
+        clearanceRate: bat.clearance ?? "", shortExpiryDecision: bat.shortDecision ?? "NORMAL", intakeMode: "OPENING_STOCK",
       }, META);
     }
   }

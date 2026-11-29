@@ -25,6 +25,33 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
   const [rememberTerminal, setRememberTerminal] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [forgotMode, setForgotMode] = useState<boolean>(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
+
+  async function handleForgotSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
+    e.preventDefault();
+    if (isSubmitting) return;
+    setErrorMessage(null);
+    setResetMessage(null);
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier }),
+      });
+      const payload = (await response.json()) as { success?: boolean; data?: { message?: string }; error?: { message?: string } };
+      if (!response.ok || !payload.success) {
+        setErrorMessage(payload.error?.message ?? "Unable to send reset request.");
+      } else {
+        setResetMessage(payload.data?.message ?? "Password reset request recorded for your administrator.");
+      }
+    } catch {
+      setErrorMessage("Network error while sending reset request.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
@@ -62,6 +89,29 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
       setErrorMessage("Network error while signing in. Please try again.");
       setIsSubmitting(false);
     }
+  }
+
+  if (forgotMode) {
+    return (
+      <form onSubmit={handleForgotSubmit} className="flex flex-col gap-4">
+        {errorMessage ? (
+          <div role="alert" className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs font-medium">{errorMessage}</div>
+        ) : null}
+        {resetMessage ? (
+          <div role="status" className="px-3 py-2.5 rounded-sm border border-success-border bg-success-subtle text-success text-xs font-medium">{resetMessage}</div>
+        ) : null}
+        <div>
+          <label htmlFor={identifierId} className="block typo-caption text-foreground mb-1.5">Email, Phone, or Staff ID</label>
+          <input id={identifierId} type="text" required placeholder="Enter email, phone, or Staff ID" value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="w-full px-3.5 py-2.5 text-sm rounded-sm border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+        </div>
+        <button type="submit" disabled={isSubmitting || identifier.trim().length < 2} className="w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors">
+          {isSubmitting ? "Submitting..." : "Notify Admin for Password Reset"}
+        </button>
+        <button type="button" onClick={() => { setForgotMode(false); setErrorMessage(null); setResetMessage(null); }} className="text-xs font-medium text-primary hover:underline text-left cursor-pointer">
+          Back to Sign In
+        </button>
+      </form>
+    );
   }
 
   return (
@@ -167,6 +217,11 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
         </label>
         <button
           type="button"
+          onClick={() => {
+            setErrorMessage(null);
+            setResetMessage(null);
+            setForgotMode(true);
+          }}
           className="text-primary font-medium hover:underline cursor-pointer"
         >
           Forgot password?

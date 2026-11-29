@@ -39,7 +39,13 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   return withAdminApiSession(request, async ({ session, meta }) => {
-    const groupId = request.nextUrl.searchParams.get("groupId") ?? "";
+    let groupId = request.nextUrl.searchParams.get("groupId")?.trim() ?? "";
+    if (!groupId) {
+      const body = await request.json().catch(() => null);
+      if (body && typeof body === "object" && !Array.isArray(body) && typeof (body as Record<string, unknown>).groupId === "string") {
+        groupId = ((body as Record<string, unknown>).groupId as string).trim();
+      }
+    }
     return { data: await deletePermissionGroup(session, groupId, meta) };
   });
 }

@@ -152,7 +152,6 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<PersonaRoleType, readonly string[]
   CLAIMS_INSPECTOR: ["claims.inspect", "inventory.blind_grn", "pricing.view_wholesale", "account.manage_self"],
   FINANCE_CASHIER: [
     "finance.roznamcha",
-    "finance.manual_journal",
     "khata.manage_ledgers",
     "dashboard.view_kpi",
     "pricing.view_wholesale",

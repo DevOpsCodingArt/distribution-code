@@ -1,13 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { withTenantContext } from "@/db";
-import { brandDivisions, globalUsers, tenantBrandConfigs, tenantBranches, tenants } from "@/db/schema/01-tenant-and-network";
+import { brandDivisions, globalUsers, tenantBranches, tenants } from "@/db/schema/01-tenant-and-network";
 import { authRefreshTokens } from "@/db/schema/02-rbac-and-security";
 import { hashSecretAsync, verifySecretAsync } from "@/lib/auth/password";
 import { evictSessionCache, markSessionIdRevoked, type HydratedSessionPayload } from "@/lib/auth/session";
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
 import { assertCompanyStaffSession, assertWhiteLabelAccess, sanitizeAdminMediaKey, writeAdminAudit } from "./admin-route-helpers";
-import { branchSaveSchema, brandingRulesSchema, companyProfileSchema, divisionCreateSchema, passwordChangeSchema, profileUpdateSchema, validateAdminSchema } from "./admin-schemas";
+import { branchSaveSchema, companyProfileSchema, divisionSaveSchema, passwordChangeSchema, profileUpdateSchema, validateAdminSchema } from "./admin-schemas";
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
+export { updateBrandingAndRules } from "./branding-mutations";
 
 export async function updateMyProfile(
   session: HydratedSessionPayload,
@@ -212,118 +213,76 @@ export async function saveBranch(
   });
 }
 
-export async function createBrandDivision(
+export async function saveBrandDivision(
   session: HydratedSessionPayload,
   body: Record<string, unknown>,
   meta: AdminAuditMeta
 ): Promise<{ divisionId: string }> {
   assertWhiteLabelAccess(session);
-  const parsed = validateAdminSchema(divisionCreateSchema, body);
+  const parsed = validateAdminSchema(divisionSaveSchema, body);
   if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
   const v = parsed.data;
+  const codeUpper = v.divisionCode.trim().toUpperCase();
 
   return withTenantContext(session.activeTenantId, async (tx) => {
-    const [created] = await tx
-      .insert(brandDivisions)
-      .values({
+    try {
+      if (v.divisionId) {
+        const [existing] = await tx
+          .select()
+          .from(brandDivisions)
+          .where(and(eq(brandDivisions.id, v.divisionId), eq(brandDivisions.tenantId, session.activeTenantId)))
+          .limit(1);
+        if (!existing) throw new AdminDomainError("NOT_FOUND", "Brand division not found.", 404);
+
+        await tx
+          .update(brandDivisions)
+          .set({ divisionCode: codeUpper, divisionName: v.divisionName, description: v.description, isActive: v.isActive })
+          .where(eq(brandDivisions.id, existing.id));
+
+        await writeAdminAudit(tx, {
+          tenantId: session.activeTenantId,
+          actorUserId: session.userId,
+          moduleName: "settings",
+          actionType: "UPDATE_BRAND_DIVISION",
+          entityTable: "brand_divisions",
+          entityId: existing.id,
+          oldValues: { divisionCode: existing.divisionCode, divisionName: existing.divisionName, isActive: existing.isActive },
+          newValues: { divisionCode: codeUpper, divisionName: v.divisionName, isActive: v.isActive },
+          meta,
+        });
+        return { divisionId: existing.id };
+      }
+
+      const [created] = await tx
+        .insert(brandDivisions)
+        .values({
+          tenantId: session.activeTenantId,
+          divisionCode: codeUpper,
+          divisionName: v.divisionName,
+          description: v.description,
+          isActive: v.isActive,
+        })
+        .returning({ id: brandDivisions.id });
+
+      await writeAdminAudit(tx, {
         tenantId: session.activeTenantId,
-        divisionCode: v.divisionCode,
-        divisionName: v.divisionName,
-        description: v.description,
-        isActive: true,
-      })
-      .returning({ id: brandDivisions.id });
-
-    await writeAdminAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      moduleName: "settings",
-      actionType: "CREATE_BRAND_DIVISION",
-      entityTable: "brand_divisions",
-      entityId: created.id,
-      newValues: { divisionCode: v.divisionCode, divisionName: v.divisionName },
-      meta,
-    });
-    return { divisionId: created.id };
-  });
-}
-
-export async function updateBrandingAndRules(
-  session: HydratedSessionPayload,
-  body: Record<string, unknown>,
-  meta: AdminAuditMeta
-): Promise<{ updated: true }> {
-  assertWhiteLabelAccess(session);
-  const parsed = validateAdminSchema(brandingRulesSchema, body);
-  if (!parsed.ok) throw new AdminDomainError("VALIDATION_ERROR", parsed.firstError, 400);
-  const v = parsed.data;
-
-  const primaryLogo = sanitizeAdminMediaKey(session, v.primaryLogoUrl, "logos");
-  const secondaryLogo = sanitizeAdminMediaKey(session, v.secondaryLogoUrl, "logos");
-
-  return withTenantContext(session.activeTenantId, async (tx) => {
-    const [[existingTenant], [existingBrand]] = await Promise.all([
-      tx.select().from(tenants).where(eq(tenants.id, session.activeTenantId)).limit(1),
-      tx.select().from(tenantBrandConfigs).where(eq(tenantBrandConfigs.tenantId, session.activeTenantId)).limit(1),
-    ]);
-    if (!existingTenant) throw new AdminDomainError("NOT_FOUND", "Organization not found.", 404);
-
-    await tx
-      .update(tenants)
-      .set({ workflowRulesConfig: v.workflowRulesConfig, updatedAt: new Date() })
-      .where(eq(tenants.id, session.activeTenantId));
-
-    const brandPatch = {
-      displayBrandName: v.displayBrandName,
-      primaryLogoUrl: primaryLogo,
-      secondaryLogoUrl: secondaryLogo,
-      themePrimaryHex: v.themePrimaryHex,
-      themeSecondaryHex: v.themeSecondaryHex,
-      customDomain: v.customDomain,
-      defaultLocale: v.defaultLocale,
-      enablePosCounter: v.enablePosCounter,
-      enableOrderTakerSfa: v.enableOrderTakerSfa,
-      enableB2bRetailerPortal: v.enableB2bRetailerPortal,
-      enableB2cEndUserPortal: v.enableB2cEndUserPortal,
-      enableCompanyDepotHub: v.enableCompanyDepotHub,
-      receiptHeaderText: v.receiptHeaderText,
-      receiptFooterText: v.receiptFooterText,
-      invoiceTermsText: v.invoiceTermsText,
-      updatedAt: new Date(),
-    };
-
-    if (existingBrand) {
-      await tx.update(tenantBrandConfigs).set(brandPatch).where(eq(tenantBrandConfigs.id, existingBrand.id));
-    } else {
-      await tx.insert(tenantBrandConfigs).values({
-        tenantId: session.activeTenantId,
-        qrStoreInviteCode: `QR-${existingTenant.partnerConnectionInviteCode}`,
-        ...brandPatch,
+        actorUserId: session.userId,
+        moduleName: "settings",
+        actionType: "CREATE_BRAND_DIVISION",
+        entityTable: "brand_divisions",
+        entityId: created.id,
+        newValues: { divisionCode: codeUpper, divisionName: v.divisionName, isActive: v.isActive },
+        meta,
       });
+      return { divisionId: created.id };
+    } catch (err) {
+      const code = typeof err === "object" && err !== null && "code" in err ? String((err as { code?: unknown }).code) : "";
+      if (code === "23505") {
+        throw new AdminDomainError("DUPLICATE_CODE", `Division code "${codeUpper}" already exists.`, 409);
+      }
+      throw err;
     }
-
-    await writeAdminAudit(tx, {
-      tenantId: session.activeTenantId,
-      actorUserId: session.userId,
-      moduleName: "settings",
-      actionType: "UPDATE_BRANDING_AND_RULES",
-      entityTable: "tenant_brand_configs",
-      entityId: existingBrand?.id ?? session.activeTenantId,
-      oldValues: {
-        displayBrandName: existingBrand?.displayBrandName ?? null,
-        themePrimaryHex: existingBrand?.themePrimaryHex ?? null,
-        workflowRulesConfig: existingTenant.workflowRulesConfig,
-      },
-      newValues: {
-        displayBrandName: v.displayBrandName,
-        themePrimaryHex: v.themePrimaryHex,
-        themeSecondaryHex: v.themeSecondaryHex,
-        workflowRulesConfig: v.workflowRulesConfig,
-      },
-      meta,
-    });
-
-    evictTenantSessionCache(session.activeTenantId);
-    return { updated: true };
   });
 }
+
+export const createBrandDivision = saveBrandDivision;

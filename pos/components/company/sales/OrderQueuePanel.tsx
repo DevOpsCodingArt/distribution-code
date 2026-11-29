@@ -35,9 +35,9 @@ function OrderDetailActions({
         Print Order / Challan
       </button>
 
-      {canAct && isHeld && permissions.canManageAllFleet && (
+      {canAct && isHeld && (permissions.canApproveCreditHold || permissions.canManageAllFleet) && (
         <button type="button" disabled={busy} onClick={() => onOrderAction(order.id, "APPROVE_CREDIT_HOLD")} className="min-h-11 md:min-h-0 rounded-xl bg-success px-4 py-2 text-xs font-semibold text-success-foreground disabled:opacity-50">
-          Approve Credit Hold
+          {permissions.canApproveCreditHold ? "Approve Credit Hold" : "Approve Hold (PIN)"}
         </button>
       )}
       {canAct && !isHeld && permissions.canDeskBill && (

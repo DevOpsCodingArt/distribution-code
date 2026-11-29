@@ -16,6 +16,7 @@ export interface PrintBrandHeaderDto {
 
 export interface PrintableOrderLineDto {
   id: string;
+  productId: string;
   productName: string;
   skuCode: string;
   orderedUom: UomLevel;

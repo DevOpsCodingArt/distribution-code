@@ -8,9 +8,13 @@ import type { PrintDocumentTarget } from "./SalesPrintPreviewModal";
 
 export function Shop360MobileCards({
   invoices,
+  canReturn,
+  onReturnInvoice,
   onPrintDoc,
 }: {
   invoices: ShopInvoiceRowDto[];
+  canReturn: boolean;
+  onReturnInvoice: (inv: ShopInvoiceRowDto) => void;
   onPrintDoc: (target: PrintDocumentTarget) => void;
 }): ReactElement {
   return (
@@ -56,7 +60,16 @@ export function Shop360MobileCards({
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {canReturn && (inv.epodStatus === "COUNTER_HANDOVER" || inv.epodStatus.startsWith("DELIVERED_")) && (
+                <button
+                  type="button"
+                  onClick={() => onReturnInvoice(inv)}
+                  className="inline-flex min-h-11 items-center rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 text-xs font-semibold text-destructive"
+                >
+                  Return
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onPrintDoc({ invoiceId: inv.id, defaultFormat: "A4" })}
