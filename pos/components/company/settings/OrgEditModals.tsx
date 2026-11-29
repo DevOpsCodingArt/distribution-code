@@ -67,7 +67,7 @@ export function BranchEditModal({
             </div>
             <div>
               <label htmlFor="eb-phone" className="mb-1 block font-semibold text-muted-foreground">Phone</label>
-              <input id="eb-phone" value={phone} onChange={(e) => setPhone(e.target.value)} className="min-h-11 md:min-h-9 w-full rounded-xl border border-input bg-input-background px-3 font-mono text-foreground" />
+              <input id="eb-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="min-h-11 md:min-h-9 w-full rounded-xl border border-input bg-input-background px-3 font-mono text-foreground" />
             </div>
             <div>
               <label htmlFor="eb-addr" className="mb-1 block font-semibold text-muted-foreground">Address</label>

@@ -1,35 +1,19 @@
 import type { ReactElement } from "react";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { PortalCartShell } from "@/components/portal/PortalCartShell";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { getPortalCart } from "@/lib/portal/portal-cart-service";
+import { buildPortalContextFromSession } from "@/lib/portal/portal-guard";
 
 export default async function PortalCartPage(): Promise<ReactElement> {
-  const session = await requirePageSession(
-    ["portal.b2b_order", "portal.b2c_shop"],
-    "/portal/cart"
-  );
-
-  const isB2b =
-    session.permissions.includes("portal.b2b_order") &&
-    session.permissions.includes("pricing.view_wholesale");
-
-  const subViews = isB2b
-    ? [
-        "Scheme Savings & Free Items",
-        "Delivery Slot Countdown",
-        "Credit Khata / Bank / Cash Tender",
-      ]
-    : ["Order Summary (MRP)", "Delivery Address", "Cash on Delivery"];
-
-  return (
-    <ModuleSectionFrame
-      badge="PORTAL · CART & CHECKOUT (SELF ONLY)"
-      title="Cart & Checkout"
-      description={
-        isB2b
-          ? "Review carton quantities, applied B2B scheme discounts, and complete wholesale checkout."
-          : "Review your cart at fixed END_USER_MRP pricing and place your order."
-      }
-      subViews={subViews}
-    />
-  );
+  const session = await requirePageSession(["portal.b2b_order", "portal.b2c_shop"], "/portal/cart");
+  const ctx = buildPortalContextFromSession(session, "ANY");
+  if (!ctx) {
+    return (
+      <div className="rounded-2xl border border-warning-border bg-warning-subtle p-6 text-center text-xs text-foreground">
+        Your buyer account is not linked to an active customer profile in this store.
+      </div>
+    );
+  }
+  const initialData = await getPortalCart(ctx);
+  return <PortalCartShell initialData={initialData} />;
 }

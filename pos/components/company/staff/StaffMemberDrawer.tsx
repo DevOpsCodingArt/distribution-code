@@ -106,7 +106,7 @@ export function StaffMemberDrawer({
       <form onSubmit={(e) => void handleSubmit(e)} className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <ResponsiveSheetBody className="space-y-4">
           {bannerErr && (
-            <div className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-medium text-destructive">
+            <div role="alert" className="rounded-xl border border-destructive-border bg-destructive-subtle px-3.5 py-2.5 text-xs font-semibold text-destructive">
               {bannerErr}
             </div>
           )}

@@ -1,23 +1,23 @@
 import type { ReactElement } from "react";
 import { NotificationCenterView } from "@/components/notifications/NotificationCenterView";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
-import { requirePageSession } from "@/lib/auth/page-guard";
+import { requireSuperAdminSession } from "@/lib/admin/super-admin-guard";
 import { listNotificationsInboxPage } from "@/lib/notifications/queries";
 
 export default async function AdminNotificationsPage(): Promise<ReactElement> {
-  const session = await requirePageSession(
-    ["admin.manage_tenants"],
-    "/admin/notifications"
-  );
+  const session = await requireSuperAdminSession();
   const initialPage = await listNotificationsInboxPage(session, { limit: 25 });
 
   return (
-    <ModuleSectionFrame
-      badge="SAAS PLATFORM · INBOX"
-      title="Platform Notifications"
-      description="View all system alerts, tenant escalations, and broadcast notifications."
-    >
+    <section className="space-y-4">
+      <div>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">
+          Platform Notifications
+        </h1>
+        <p className="text-xs text-muted-foreground">
+          Inspect system alerts, tenant escalations, and broadcast notifications.
+        </p>
+      </div>
       <NotificationCenterView initialPage={initialPage} />
-    </ModuleSectionFrame>
+    </section>
   );
 }

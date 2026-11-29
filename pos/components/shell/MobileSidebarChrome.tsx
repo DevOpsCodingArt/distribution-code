@@ -38,7 +38,6 @@ export function MobileSidebarChrome({
   footerSlot,
 }: MobileSidebarChromeProps): ReactElement {
   const { primaryTabs, secondaryTabs } = splitMobileSidebarTabs(tabs);
-  const hasMore = secondaryTabs.length > 0;
   const isSecondaryActive = secondaryTabs.some((tab) =>
     isSidebarTabActive(pathname, tab.href)
   );
@@ -140,25 +139,23 @@ export function MobileSidebarChrome({
           );
         })}
 
-        {hasMore ? (
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            onClick={onOpen}
-            className={`flex-1 min-h-[56px] min-w-11 flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer ${
-              isMoreHighlighted ? "font-semibold text-primary" : "font-medium text-muted-foreground"
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          onClick={onOpen}
+          className={`flex-1 min-h-[56px] min-w-11 flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors cursor-pointer ${
+            isMoreHighlighted ? "font-semibold text-primary" : "font-medium text-muted-foreground"
+          }`}
+        >
+          <span
+            className={`inline-flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+              isMoreHighlighted ? "bg-primary-subtle text-primary" : ""
             }`}
           >
-            <span
-              className={`inline-flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
-                isMoreHighlighted ? "bg-primary-subtle text-primary" : ""
-              }`}
-            >
-              <UtilityIcon kind="menu" className="w-4 h-4" />
-            </span>
-            <span>More</span>
-          </button>
-        ) : null}
+            <UtilityIcon kind="menu" className="w-4 h-4" />
+          </span>
+          <span>{secondaryTabs.length > 0 ? "More" : "Menu"}</span>
+        </button>
       </nav>
     </>
   );

@@ -1,25 +1,19 @@
 import type { ReactElement } from "react";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { PortalOrdersShell } from "@/components/portal/PortalOrdersShell";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { buildPortalContextFromSession } from "@/lib/portal/portal-guard";
+import { listPortalOrders } from "@/lib/portal/portal-orders-query";
 
 export default async function PortalOrdersPage(): Promise<ReactElement> {
-  const session = await requirePageSession(
-    ["portal.b2b_order", "portal.b2c_shop"],
-    "/portal/orders"
-  );
-
-  const isB2b = session.permissions.includes("portal.b2b_order");
-
-  return (
-    <ModuleSectionFrame
-      badge="PORTAL · MY ORDERS (SELF ONLY)"
-      title="My Orders & Delivery Tracking"
-      description={
-        isB2b
-          ? "Track your wholesale orders from confirmation through dispatch and delivery."
-          : "Track your active orders and delivery progress."
-      }
-      subViews={["Active Orders", "Delivered History"]}
-    />
-  );
+  const session = await requirePageSession(["portal.b2b_order", "portal.b2c_shop"], "/portal/orders");
+  const ctx = buildPortalContextFromSession(session, "ANY");
+  if (!ctx) {
+    return (
+      <div className="rounded-2xl border border-warning-border bg-warning-subtle p-6 text-center text-xs text-foreground">
+        Your buyer account is not linked to an active customer profile in this store.
+      </div>
+    );
+  }
+  const initialData = await listPortalOrders(ctx);
+  return <PortalOrdersShell initialData={initialData} />;
 }

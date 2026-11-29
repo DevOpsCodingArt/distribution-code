@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { SalesCatalogProductDto, UomLevel } from "@/lib/company/sales/sales-types";
 import { shortUomLabel } from "@/lib/core-engine/uom-engine";
+import { subscribeNativeBarcodeScan } from "@/lib/native/native-bridge";
 import { buildMediaViewUrl } from "@/lib/storage/preset-catalog";
 import { formatQty, formatRs } from "./sales-format";
 import { SalesIcon } from "./SalesIcons";
@@ -127,7 +128,14 @@ export function PosCategoryAndProductPanes({
       }
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const unsubScan = subscribeNativeBarcodeScan((code) => {
+      setSearch(code);
+      searchRef.current?.focus();
+    });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      unsubScan();
+    };
   }, []);
 
   const categories = [...new Set(products.map((p) => p.categoryName).filter((c): c is string => Boolean(c)))].sort();

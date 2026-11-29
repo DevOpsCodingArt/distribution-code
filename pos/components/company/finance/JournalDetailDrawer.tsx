@@ -72,13 +72,13 @@ export function JournalDetailDrawer({
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
                 placeholder="Reason for voiding expense (optional)"
-                className="min-h-10 flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
+                className="min-h-11 md:min-h-9 flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs text-foreground"
               />
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void handleVoidClick()}
-                className="min-h-10 rounded-lg bg-destructive px-3.5 py-1.5 font-semibold text-destructive-foreground disabled:opacity-50"
+                className="min-h-11 md:min-h-9 rounded-lg bg-destructive px-3.5 py-1.5 font-semibold text-destructive-foreground disabled:opacity-50"
               >
                 {busy ? "Voiding..." : "Void Expense"}
               </button>

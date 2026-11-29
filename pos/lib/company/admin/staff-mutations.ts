@@ -13,6 +13,7 @@ import {
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import { emitStaffGovernanceNotification } from "@/lib/notifications/emit-admin-security";
 import { assertStaffAccess, writeAdminAudit } from "./admin-route-helpers";
+import { assertTenantPlanQuotaInTx } from "../plan-quota-guard";
 import { isEligibleDriverRole, isEligibleOrderTakerRole } from "./staff-role-filters";
 import {
   fieldAssignmentSchema,
@@ -43,6 +44,8 @@ export async function onboardStaffMember(
   ]);
 
   const out = await withTenantContext(session.activeTenantId, async (tx) => {
+    await assertTenantPlanQuotaInTx(tx, session.activeTenantId, "USERS");
+
     const [existingUser] = await tx
       .select({ id: globalUsers.id })
       .from(globalUsers)

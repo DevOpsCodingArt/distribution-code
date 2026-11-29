@@ -39,7 +39,7 @@ export function SupplierFormDrawer({
       return;
     }
     setErr(null);
-    await onSubmit(
+    const res = await onSubmit(
       {
         kind: "SUPPLIER_SAVE",
         ...(editing ? { supplierId: editing.id } : {}),
@@ -57,6 +57,9 @@ export function SupplierFormDrawer({
       },
       Boolean(editing)
     );
+    if (!res.ok) {
+      setErr(res.error ?? "Failed to save supplier.");
+    }
   }
 
   const cls = "min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3 py-2 text-xs text-foreground";

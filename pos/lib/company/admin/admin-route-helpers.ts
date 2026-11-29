@@ -7,6 +7,7 @@ import { invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { StorageDomainError } from "@/lib/storage/types";
+import { PlanQuotaExceededError } from "../plan-quota-guard";
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
 
 export function assertCompanyStaffSession(session: HydratedSessionPayload): void {
@@ -126,7 +127,12 @@ export async function withAdminApiSession<T>(
         rawData: out.data,
       };
     } catch (err) {
-      if (err instanceof AuthError || err instanceof AdminDomainError || err instanceof StorageDomainError) {
+      if (
+        err instanceof AuthError ||
+        err instanceof AdminDomainError ||
+        err instanceof StorageDomainError ||
+        err instanceof PlanQuotaExceededError
+      ) {
         return { response: apiError(err.code, err.message, err.status, fallbackSlug) };
       }
       console.error("[company/admin/api] Unhandled error:", err);

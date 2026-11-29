@@ -6,6 +6,7 @@ import { hashSecretAsync, verifySecretAsync } from "@/lib/auth/password";
 import { evictSessionCache, markSessionIdRevoked, type HydratedSessionPayload } from "@/lib/auth/session";
 import { evictTenantSessionCache } from "@/lib/auth/session-cache";
 import { assertCompanyStaffSession, assertWhiteLabelAccess, sanitizeAdminMediaKey, writeAdminAudit } from "./admin-route-helpers";
+import { assertTenantPlanQuotaInTx } from "../plan-quota-guard";
 import { branchSaveSchema, companyProfileSchema, divisionSaveSchema, passwordChangeSchema, profileUpdateSchema, validateAdminSchema } from "./admin-schemas";
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
 export { updateBrandingAndRules } from "./branding-mutations";
@@ -184,6 +185,8 @@ export async function saveBranch(
       });
       return { branchId: existing.id };
     }
+
+    await assertTenantPlanQuotaInTx(tx, session.activeTenantId, "BRANCHES");
 
     const [created] = await tx
       .insert(tenantBranches)

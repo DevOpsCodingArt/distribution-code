@@ -1,16 +1,19 @@
 import type { ReactElement } from "react";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { PortalKhataShell } from "@/components/portal/PortalKhataShell";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { buildPortalContextFromSession } from "@/lib/portal/portal-guard";
+import { getPortalKhata } from "@/lib/portal/portal-khata-query";
 
 export default async function PortalKhataPage(): Promise<ReactElement> {
-  await requirePageSession(["portal.b2b_order"], "/portal/khata");
-
-  return (
-    <ModuleSectionFrame
-      badge="PORTAL · B2B KHATA (SELF ONLY)"
-      title="My Khata & Statements"
-      description="Inspect your linked retailer credit limit, unpaid invoices, and ledger statements."
-      subViews={["Credit Summary", "Unpaid Invoices", "Payment Proof"]}
-    />
-  );
+  const session = await requirePageSession(["portal.b2b_order"], "/portal/khata");
+  const ctx = buildPortalContextFromSession(session, "B2B_ONLY");
+  if (!ctx) {
+    return (
+      <div className="rounded-2xl border border-warning-border bg-warning-subtle p-6 text-center text-xs text-foreground">
+        Khata access requires an active linked B2B retailer profile.
+      </div>
+    );
+  }
+  const initialData = await getPortalKhata(ctx);
+  return <PortalKhataShell initialData={initialData} />;
 }

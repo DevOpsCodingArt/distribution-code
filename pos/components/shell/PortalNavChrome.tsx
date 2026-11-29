@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import { PORTAL_CART_EVENT } from "@/components/portal/portal-api";
 import type { SidebarTabItem } from "@/config/sidebar-tabs";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import type { NotificationSummaryDto } from "@/lib/notifications/types";
@@ -29,6 +30,18 @@ export function PortalNavChrome({
   showBell = true,
 }: PortalNavChromeProps): ReactElement {
   const pathname = usePathname();
+  const [cartBadge, setCartBadge] = useState(0);
+
+  useEffect(() => {
+    const onCount = (ev: Event): void => {
+      const detail = (ev as CustomEvent<number>).detail;
+      if (typeof detail === "number" && Number.isFinite(detail)) {
+        setCartBadge(Math.max(0, detail));
+      }
+    };
+    window.addEventListener(PORTAL_CART_EVENT, onCount);
+    return () => window.removeEventListener(PORTAL_CART_EVENT, onCount);
+  }, []);
   const brandName = session.brandConfig.displayBrandName;
   const brandInitial = brandName.slice(0, 1).toUpperCase();
   const modeLabel =
@@ -78,6 +91,11 @@ export function PortalNavChrome({
                     >
                       <SidebarNavIcon name={tab.icon} className="w-3.5 h-3.5" />
                       <span>{tab.label}</span>
+                      {tab.href === "/portal/cart" && cartBadge > 0 ? (
+                        <span className="rounded-full bg-background/20 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                          {cartBadge}
+                        </span>
+                      ) : null}
                     </Link>
                   );
                 })}

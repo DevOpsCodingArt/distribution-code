@@ -23,6 +23,12 @@ import {
 // DOMAIN 1: MULTI-TENANT SAAS, WHITE-LABEL BRANDING & CONNECTED B2B NETWORK
 // ============================================================================
 
+export interface TenantPlanQuotas {
+  maxUsers: number;
+  maxBranches: number;
+  maxWarehouses: number;
+}
+
 export interface TenantWorkflowRulesConfig {
   strictFefoEnabled: boolean;
   allowNegativeStockBilling: boolean;
@@ -55,6 +61,14 @@ export const tenants = pgTable(
       .notNull(),
     subscriptionPlan: subscriptionPlanEnum("subscription_plan")
       .default("FREE_STARTER")
+      .notNull(),
+    planQuotas: jsonb("plan_quotas")
+      .$type<TenantPlanQuotas>()
+      .default({
+        maxUsers: 25,
+        maxBranches: 3,
+        maxWarehouses: 5,
+      })
       .notNull(),
     taxRegistrationNumber: varchar("tax_registration_number", { length: 100 }),
     salesTaxNumber: varchar("sales_tax_number", { length: 100 }),

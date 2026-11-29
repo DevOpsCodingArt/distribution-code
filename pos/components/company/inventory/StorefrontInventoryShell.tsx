@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import type { StorefrontPayloadDto, StorefrontProductDto } from "@/lib/company/inventory/inventory-types";
+import { subscribeNativeBarcodeScan } from "@/lib/native/native-bridge";
 import { runStorefrontAction, storefrontApi } from "./inventory-format";
 import { ProductFormDrawer } from "./ProductFormDrawer";
 import { ProductQuickViewDrawer } from "./ProductQuickViewDrawer";
@@ -142,6 +143,13 @@ export function StorefrontInventoryShell({
   const pickersLoadedRef = useRef<boolean>(initialData.suppliers.length > 0);
   const [quickViewProductId, setQuickViewProductId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    return subscribeNativeBarcodeScan((code) => {
+      setSearchQuery(code);
+      setPage(1);
+    });
+  }, []);
 
   function openReceiveBatchDrawer(productId: string | null): void {
     setBatchDrawer({ open: true, productId });

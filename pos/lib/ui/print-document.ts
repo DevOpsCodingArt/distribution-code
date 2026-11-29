@@ -1,3 +1,5 @@
+import { printReceiptNativeIfAvailable } from "@/lib/native/native-bridge";
+
 export type PrintPagePreset = "A4_PORTRAIT" | "THERMAL_80MM";
 
 const PRINT_IFRAME_ID = "nexa-pos-print-frame";
@@ -56,6 +58,16 @@ export async function printElementInIframe(
 ): Promise<boolean> {
   if (!sourceEl || typeof window === "undefined" || typeof document === "undefined") {
     return false;
+  }
+
+  const nativePrinted = await printReceiptNativeIfAvailable({
+    title: opts.title,
+    preset: opts.preset,
+    html: sourceEl.innerHTML,
+    plainText: sourceEl.innerText ?? sourceEl.textContent ?? "",
+  });
+  if (nativePrinted) {
+    return true;
   }
 
   document.getElementById(PRINT_IFRAME_ID)?.remove();

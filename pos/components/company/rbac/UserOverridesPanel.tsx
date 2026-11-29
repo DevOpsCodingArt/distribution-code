@@ -136,24 +136,26 @@ function MemberOverrideEditor({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="Audit reason (optional)..."
-          className="rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs text-foreground"
+          className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs text-foreground"
         />
         <input
+          type="search"
+          enterKeyHint="search"
           aria-label="Search permissions"
           value={permSearch}
           onChange={(e) => setPermSearch(e.target.value)}
           placeholder="Search module or permission slug..."
-          className="rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs text-foreground"
+          className="min-h-11 md:min-h-0 rounded-xl border border-input bg-input-background px-3 py-1.5 text-xs text-foreground"
         />
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+      <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs font-semibold no-scrollbar">
         {(["ALL", "OVERRIDES", "SENSITIVE"] as const).map((f) => (
           <button
             key={f}
             type="button"
             onClick={() => setViewFilter(f)}
-            className={`rounded-full border px-3 py-1 transition-colors ${
+            className={`min-h-11 md:min-h-0 shrink-0 rounded-full border px-3.5 md:px-3 py-1 transition-colors ${
               viewFilter === f
                 ? "border-primary bg-primary-subtle text-primary"
                 : "border-border-subtle bg-card text-muted-foreground hover:text-foreground"
@@ -201,7 +203,7 @@ function MemberOverrideEditor({
                         type="button"
                         disabled={selfRbacLocked && opt === "DENY"}
                         onClick={() => setSlugState(item.slug, opt)}
-                        className={`min-h-9 md:min-h-0 flex-1 sm:flex-none rounded-full px-3 py-1 transition-colors disabled:opacity-35 ${
+                        className={`min-h-11 md:min-h-0 flex-1 sm:flex-none rounded-full px-3 py-1 transition-colors disabled:opacity-35 ${
                           st === opt
                             ? opt === "GRANT"
                               ? "bg-success text-success-foreground"

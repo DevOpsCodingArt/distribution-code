@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "NexaPOS Field & Portal",
+    "slug": "nexapos-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "jsEngine": "hermes",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.nexapos.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Scan product EAN/SKU barcodes for POS billing and warehouse inventory."
+      }
+    },
+    "android": {
+      "package": "com.nexapos.mobile",
+      "edgeToEdgeEnabled": true,
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow NexaPOS to scan product barcodes and e-POD proof photos."
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

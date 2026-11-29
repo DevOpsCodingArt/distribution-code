@@ -82,7 +82,7 @@ export function WarehouseCreateModal({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. City Retail Counter / Cold Room 1"
-              className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm text-foreground"
+              className="min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
           <div>
@@ -91,7 +91,7 @@ export function WarehouseCreateModal({
               id="wh-type"
               value={whType}
               onChange={(e) => setWhType(e.target.value as WarehouseType)}
-              className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm text-foreground"
+              className="min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 text-sm text-foreground"
             >
               {WAREHOUSE_TYPE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
@@ -106,7 +106,7 @@ export function WarehouseCreateModal({
                 value={plate}
                 onChange={(e) => setPlate(e.target.value)}
                 placeholder="e.g. LEA-2026-441"
-                className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-sm text-foreground"
+                className="min-h-11 md:min-h-0 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-sm text-foreground"
               />
             </div>
           )}

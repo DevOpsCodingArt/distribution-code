@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NexaPOS Desktop Terminal</title>
+    <style>
+      :root {
+        --bg: #0f1b33;
+        --card: #162647;
+        --fg: #f0f6ff;
+        --muted: #9cb3d9;
+        --border: #294378;
+        --primary: #3b82f6;
+        --warning: #f59e0b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      .shell-card {
+        width: min(460px, 92vw);
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 24px;
+      }
+      .badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.16);
+        color: var(--warning);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+      }
+      h1 { margin: 12px 0 6px; font-size: 18px; }
+      p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .row { display: flex; gap: 8px; }
+      input {
+        flex: 1;
+        height: 40px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        color: var(--fg);
+        padding: 0 12px;
+        font-size: 13px;
+      }
+      button {
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 0;
+        background: var(--primary);
+        color: #fff;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .status { margin-top: 12px; font-size: 12px; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main class="shell-card">
+      <span id="status-badge" class="badge">CONNECTING</span>
+      <h1>NexaPOS Desktop Terminal</h1>
+      <p>
+        Waiting for the Distribution &amp; Hybrid POS web server. Auto-reconnect runs every 3 seconds.
+      </p>
+      <div class="row">
+        <input id="origin-input" type="url" value="http://localhost:3000" aria-label="Server URL" />
+        <button id="retry-btn" type="button">Connect</button>
+      </div>
+      <div id="status-text" class="status">Checking server health...</div>
+    </main>
+    <script>
+      const ORIGIN_KEY = "nexapos_desktop_origin";
+      const input = document.getElementById("origin-input");
+      const badge = document.getElementById("status-badge");
+      const statusText = document.getElementById("status-text");
+      const saved = localStorage.getItem(ORIGIN_KEY);
+      if (saved) input.value = saved;
+
+      async function probeAndLaunch() {
+        const base = (input.value || "http://localhost:3000").replace(/\/+$/, "");
+        localStorage.setItem(ORIGIN_KEY, base);
+        statusText.textContent = "Probing " + base + "/api/health ...";
+        try {
+          const res = await fetch(base + "/api/health", { cache: "no-store" });
+          if (res.ok) {
+            badge.textContent = "ONLINE";
+            window.location.replace(base);
+            return;
+          }
+          badge.textContent = "OFFLINE";
+          statusText.textContent = "Server returned HTTP " + res.status + ". Retrying...";
+        } catch {
+          badge.textContent = "OFFLINE";
+          statusText.textContent = "Server unreachable. Auto-reconnecting in 3s...";
+        }
+      }
+
+      document.getElementById("retry-btn").addEventListener("click", probeAndLaunch);
+      probeAndLaunch();
+      setInterval(probeAndLaunch, 3000);
+    </script>
+  </body>
+</html>

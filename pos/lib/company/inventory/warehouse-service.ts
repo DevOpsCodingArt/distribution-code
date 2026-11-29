@@ -6,6 +6,7 @@ import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { quickWarehouseSchema, validateSchema } from "./inventory-schemas";
 import { type AuditMetaInput, InventoryDomainError } from "./inventory-types";
 import { assertInventoryManage, makeSecureCode, writeInventoryAudit } from "./route-helpers";
+import { assertTenantPlanQuotaInTx } from "../plan-quota-guard";
 
 export async function createQuickWarehouse(
   session: HydratedSessionPayload,
@@ -17,6 +18,8 @@ export async function createQuickWarehouse(
   if (!parsed.ok) throw new InventoryDomainError("VALIDATION_ERROR", parsed.firstError, 400);
 
   return withTenantContext(session.activeTenantId, async (tx) => {
+    await assertTenantPlanQuotaInTx(tx, session.activeTenantId, "WAREHOUSES");
+
     let branchId = parsed.data.branchId ?? session.activeBranchId ?? "";
     if (parsed.data.branchId) {
       const [br] = await tx

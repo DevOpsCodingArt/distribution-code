@@ -201,16 +201,10 @@ export function AppSidebarShell({
           onOpen={() => setIsMobileOpen(true)}
           onClose={() => setIsMobileOpen(false)}
           headerActionsSlot={
-            <>
-              <NotificationBell
-                initialSummary={initialNotifications}
-                scopeKey={`${session.activeTenantId}:${session.userId}`}
-              />
-              <ShellActions
-                activeTenantId={session.activeTenantId}
-                availableTenants={session.availableTenants}
-              />
-            </>
+            <NotificationBell
+              initialSummary={initialNotifications}
+              scopeKey={`${session.activeTenantId}:${session.userId}`}
+            />
           }
           footerSlot={
             <SidebarIdentityFooter session={session} collapsed={false} />

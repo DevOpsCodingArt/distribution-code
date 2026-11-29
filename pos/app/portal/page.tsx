@@ -1,31 +1,19 @@
 import type { ReactElement } from "react";
-import { ModuleSectionFrame } from "@/components/shell/ModuleSectionFrame";
+import { PortalCatalogShell } from "@/components/portal/PortalCatalogShell";
 import { requirePageSession } from "@/lib/auth/page-guard";
+import { getPortalCatalog } from "@/lib/portal/portal-catalog-query";
+import { buildPortalContextFromSession } from "@/lib/portal/portal-guard";
 
-export default async function PortalPage(): Promise<ReactElement> {
-  const session = await requirePageSession(
-    ["portal.b2b_order", "portal.b2c_shop"],
-    "/portal"
-  );
-
-  const isB2b =
-    session.permissions.includes("portal.b2b_order") &&
-    session.permissions.includes("pricing.view_wholesale");
-
-  const subViews = isB2b
-    ? ["Carton Bulk Catalog", "My Orders", "My Khata & Bills"]
-    : ["Consumer Catalog (MRP Only)", "My Orders & Delivery"];
-
-  return (
-    <ModuleSectionFrame
-      badge={isB2b ? "PORTAL · B2B RETAILER (SELF ONLY)" : "PORTAL · CONSUMER MRP (SELF ONLY)"}
-      title={isB2b ? "B2B Retailer Ordering Portal" : "Storefront Catalog (MRP)"}
-      description={
-        isB2b
-          ? "Place carton/pack wholesale orders and track your linked retailer Khata and invoices."
-          : "Browse products at fixed END_USER_MRP prices and track your personal orders."
-      }
-      subViews={subViews}
-    />
-  );
+export default async function PortalHomePage(): Promise<ReactElement> {
+  const session = await requirePageSession(["portal.b2b_order", "portal.b2c_shop"], "/portal");
+  const ctx = buildPortalContextFromSession(session, "ANY");
+  if (!ctx) {
+    return (
+      <div className="rounded-2xl border border-warning-border bg-warning-subtle p-6 text-center text-xs text-foreground">
+        Your buyer account is not linked to an active customer profile in this store.
+      </div>
+    );
+  }
+  const initialData = await getPortalCatalog(ctx);
+  return <PortalCatalogShell initialData={initialData} />;
 }

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { ReactElement, ReactNode } from "react";
 import { AppSidebarShell } from "@/components/shell/AppSidebarShell";
 import {
@@ -12,6 +13,10 @@ export default async function AdminLayout({
   children: ReactNode;
 }): Promise<ReactElement> {
   const session = await requirePageSession(["admin.manage_tenants"], "/admin");
+  if (!session.isPlatformSuperAdmin) {
+    redirect(session.homeRoute && !session.homeRoute.startsWith("/admin") ? session.homeRoute : "/unauthorized");
+  }
+
   const visibleTabs = filterVisibleSidebarTabs(
     ADMIN_SIDEBAR_TABS,
     session.permissions

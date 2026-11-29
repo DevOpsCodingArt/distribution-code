@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import { subscribeNativeBarcodeScan } from "@/lib/native/native-bridge";
 import { ScrollableTabStrip, type ScrollableTabItem } from "@/components/ui/ScrollableTabStrip";
 import type {
   SalesCatalogProductDto,
@@ -123,6 +124,13 @@ export function MobilePosRegisterView({
   const [tab, setTab] = useState<MobilePosTab>("CATALOG");
   const [category, setCategory] = useState("ALL");
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    return subscribeNativeBarcodeScan((code) => {
+      setTab("CATALOG");
+      setSearch(code);
+    });
+  }, []);
 
   const permissions = workspaceData.permissions;
   const activeWh =

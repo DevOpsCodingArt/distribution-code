@@ -9,6 +9,7 @@ import { withApiServerTiming } from "@/lib/perf/request-profiler";
 import { assertObjectKeyAccess, parseAndValidateObjectKey } from "@/lib/storage/media-presets";
 import { deleteMediaObjectIfOwned } from "@/lib/storage/media-service";
 import { StorageDomainError } from "@/lib/storage/types";
+import { PlanQuotaExceededError } from "../plan-quota-guard";
 import { type AuditMetaInput, InventoryDomainError } from "./inventory-types";
 
 export function makeSecureCode(prefix: string): string {
@@ -107,7 +108,12 @@ export async function withInventoryApiSession<T>(
         rawData: out.data,
       };
     } catch (err) {
-      if (err instanceof AuthError || err instanceof InventoryDomainError || err instanceof StorageDomainError) {
+      if (
+        err instanceof AuthError ||
+        err instanceof InventoryDomainError ||
+        err instanceof StorageDomainError ||
+        err instanceof PlanQuotaExceededError
+      ) {
         return { response: apiError(err.code, err.message, err.status, fallbackSlug) };
       }
       console.error("[company/inventory/api] Unhandled error:", err);

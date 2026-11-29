@@ -33,9 +33,12 @@ const BI_SCALE4 = BigInt(10000);
 
 export async function getPrintableDocumentData(
   session: HydratedSessionPayload,
-  params: { orderId?: string | null; invoiceId?: string | null; loadSheetId?: string | null }
+  params: { orderId?: string | null; invoiceId?: string | null; loadSheetId?: string | null },
+  opts?: { verifiedSelfCustomerId?: string }
 ): Promise<PrintableSalesDocDto> {
-  assertSalesWorkspaceAccess(session);
+  if (!opts?.verifiedSelfCustomerId) {
+    assertSalesWorkspaceAccess(session);
+  }
   const tenantId = session.activeTenantId;
 
   return withTenantRead(tenantId, async (tx) => {
@@ -58,7 +61,7 @@ export async function getPrintableDocumentData(
     ]);
 
     const perms = buildSalesPermissions(session, vanRows[0]?.id ?? null);
-    if (!perms.canPrintDocs) {
+    if (!opts?.verifiedSelfCustomerId && !perms.canPrintDocs) {
       throw new AuthError("FORBIDDEN", 403, "Requires sales.print_documents permission.");
     }
 

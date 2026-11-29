@@ -13,6 +13,7 @@ export * from "./07-bidirectional-claims";
 export * from "./08-finance-roznamcha-gl";
 export * from "./09-relations";
 export * from "./10-notifications-announcements";
+export * from "./11-portal-cart";
 
 import {
   tenants,
@@ -90,6 +91,7 @@ import {
   inAppNotifications,
   systemAnnouncements,
 } from "./10-notifications-announcements";
+import { portalCartItems } from "./11-portal-cart";
 
 // Domain 1 Types
 export type Tenant = typeof tenants.$inferSelect;
@@ -203,3 +205,7 @@ export type InAppNotification = typeof inAppNotifications.$inferSelect;
 export type NewInAppNotification = typeof inAppNotifications.$inferInsert;
 export type SystemAnnouncement = typeof systemAnnouncements.$inferSelect;
 export type NewSystemAnnouncement = typeof systemAnnouncements.$inferInsert;
+
+// Domain 9 (Customer Self-Service Portal Cart) Types
+export type PortalCartItem = typeof portalCartItems.$inferSelect;
+export type NewPortalCartItem = typeof portalCartItems.$inferInsert;

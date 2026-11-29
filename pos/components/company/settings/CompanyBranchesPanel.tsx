@@ -195,7 +195,11 @@ export function CompanyBranchesPanel({
 
           <form onSubmit={(e) => void submitBranch(e)} className="space-y-2.5 rounded-xl border border-border-subtle bg-card-subtle p-3.5">
             <p className="text-xs font-bold text-foreground">+ Add New Branch</p>
-            {branchErr && <p className="text-xs text-destructive">{branchErr}</p>}
+            {branchErr && (
+              <div role="alert" className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs font-semibold text-destructive">
+                {branchErr}
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <input aria-label="Branch Code" value={bCode} onChange={(e) => setBCode(e.target.value)} placeholder="Code (LHR-2)" className="min-h-11 md:min-h-0 rounded-lg border border-input bg-input-background px-2.5 py-1.5 font-mono text-xs text-foreground" />
               <input aria-label="Branch Name" value={bName} onChange={(e) => setBName(e.target.value)} placeholder="Branch Name" className="min-h-11 md:min-h-0 rounded-lg border border-input bg-input-background px-2.5 py-1.5 text-xs text-foreground" />
