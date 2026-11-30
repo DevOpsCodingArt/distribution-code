@@ -74,12 +74,14 @@ interface RawRbacCtePayload {
     userId: string;
     fullName: string;
     phone: string;
+    avatarUrl: string | null;
+    branchName: string | null;
     roleType: PersonaRoleType;
     permissionGroupId: string | null;
     permissionGroupName: string | null;
     isActive: boolean;
     groupSlugs: string[];
-    overrides: Array<{ slug: string; isGranted: boolean; reason: string | null }>;
+    overrides: Array<{ slug: string; isGranted: boolean; reason: string | null; updatedAt: string | null }>;
   }>;
   approvals: MakerCheckerApprovalDto[];
 }
@@ -127,6 +129,8 @@ members_cte AS (
     gu.id AS "userId",
     gu.full_name AS "fullName",
     gu.phone,
+    gu.avatar_url AS "avatarUrl",
+    tb.branch_name AS "branchName",
     tm.role_type AS "roleType",
     tm.permission_group_id AS "permissionGroupId",
     pg.group_name AS "permissionGroupName",
@@ -138,17 +142,23 @@ members_cte AS (
       WHERE r2.ok IS NOT NULL AND pgi.tenant_id = $1::uuid AND pgi.group_id = tm.permission_group_id
     ), '[]'::jsonb) AS "groupSlugs",
     COALESCE((
-      SELECT jsonb_agg(jsonb_build_object('slug', pr.slug, 'isGranted', upo.is_granted, 'reason', upo.reason))
+      SELECT jsonb_agg(jsonb_build_object(
+        'slug', pr.slug,
+        'isGranted', upo.is_granted,
+        'reason', upo.reason,
+        'updatedAt', to_jsonb(upo.updated_at)#>>'{}'
+      ))
       FROM _rls r3 CROSS JOIN user_permission_overrides upo
       INNER JOIN permissions pr ON pr.id = upo.permission_id
       WHERE r3.ok IS NOT NULL AND upo.tenant_id = $1::uuid AND upo.membership_id = tm.id
     ), '[]'::jsonb) AS overrides
   FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
   INNER JOIN global_users gu ON gu.id = tm.global_user_id
+  LEFT JOIN tenant_branches tb ON tb.id = tm.branch_id AND tb.tenant_id = $1::uuid
   LEFT JOIN permission_groups pg ON pg.id = tm.permission_group_id AND pg.tenant_id = $1::uuid
   WHERE _rls.ok IS NOT NULL
     AND p.can_manage
-    AND p.inc_overrides
+    AND (p.inc_groups OR p.inc_overrides)
     AND tm.tenant_id = $1::uuid
     AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
   ORDER BY gu.full_name ASC
@@ -159,6 +169,8 @@ approvals_cte AS (
     mc.action_type AS "actionType",
     mc.reference_entity_table AS "referenceEntityTable",
     mc.reference_entity_id AS "referenceEntityId",
+    COALESCE(so.order_number, rma.rma_number, NULL) AS "referenceLabel",
+    COALESCE(so_c.shop_or_buyer_name, rma_c.shop_or_buyer_name, NULL) AS "partyName",
     mc.requested_by_user_id AS "requestedByUserId",
     COALESCE(rq.full_name, 'Staff') AS "requestedByName",
     ap.full_name AS "approvedByName",
@@ -173,6 +185,10 @@ approvals_cte AS (
   FROM _rls CROSS JOIN p CROSS JOIN maker_checker_approvals mc
   LEFT JOIN global_users rq ON rq.id = mc.requested_by_user_id
   LEFT JOIN global_users ap ON ap.id = mc.approved_by_user_id
+  LEFT JOIN sales_orders so ON mc.reference_entity_table = 'sales_orders' AND so.id = mc.reference_entity_id AND so.tenant_id = $1::uuid
+  LEFT JOIN customers so_c ON so_c.id = so.customer_id AND so_c.tenant_id = $1::uuid
+  LEFT JOIN customer_claims_rma rma ON mc.reference_entity_table = 'customer_claims_rma' AND rma.id = mc.reference_entity_id AND rma.tenant_id = $1::uuid
+  LEFT JOIN customers rma_c ON rma_c.id = rma.customer_id AND rma_c.tenant_id = $1::uuid
   WHERE _rls.ok IS NOT NULL
     AND p.inc_approvals
     AND mc.tenant_id = $1::uuid
@@ -232,7 +248,7 @@ export async function getRbacWorkspaceData(
 
       const members: RbacMemberDto[] = raw.membersRaw.map((m) => {
         const baseSlugs =
-          m.permissionGroupId && m.groupSlugs.length > 0
+          m.permissionGroupId !== null
             ? [...m.groupSlugs].sort()
             : [...(ROLE_DEFAULT_PERMISSIONS[m.roleType] ?? [])].sort();
         const effectiveSlugs = computeEffectivePermissions({
@@ -246,6 +262,8 @@ export async function getRbacWorkspaceData(
           userId: m.userId,
           fullName: m.fullName,
           phone: m.phone,
+          avatarUrl: m.avatarUrl ?? null,
+          branchName: m.branchName ?? null,
           roleType: m.roleType,
           permissionGroupId: m.permissionGroupId,
           permissionGroupName: m.permissionGroupName,
@@ -259,6 +277,7 @@ export async function getRbacWorkspaceData(
       return {
         currentUserId: session.userId,
         currentUserRole: session.roleType,
+        currentUserPermissions: session.permissions,
         permissions: { canManageRbac, canApproveRequests: true },
         kpis: {
           groupsCount: raw.groupsCount,

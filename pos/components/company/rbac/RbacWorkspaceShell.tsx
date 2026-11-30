@@ -1,16 +1,18 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactElement } from "react";
 import { MobileKpiGrid, type MobileKpiItem } from "@/components/ui/MobileKpiGrid";
 import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
-import type { PermissionGroupDto, RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
+import type { RbacWorkspacePayload } from "@/lib/company/admin/admin-types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { ApprovalsQueuePanel } from "./ApprovalsQueuePanel";
-import { PermissionGroupDrawer } from "./PermissionGroupDrawer";
-import { UserOverridesPanel } from "./UserOverridesPanel";
+import { RoleMatrixPanel } from "./RoleMatrixPanel";
+import { RoleStudioPanel } from "./RoleStudioPanel";
+import { StaffAccessPanel } from "./StaffAccessPanel";
 
-type RbacTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
+export type RbacTab = "GROUPS" | "MATRIX" | "OVERRIDES" | "APPROVALS";
 
 function resolveInitialRbacTab(
   initialTab: RbacTab | undefined,
@@ -18,9 +20,11 @@ function resolveInitialRbacTab(
 ): { resolvedInitialTab: RbacTab; apiUrl: string } {
   let resolvedInitialTab: RbacTab = canManageRbac ? "GROUPS" : "APPROVALS";
   if (initialTab === "APPROVALS") resolvedInitialTab = "APPROVALS";
-  else if (initialTab === "OVERRIDES" && canManageRbac) resolvedInitialTab = "OVERRIDES";
+  else if ((initialTab === "OVERRIDES" || initialTab === "MATRIX") && canManageRbac) {
+    resolvedInitialTab = initialTab;
+  }
   const apiUrl =
-    resolvedInitialTab === "GROUPS"
+    resolvedInitialTab === "GROUPS" || resolvedInitialTab === "MATRIX"
       ? ROUTE_API_PREFETCH_MAP["/company/rbac"]
       : `/api/company/rbac?tab=${resolvedInitialTab}`;
   return { resolvedInitialTab, apiUrl };
@@ -33,6 +37,7 @@ export function RbacWorkspaceShell({
   initialData: RbacWorkspacePayload;
   initialTab?: RbacTab;
 }): ReactElement {
+  const router = useRouter();
   const { resolvedInitialTab, apiUrl } = resolveInitialRbacTab(
     initialTab,
     initialData.permissions.canManageRbac
@@ -40,68 +45,103 @@ export function RbacWorkspaceShell({
 
   const { data, setData } = useWorkspaceQuery({ apiUrl, initialData });
   const canManageRbac = data.permissions.canManageRbac;
+  const isOwnerActor = data.currentUserRole === "OWNER_CEO";
+  const actorPermissions = data.currentUserPermissions ?? [];
+
   const [activeTab, setActiveTab] = useState<RbacTab>(resolvedInitialTab);
-  const [groupDrawer, setGroupDrawer] = useState<{
-    open: boolean;
-    editing: PermissionGroupDto | null;
-    cloneFrom: PermissionGroupDto | null;
-  }>({ open: false, editing: null, cloneFrom: null });
+  const [selectedGroupId, setSelectedGroupId] = useState<string>(() => data.groups[0]?.id ?? "");
+  const [selectedMembershipId, setSelectedMembershipId] = useState<string>(
+    () => data.members[0]?.membershipId ?? ""
+  );
   const [busy, setBusy] = useState(false);
   const loadedTabsRef = useRef<Record<string, boolean>>({
     [resolvedInitialTab]: true,
+    GROUPS: resolvedInitialTab === "GROUPS" || resolvedInitialTab === "MATRIX",
+    MATRIX: resolvedInitialTab === "GROUPS" || resolvedInitialTab === "MATRIX",
   });
 
-  function ensureRbacTabLoaded(tab: RbacTab): void {
-    if (loadedTabsRef.current[tab]) return;
-    loadedTabsRef.current[tab] = true;
-    void adminApi<RbacWorkspacePayload>(`/api/company/rbac?tab=${tab}`)
+  function ensureTabLoaded(tab: RbacTab): void {
+    const fetchTab = tab === "MATRIX" ? "GROUPS" : tab;
+    if (loadedTabsRef.current[fetchTab]) return;
+    loadedTabsRef.current[fetchTab] = true;
+    void adminApi<RbacWorkspacePayload>(`/api/company/rbac?tab=${fetchTab}`)
       .then((slice) => {
         setData((prev) => ({
           ...prev,
           kpis: slice.kpis,
           groups: slice.groups.length > 0 ? slice.groups : prev.groups,
-          members: tab === "OVERRIDES" ? slice.members : prev.members,
-          approvals: tab === "APPROVALS" ? slice.approvals : prev.approvals,
+          members: slice.members.length > 0 ? slice.members : prev.members,
+          approvals: fetchTab === "APPROVALS" ? slice.approvals : prev.approvals,
         }));
       })
       .catch(() => {
-        loadedTabsRef.current[tab] = false;
+        loadedTabsRef.current[fetchTab] = false;
       });
   }
 
   function selectTab(tab: RbacTab): void {
     setActiveTab(tab);
-    ensureRbacTabLoaded(tab);
+    ensureTabLoaded(tab);
   }
 
   async function refresh(): Promise<void> {
-    loadedTabsRef.current = { GROUPS: true, OVERRIDES: true, APPROVALS: true };
-    setData(await adminApi<RbacWorkspacePayload>("/api/company/rbac?tab=ALL"));
+    loadedTabsRef.current = { GROUPS: true, MATRIX: true, OVERRIDES: true, APPROVALS: true };
+    const next = await adminApi<RbacWorkspacePayload>("/api/company/rbac?tab=ALL");
+    setData(next);
+    router.refresh();
   }
 
-  async function handleSaveGroup(payload: Record<string, unknown>, isEdit: boolean): Promise<{ ok: boolean; error?: string }> {
+  async function handleSaveRole(
+    payload: Record<string, unknown>,
+    isEdit: boolean
+  ): Promise<{ ok: boolean; error?: string; groupId?: string }> {
+    let savedId: string | undefined;
     const res = await runAdminAction(setBusy, async () => {
-      await adminApi("/api/company/rbac", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
+      const out = await adminApi<{ groupId: string }>("/api/company/rbac", {
+        method: isEdit ? "PATCH" : "POST",
+        body: JSON.stringify(payload),
+      });
+      savedId = out.groupId;
       await refresh();
-      return isEdit ? "Permission group updated." : "Permission group created.";
+      return isEdit ? "Role permissions updated and sessions synced." : "New role created.";
     });
-    if (res.ok) setGroupDrawer({ open: false, editing: null, cloneFrom: null });
-    return res;
+    return { ...res, groupId: savedId };
   }
 
-  function handleDeleteGroup(g: PermissionGroupDto): void {
-    void runAdminAction(setBusy, async () => {
-      await adminApi(`/api/company/rbac?groupId=${encodeURIComponent(g.id)}`, { method: "DELETE" });
+  async function handleDeleteRole(
+    groupId: string,
+    reassignToGroupId: string | null
+  ): Promise<{ ok: boolean; error?: string }> {
+    return runAdminAction(setBusy, async () => {
+      const params = new URLSearchParams({ groupId });
+      if (reassignToGroupId) params.set("reassignToGroupId", reassignToGroupId);
+      await adminApi(`/api/company/rbac?${params.toString()}`, { method: "DELETE" });
       await refresh();
-      return `Permission group '${g.groupName}' deleted.`;
+      return "Role deleted and team assignments updated.";
     });
   }
 
-  async function handleSaveOverrides(payload: Record<string, unknown>): Promise<{ ok: boolean }> {
+  async function handleAssignMembers(
+    groupId: string,
+    membershipIds: string[]
+  ): Promise<{ ok: boolean; error?: string }> {
+    return runAdminAction(setBusy, async () => {
+      await adminApi("/api/company/rbac", {
+        method: "PATCH",
+        body: JSON.stringify({ kind: "ASSIGN_MEMBERS", groupId, membershipIds }),
+      });
+      await refresh();
+      return "Team member assigned to role.";
+    });
+  }
+
+  async function handleSaveOverrides(
+    payload: Record<string, unknown>
+  ): Promise<{ ok: boolean; error?: string }> {
     return runAdminAction(setBusy, async () => {
       await adminApi("/api/company/rbac", { method: "PATCH", body: JSON.stringify(payload) });
       await refresh();
-      return "User permission overrides saved and active sessions refreshed.";
+      return "Member access & exceptions saved.";
     });
   }
 
@@ -121,129 +161,127 @@ export function RbacWorkspaceShell({
     });
   }
 
-  const tabs: RbacTab[] = canManageRbac ? ["GROUPS", "OVERRIDES", "APPROVALS"] : ["APPROVALS"];
+  const tabs: RbacTab[] = canManageRbac ? ["GROUPS", "MATRIX", "OVERRIDES", "APPROVALS"] : ["APPROVALS"];
+  const membersTotal = data.members.length || (data.kpis.membersCount ?? 0);
 
   const mobileKpis: MobileKpiItem[] = [
     ...(canManageRbac
       ? [
-        { id: "grp", label: "Perm Groups", value: String(data.kpis.groupsCount), sub: "Templates", onClick: () => selectTab("GROUPS") },
-        { id: "ovr", label: "Overrides", value: String(data.kpis.usersWithOverridesCount), sub: "Custom grants/denies", valueClass: "text-primary", onClick: () => selectTab("OVERRIDES") },
-      ]
+          { id: "roles", label: "Roles", value: String(data.kpis.groupsCount), sub: "Access templates", onClick: () => selectTab("GROUPS") },
+          { id: "staff", label: "Team", value: String(membersTotal), sub: `${data.kpis.usersWithOverridesCount} w/ exceptions`, valueClass: "text-primary", onClick: () => selectTab("OVERRIDES") },
+        ]
       : []),
     { id: "app", label: "Pending Approvals", value: String(data.kpis.pendingApprovalsCount), sub: "Maker-checker queue", valueClass: "text-warning", borderClass: "border-warning-border", onClick: () => selectTab("APPROVALS") },
   ];
 
   return (
-    <section className="space-y-3.5 sm:space-y-5">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">Roles &amp; Access Control</h1>
-          <p className="text-xs text-muted-foreground">Permission groups, per-user GRANT/DENY overrides, and maker-checker approvals.</p>
-        </div>
-        {canManageRbac && (
-          <button
-            type="button"
-            onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: null })}
-            className="min-h-11 md:min-h-0 rounded-xl md:rounded-full bg-primary px-4 md:px-5 py-2 text-xs sm:text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary-hover"
-          >
-            + New Permission Group
-          </button>
-        )}
+    <section className="space-y-3.5 sm:space-y-4">
+      <div>
+        <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">
+          Roles &amp; Access Control
+        </h1>
+        <p className="text-xs text-muted-foreground">
+          Configure role permissions with live screen previews, compare roles side-by-side, and manage per-user exceptions.
+        </p>
       </div>
 
       <MobileKpiGrid items={mobileKpis} />
 
-      <div className="hidden md:grid md:grid-cols-3 gap-4">
+      <div className="hidden md:grid md:grid-cols-4 gap-3">
         {canManageRbac && (
           <>
-            <button type="button" onClick={() => selectTab("GROUPS")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permission Groups</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Reusable module.action templates</p>
+            <button type="button" onClick={() => selectTab("GROUPS")} className="rounded-2xl border border-border bg-card p-3.5 text-left transition-colors hover:border-primary/50 cursor-pointer">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Active Roles</p>
+              <p className="mt-1 font-mono text-xl font-bold text-foreground">{data.kpis.groupsCount}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Built-in &amp; custom roles</p>
             </button>
-            <button type="button" onMouseEnter={() => ensureRbacTabLoaded("OVERRIDES")} onClick={() => selectTab("OVERRIDES")} className="rounded-2xl border border-border-subtle bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Custom User Overrides</p>
-              <p className="mt-1.5 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
-              <p className="mt-1 text-xs text-muted-foreground">Staff with explicit grant/deny rules</p>
+            <button type="button" onClick={() => selectTab("MATRIX")} className="rounded-2xl border border-border bg-card p-3.5 text-left transition-colors hover:border-primary/50 cursor-pointer">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Team Covered</p>
+              <p className="mt-1 font-mono text-xl font-bold text-foreground">{membersTotal}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Compare access side-by-side</p>
+            </button>
+            <button type="button" onMouseEnter={() => ensureTabLoaded("OVERRIDES")} onClick={() => selectTab("OVERRIDES")} className="rounded-2xl border border-border bg-card p-3.5 text-left transition-colors hover:border-primary/50 cursor-pointer">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Staff Exceptions</p>
+              <p className="mt-1 font-mono text-xl font-bold text-primary">{data.kpis.usersWithOverridesCount}</p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">Per-user grants or blocks</p>
             </button>
           </>
         )}
-        <button type="button" onMouseEnter={() => ensureRbacTabLoaded("APPROVALS")} onClick={() => selectTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-4 text-left shadow-sm transition-shadow hover:shadow-md">
+        <button type="button" onMouseEnter={() => ensureTabLoaded("APPROVALS")} onClick={() => selectTab("APPROVALS")} className="rounded-2xl border border-warning-border bg-card p-3.5 text-left transition-colors hover:border-warning cursor-pointer">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-warning">Pending Approvals</p>
-          <p className="mt-1.5 font-mono text-xl font-bold text-foreground">{data.kpis.pendingApprovalsCount}</p>
-          <p className="mt-1 text-xs text-muted-foreground">Maker-checker queue awaiting decision</p>
+          <p className="mt-1 font-mono text-xl font-bold text-foreground">{data.kpis.pendingApprovalsCount}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Maker-checker queue</p>
         </button>
       </div>
 
       <ScrollableTabStrip
         tabs={tabs.map((t) => ({
           id: t,
-          label: t === "GROUPS" ? "Permission Groups" : t === "OVERRIDES" ? "User Overrides" : "Approvals",
-          count: t === "GROUPS" ? data.kpis.groupsCount : t === "OVERRIDES" ? (data.members.length || (data.kpis.membersCount ?? 0)) : data.kpis.pendingApprovalsCount,
+          label:
+            t === "GROUPS"
+              ? "Role Studio"
+              : t === "MATRIX"
+                ? "Compare Matrix"
+                : t === "OVERRIDES"
+                  ? "Staff Access"
+                  : "Approvals",
+          count:
+            t === "GROUPS"
+              ? data.kpis.groupsCount
+              : t === "OVERRIDES"
+                ? membersTotal
+                : t === "APPROVALS"
+                  ? data.kpis.pendingApprovalsCount
+                  : undefined,
         }))}
         activeId={activeTab}
-        onHover={ensureRbacTabLoaded}
+        onHover={ensureTabLoaded}
         onSelect={selectTab}
         ariaLabel="RBAC workspace views"
       />
 
       {activeTab === "GROUPS" && canManageRbac && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {data.groups.map((g) => (
-            <div key={g.id} className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="text-sm font-bold text-foreground">{g.groupName}</h2>
-                  {g.isSystemDefault && (
-                    <span className="rounded-full border border-border bg-card-subtle px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">System</span>
-                  )}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{g.description ?? "Custom tenant permission template."}</p>
-                <div className="mt-3 flex flex-wrap gap-2 font-mono text-[11px] text-muted-foreground">
-                  <span className="rounded-full bg-card-subtle px-2.5 py-0.5 text-foreground">{g.permissionSlugs.length} permissions</span>
-                  <span className="rounded-full bg-card-subtle px-2.5 py-0.5 text-foreground">{g.memberCount} members</span>
-                </div>
-              </div>
-              <div className="mt-4 flex items-center justify-end gap-2 border-t border-border-subtle pt-3">
-                {!g.isSystemDefault && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleDeleteGroup(g)}
-                    className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-destructive-border bg-destructive-subtle px-3 py-1 text-xs font-semibold text-destructive disabled:opacity-50"
-                  >
-                    Delete
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setGroupDrawer({ open: true, editing: null, cloneFrom: g })}
-                  className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-muted-foreground hover:bg-card-subtle hover:text-foreground disabled:opacity-50"
-                >
-                  Clone
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setGroupDrawer({ open: true, editing: g, cloneFrom: null })}
-                  className="min-h-11 md:min-h-0 rounded-xl md:rounded-full border border-border bg-background px-3.5 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle disabled:opacity-50"
-                >
-                  Edit Matrix
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <RoleStudioPanel
+          groups={data.groups}
+          members={data.members}
+          catalog={data.catalog}
+          selectedGroupId={selectedGroupId}
+          actorPermissions={actorPermissions}
+          isOwnerActor={isOwnerActor}
+          busy={busy}
+          onSelectGroup={setSelectedGroupId}
+          onSaveRole={handleSaveRole}
+          onDeleteRole={handleDeleteRole}
+          onAssignMembers={handleAssignMembers}
+          onOpenMemberAccess={(membershipId) => {
+            setSelectedMembershipId(membershipId);
+            selectTab("OVERRIDES");
+          }}
+        />
+      )}
+
+      {activeTab === "MATRIX" && canManageRbac && (
+        <RoleMatrixPanel
+          groups={data.groups}
+          catalog={data.catalog}
+          onInspectRole={(groupId) => {
+            setSelectedGroupId(groupId);
+            selectTab("GROUPS");
+          }}
+        />
       )}
 
       {activeTab === "OVERRIDES" && canManageRbac && (
-        <UserOverridesPanel
+        <StaffAccessPanel
           members={data.members}
           catalog={data.catalog}
           groups={data.groups}
+          selectedMembershipId={selectedMembershipId}
           currentUserId={data.currentUserId}
+          actorPermissions={actorPermissions}
+          isOwnerActor={isOwnerActor}
           busy={busy}
+          onSelectMember={setSelectedMembershipId}
           onSave={handleSaveOverrides}
         />
       )}
@@ -255,19 +293,6 @@ export function RbacWorkspaceShell({
           currentUserRole={data.currentUserRole}
           busy={busy}
           onResolve={handleResolveApproval}
-        />
-      )}
-
-      {groupDrawer.open && canManageRbac && (
-        <PermissionGroupDrawer
-          key={groupDrawer.editing?.id ?? (groupDrawer.cloneFrom ? `clone-${groupDrawer.cloneFrom.id}` : "new")}
-          open={groupDrawer.open}
-          editing={groupDrawer.editing}
-          cloneFrom={groupDrawer.cloneFrom}
-          catalog={data.catalog}
-          busy={busy}
-          onClose={() => setGroupDrawer({ open: false, editing: null, cloneFrom: null })}
-          onSubmit={handleSaveGroup}
         />
       )}
     </section>

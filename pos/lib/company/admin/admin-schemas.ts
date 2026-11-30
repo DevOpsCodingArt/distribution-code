@@ -82,9 +82,14 @@ export const fieldAssignmentSchema = z.object({
 
 export const permissionGroupSaveSchema = z.object({
   groupId: optUuid("Group").optional(),
-  groupName: reqTrimmed(2, 100, "Group Name"),
+  groupName: reqTrimmed(2, 100, "Role Name"),
   description: optTrimmed(240, "Description"),
-  permissionSlugs: z.array(z.string().trim().min(3)).min(1, "Select at least one permission."),
+  permissionSlugs: z.array(z.string().trim().min(3)),
+});
+
+export const assignGroupMembersSchema = z.object({
+  groupId: reqUuid("Role"),
+  membershipIds: z.array(reqUuid("Membership")),
 });
 
 export const userOverridesSaveSchema = z.object({

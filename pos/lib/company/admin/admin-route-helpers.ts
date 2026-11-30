@@ -41,13 +41,20 @@ export function assertApprovalAccess(session: HydratedSessionPayload): void {
 
 export function assertAuditAccess(session: HydratedSessionPayload): void {
   assertCompanyStaffSession(session);
-  const ok = session.permissions.includes("audit.view_logs") || session.permissions.includes("rbac.manage_users");
-  if (!ok) throw new AuthError("FORBIDDEN", 403, "Requires audit.view_logs or rbac.manage_users permission.");
+  const ok =
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
+    session.permissions.includes("audit.view_logs") ||
+    session.permissions.includes("audit.export_logs");
+  if (!ok) throw new AuthError("FORBIDDEN", 403, "Requires audit.view_logs permission.");
 }
 
 export function assertWhiteLabelAccess(session: HydratedSessionPayload): void {
   assertCompanyStaffSession(session);
-  const ok = session.permissions.includes("settings.white_label") || session.permissions.includes("rbac.manage_users");
+  const ok =
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
+    session.permissions.includes("settings.white_label");
   if (!ok) throw new AuthError("FORBIDDEN", 403, "Requires settings.white_label permission.");
 }
 

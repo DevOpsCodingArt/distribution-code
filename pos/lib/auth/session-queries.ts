@@ -1,9 +1,7 @@
 import { pgClient } from "@/db/client";
 import { pgText, pgUuid } from "@/db/single-rtt";
-import {
-  ROLE_DEFAULT_PERMISSIONS,
-  type PersonaRoleType,
-} from "./permissions-catalog";
+import { type PersonaRoleType } from "./permissions-catalog";
+import { resolveEffectivePermissions } from "./rbac-engine";
 
 export {
   evictSessionCache,
@@ -45,28 +43,7 @@ export function computeEffectivePermissions(params: {
   groupSlugs: string[] | null | undefined;
   overrides: Array<{ slug: string; isGranted: boolean }> | null | undefined;
 }): string[] {
-  const groupSlugs = params.groupSlugs ?? [];
-  const baseSlugs =
-    params.permissionGroupId && groupSlugs.length > 0
-      ? groupSlugs
-      : (ROLE_DEFAULT_PERMISSIONS[params.roleType] ?? []);
-
-  const effective = new Set<string>(baseSlugs);
-  for (const override of params.overrides ?? []) {
-    if (override.isGranted) {
-      effective.add(override.slug);
-    } else {
-      effective.delete(override.slug);
-    }
-  }
-
-  if (params.roleType === "B2C_END_USER_BUYER") {
-    effective.delete("pricing.view_cost");
-    effective.delete("pricing.view_floor");
-    effective.delete("pricing.view_wholesale");
-  }
-
-  return Array.from(effective).sort();
+  return resolveEffectivePermissions(params);
 }
 
 export function buildBrandThemeSummary(

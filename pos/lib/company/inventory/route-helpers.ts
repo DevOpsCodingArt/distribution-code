@@ -21,8 +21,12 @@ export function assertInventoryView(session: HydratedSessionPayload): void {
     throw new AuthError("FORBIDDEN", 403, "Buyer accounts cannot access company inventory.");
   }
   const ok =
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
     session.permissions.includes("inventory.blind_grn") ||
-    session.permissions.includes("rbac.manage_users");
+    session.permissions.includes("inventory.transfer_stock") ||
+    session.permissions.includes("claims.inspect") ||
+    session.permissions.includes("depot.consignment");
   if (!ok) throw new AuthError("FORBIDDEN", 403, "Missing inventory permission.");
 }
 

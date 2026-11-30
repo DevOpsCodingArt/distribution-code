@@ -119,12 +119,14 @@ export interface RbacMemberDto {
   userId: string;
   fullName: string;
   phone: string;
+  avatarUrl?: string | null;
+  branchName?: string | null;
   roleType: PersonaRoleType;
   permissionGroupId: string | null;
   permissionGroupName: string | null;
   isActive: boolean;
   baseSlugs: string[];
-  overrides: Array<{ slug: string; isGranted: boolean; reason: string | null }>;
+  overrides: Array<{ slug: string; isGranted: boolean; reason: string | null; updatedAt?: string | null }>;
   effectiveSlugs: string[];
 }
 
@@ -133,6 +135,8 @@ export interface MakerCheckerApprovalDto {
   actionType: MakerCheckerActionType;
   referenceEntityTable: string;
   referenceEntityId: string;
+  referenceLabel?: string | null;
+  partyName?: string | null;
   requestedByUserId: string;
   requestedByName: string;
   approvedByName: string | null;
@@ -149,6 +153,7 @@ export interface MakerCheckerApprovalDto {
 export interface RbacWorkspacePayload {
   currentUserId: string;
   currentUserRole: PersonaRoleType;
+  currentUserPermissions?: string[];
   permissions: {
     canManageRbac: boolean;
     canApproveRequests: boolean;

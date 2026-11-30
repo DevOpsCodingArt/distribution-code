@@ -9,9 +9,9 @@ import {
 import {
   DEFAULT_PERMISSION_GROUPS,
   PERMISSION_CATALOG,
-  ROLE_DEFAULT_PERMISSIONS,
   type PersonaRoleType,
 } from "./permissions-catalog";
+import { resolveEffectivePermissions } from "./rbac-engine";
 
 type DbOrTx = typeof db | DatabaseTransaction;
 
@@ -132,25 +132,10 @@ export async function resolveMembershipPermissions(
 
   const [groupRows, overrideRows] = await Promise.all([groupQuery, overrideQuery]);
 
-  const baseSlugs =
-    params.permissionGroupId && groupRows.length > 0
-      ? groupRows.map((row) => row.slug)
-      : (ROLE_DEFAULT_PERMISSIONS[params.roleType] ?? []);
-
-  const effective = new Set<string>(baseSlugs);
-  for (const override of overrideRows) {
-    if (override.isGranted) {
-      effective.add(override.slug);
-    } else {
-      effective.delete(override.slug);
-    }
-  }
-
-  if (params.roleType === "B2C_END_USER_BUYER") {
-    effective.delete("pricing.view_cost");
-    effective.delete("pricing.view_floor");
-    effective.delete("pricing.view_wholesale");
-  }
-
-  return Array.from(effective).sort();
+  return resolveEffectivePermissions({
+    roleType: params.roleType,
+    permissionGroupId: params.permissionGroupId,
+    groupSlugs: groupRows.map((row) => row.slug),
+    overrides: overrideRows,
+  });
 }

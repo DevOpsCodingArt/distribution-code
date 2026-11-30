@@ -170,6 +170,15 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
           request
         );
       }
+      // Instant RBAC sync: if JWT claims are stale after an admin just granted access,
+      // transparently mint a fresh JWT once from live PostgreSQL before rejecting.
+      if (refreshCookie && !request.nextUrl.searchParams.has("_rbac_refreshed")) {
+        const nextUrl = new URL(request.url);
+        nextUrl.searchParams.set("_rbac_refreshed", "1");
+        const refreshUrl = new URL("/api/auth/refresh", request.url);
+        refreshUrl.searchParams.set("next", `${nextUrl.pathname}${nextUrl.search}`);
+        return applySecurityHeaders(NextResponse.redirect(refreshUrl), request, tenantSlug);
+      }
       const safeFallback =
         claims.homeRoute && claims.homeRoute !== pathname
           ? claims.homeRoute

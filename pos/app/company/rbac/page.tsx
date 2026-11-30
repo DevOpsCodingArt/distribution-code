@@ -1,16 +1,14 @@
 import { Suspense, type ReactElement } from "react";
-import { RbacWorkspaceShell } from "@/components/company/rbac/RbacWorkspaceShell";
+import { RbacWorkspaceShell, type RbacTab } from "@/components/company/rbac/RbacWorkspaceShell";
 import { getRoutePermissionByPath } from "@/config/route-permissions";
 import { requirePageSession } from "@/lib/auth/page-guard";
 import { getRbacWorkspaceData } from "@/lib/company/admin/rbac-queries";
 import { profileSsrPage } from "@/lib/perf/request-profiler";
 
-type RbacInitialTab = "GROUPS" | "OVERRIDES" | "APPROVALS";
-
-function resolveRbacInitialTab(raw: string | undefined, canManage: boolean): RbacInitialTab {
+function resolveRbacInitialTab(raw: string | undefined, canManage: boolean): RbacTab {
   const upper = raw?.toUpperCase();
   if (upper === "APPROVALS") return "APPROVALS";
-  if (upper === "OVERRIDES" && canManage) return "OVERRIDES";
+  if ((upper === "OVERRIDES" || upper === "MATRIX") && canManage) return upper;
   return canManage ? "GROUPS" : "APPROVALS";
 }
 
@@ -28,7 +26,7 @@ async function RbacWorkspaceData({
     const canManage = session.permissions.includes("rbac.manage_users");
     const tab = resolveRbacInitialTab(sp.tab, canManage);
     return {
-      initialData: await getRbacWorkspaceData(session, { tab }),
+      initialData: await getRbacWorkspaceData(session, { tab: tab === "MATRIX" ? "GROUPS" : tab }),
       initialTab: tab,
     };
   });

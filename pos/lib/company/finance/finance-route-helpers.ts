@@ -19,10 +19,11 @@ export function assertKhataAccess(session: HydratedSessionPayload): void {
     throw new AuthError("FORBIDDEN", 403, "Portal accounts cannot access company ledgers.");
   }
   const ok =
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
     session.permissions.includes("khata.manage_ledgers") ||
     session.permissions.includes("finance.roznamcha") ||
-    session.permissions.includes("dispatch.manage_epod") ||
-    session.permissions.includes("rbac.manage_users");
+    session.permissions.includes("dispatch.manage_epod");
   if (!ok) throw new AuthError("FORBIDDEN", 403, "Missing party ledger permission.");
 }
 
@@ -31,9 +32,11 @@ export function assertFinanceView(session: HydratedSessionPayload): void {
     throw new AuthError("FORBIDDEN", 403, "Portal accounts cannot access company finance.");
   }
   const ok =
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
     session.permissions.includes("finance.roznamcha") ||
-    session.permissions.includes("dashboard.view_kpi") ||
-    session.permissions.includes("rbac.manage_users");
+    session.permissions.includes("finance.manual_journal") ||
+    session.permissions.includes("dashboard.view_kpi");
   if (!ok) throw new AuthError("FORBIDDEN", 403, "Missing finance permission.");
 }
 
@@ -42,8 +45,9 @@ export function assertFinanceWrite(session: HydratedSessionPayload): void {
     throw new AuthError("FORBIDDEN", 403, "Portal accounts cannot post financial entries.");
   }
   const ok =
-    session.permissions.includes("finance.roznamcha") ||
-    session.permissions.includes("rbac.manage_users");
+    session.roleType === "OWNER_CEO" ||
+    session.isPlatformSuperAdmin ||
+    session.permissions.includes("finance.roznamcha");
   if (!ok) throw new AuthError("FORBIDDEN", 403, "Requires finance.roznamcha permission.");
 }
 
