@@ -16,7 +16,7 @@ function getInvoke(): TauriInvokeHandle["invoke"] | null {
 
 export async function getConfiguredWebOrigin(): Promise<string> {
   const invoke = getInvoke();
-  if (!invoke) return "http://localhost:3000";
+  if (!invoke) return "http://192.168.1.7:3000";
   return invoke<string>("get_web_origin");
 }
 

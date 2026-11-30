@@ -76,7 +76,7 @@
         Waiting for the Distribution &amp; Hybrid POS web server. Auto-reconnect runs every 3 seconds.
       </p>
       <div class="row">
-        <input id="origin-input" type="url" value="http://localhost:3000" aria-label="Server URL" />
+        <input id="origin-input" type="url" value="http://192.168.1.7:3000" aria-label="Server URL" />
         <button id="retry-btn" type="button">Connect</button>
       </div>
       <div id="status-text" class="status">Checking server health...</div>
@@ -90,7 +90,7 @@
       if (saved) input.value = saved;
 
       async function probeAndLaunch() {
-        const base = (input.value || "http://localhost:3000").replace(/\/+$/, "");
+        const base = (input.value || "http://192.168.1.7:3000").replace(/\/+$/, "");
         localStorage.setItem(ORIGIN_KEY, base);
         statusText.textContent = "Probing " + base + "/api/health ...";
         try {

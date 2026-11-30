@@ -63,7 +63,7 @@ fn print_receipt_html(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let web_origin = std::env::var("NEXAPOS_WEB_URL")
-        .unwrap_or_else(|_| "http://localhost:3000".to_string());
+        .unwrap_or_else(|_| "http://192.168.1.7:3000".to_string());
 
     let default_printer = printer::ThermalPrinterConfig {
         mode: std::env::var("NEXAPOS_PRINTER_HOST")
