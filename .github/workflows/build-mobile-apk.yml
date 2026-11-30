@@ -1,0 +1,106 @@
+name: Build Mobile Android APK (Expo / React Native)
+
+on:
+  push:
+    tags:
+      - "mobile-v*"
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: "Web Server URL for NexaPOS Mobile (e.g. http://192.168.1.7:3000 or https://app.yourdomain.com)"
+        required: true
+        default: "http://192.168.1.7:3000"
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Configure target Web Server URL & Android cleartext policy
+        shell: bash
+        env:
+          INPUT_WEB_URL: ${{ inputs.web_url }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const raw = (process.env.INPUT_WEB_URL || "http://192.168.1.7:3000").trim();
+            const url = raw.replace(/\/+$/, "");
+            const allowCleartext = url.startsWith("http://");
+
+            const cfgPath = "apps/mobile/src/config.ts";
+            const cfg = fs.readFileSync(cfgPath, "utf8");
+            fs.writeFileSync(
+              cfgPath,
+              cfg.replace(/const DEFAULT_APP_URL = ".*?";/, `const DEFAULT_APP_URL = ${JSON.stringify(url)};`)
+            );
+
+            fs.writeFileSync("apps/mobile/.env", `EXPO_PUBLIC_APP_URL=${url}\n`);
+
+            const appJsonPath = "apps/mobile/app.json";
+            const appJson = JSON.parse(fs.readFileSync(appJsonPath, "utf8"));
+            appJson.expo.plugins = (appJson.expo.plugins || []).map((plugin) => {
+              if (Array.isArray(plugin) && plugin[0] === "expo-build-properties") {
+                return [
+                  "expo-build-properties",
+                  {
+                    ...(plugin[1] || {}),
+                    android: {
+                      ...((plugin[1] && plugin[1].android) || {}),
+                      usesCleartextTraffic: allowCleartext,
+                    },
+                  },
+                ];
+              }
+              return plugin;
+            });
+            fs.writeFileSync(appJsonPath, JSON.stringify(appJson, null, 2) + "\n");
+            console.log(`Configured NexaPOS Mobile URL=${url}, usesCleartextTraffic=${allowCleartext}`);
+          '
+
+      - name: Install Mobile npm dependencies
+        working-directory: apps/mobile
+        run: npm install
+
+      - name: Generate Android native project (Expo Prebuild)
+        working-directory: apps/mobile
+        env:
+          CI: "1"
+          EXPO_NO_TELEMETRY: "1"
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build Android Release APK (Gradle)
+        working-directory: apps/mobile/android
+        env:
+          EXPO_PUBLIC_APP_URL: ${{ inputs.web_url != '' && inputs.web_url || 'http://192.168.1.7:3000' }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare APK artifact
+        working-directory: apps/mobile
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk nexapos-mobile-android.apk
+          ls -lh nexapos-mobile-android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexapos-mobile-android
+          path: apps/mobile/nexapos-mobile-android.apk
