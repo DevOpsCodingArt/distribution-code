@@ -201,7 +201,14 @@ export function AppSidebarShell({
         className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
       >
       <div className="shrink-0 bg-card pt-safe md:pt-0">
-        <AnnouncementTickerBar announcements={initialAnnouncements} />
+        <AnnouncementTickerBar
+          announcements={initialAnnouncements}
+          manageHref={
+            session.permissions.includes("notifications.manage_announcements")
+              ? "/company/settings?tab=ANNOUNCEMENTS"
+              : null
+          }
+        />
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col md:flex-row min-w-0">

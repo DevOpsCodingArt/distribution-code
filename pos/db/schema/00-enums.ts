@@ -432,4 +432,5 @@ export const announcementAudienceEnum = pgEnum("announcement_audience", [
   "ALL_USERS",
   "COMPANY_STAFF_ONLY",
   "CUSTOMERS_ONLY",
+  "SELECTED_USERS",
 ]);

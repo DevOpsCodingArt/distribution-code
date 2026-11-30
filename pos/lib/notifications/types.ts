@@ -28,7 +28,15 @@ export type NotificationEventType =
 export type AnnouncementAudience =
   | "ALL_USERS"
   | "COMPANY_STAFF_ONLY"
-  | "CUSTOMERS_ONLY";
+  | "CUSTOMERS_ONLY"
+  | "SELECTED_USERS";
+
+export interface AnnouncementRecipientOptionDto {
+  userId: string;
+  label: string;
+  sublabel: string;
+  kind: "STAFF" | "CUSTOMER";
+}
 
 export interface NotificationItemDto {
   id: string;
@@ -59,6 +67,9 @@ export interface AnnouncementItemDto {
   message: string;
   severity: NotificationSeverity;
   audience: AnnouncementAudience;
+  targetUserIds?: string[] | null;
+  targetRecipients?: AnnouncementRecipientOptionDto[];
+  actionUrl?: string | null;
   isActive: boolean;
   isDismissible: boolean;
   startsAt: string | null;

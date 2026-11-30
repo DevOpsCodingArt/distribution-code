@@ -6,20 +6,27 @@ import { ScrollableTabStrip } from "@/components/ui/ScrollableTabStrip";
 import { ROUTE_API_PREFETCH_MAP, useWorkspaceQuery } from "@/lib/client/use-workspace-query";
 import { AnnouncementManager } from "@/components/notifications/AnnouncementManager";
 import type { SettingsWorkspacePayload } from "@/lib/company/admin/admin-types";
-import type { AnnouncementItemDto } from "@/lib/notifications/types";
+import type {
+  AnnouncementItemDto,
+  AnnouncementRecipientOptionDto,
+} from "@/lib/notifications/types";
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { BrandingRulesPanel } from "./BrandingRulesPanel";
 import { CompanyBranchesPanel } from "./CompanyBranchesPanel";
 import { ProfileSecurityPanel } from "./ProfileSecurityPanel";
 
-type SettingsTab = "PROFILE" | "COMPANY" | "BRANDING" | "ANNOUNCEMENTS";
+export type SettingsTab = "PROFILE" | "COMPANY" | "BRANDING" | "ANNOUNCEMENTS";
 
 export function SettingsWorkspaceShell({
   initialData,
+  initialTab = "PROFILE",
   initialAnnouncements,
+  initialRecipients = [],
 }: {
   initialData: SettingsWorkspacePayload;
+  initialTab?: SettingsTab;
   initialAnnouncements: AnnouncementItemDto[];
+  initialRecipients?: AnnouncementRecipientOptionDto[];
 }): ReactElement {
   const router = useRouter();
   const { data, setData } = useWorkspaceQuery({
@@ -27,11 +34,16 @@ export function SettingsWorkspaceShell({
     initialData,
   });
   const [announcements, setAnnouncements] = useState<AnnouncementItemDto[]>(() => initialAnnouncements);
-  const [announcementsReady, setAnnouncementsReady] = useState<boolean>(() => initialAnnouncements.length > 0);
-  const [activeTab, setActiveTab] = useState<SettingsTab>("PROFILE");
+  const [recipients, setRecipients] = useState<AnnouncementRecipientOptionDto[]>(() => initialRecipients);
+  const [announcementsReady, setAnnouncementsReady] = useState<boolean>(
+    () => initialTab === "ANNOUNCEMENTS" || initialAnnouncements.length > 0
+  );
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const orgLoadedRef = useRef<boolean>(Boolean(initialData.company));
-  const annLoadedRef = useRef<boolean>(initialAnnouncements.length > 0);
+  const annLoadedRef = useRef<boolean>(
+    initialTab === "ANNOUNCEMENTS" || initialAnnouncements.length > 0
+  );
 
   function ensureTabLoaded(tab: SettingsTab): void {
     if ((tab === "COMPANY" || tab === "BRANDING") && !orgLoadedRef.current) {
@@ -51,9 +63,13 @@ export function SettingsWorkspaceShell({
         });
     } else if (tab === "ANNOUNCEMENTS" && !annLoadedRef.current) {
       annLoadedRef.current = true;
-      void adminApi<{ announcements: AnnouncementItemDto[] }>("/api/company/settings?tab=ANNOUNCEMENTS")
+      void adminApi<{
+        announcements: AnnouncementItemDto[];
+        recipients?: AnnouncementRecipientOptionDto[];
+      }>("/api/company/settings?tab=ANNOUNCEMENTS")
         .then((res) => {
           setAnnouncements(res.announcements ?? []);
+          setRecipients(res.recipients ?? []);
           setAnnouncementsReady(true);
         })
         .catch(() => {
@@ -165,7 +181,11 @@ export function SettingsWorkspaceShell({
       )}
 
       {activeTab === "ANNOUNCEMENTS" && data.permissions.canManageAnnouncements && announcementsReady && (
-        <AnnouncementManager key={announcements.length} initialAnnouncements={announcements} />
+        <AnnouncementManager
+          key={`${announcements.length}-${recipients.length}`}
+          initialAnnouncements={announcements}
+          initialRecipients={recipients}
+        />
       )}
     </section>
   );

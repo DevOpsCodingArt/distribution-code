@@ -15,6 +15,7 @@ const PRODUCTION_SQL_STEPS: readonly string[] = [
   "db/migrations/0006_notifications_rls_dispatcher.sql",
   "db/migrations/0007_batch_b_hardening.sql",
   "db/migrations/0008_portal_and_admin.sql",
+  "db/migrations/0009_targeted_announcements.sql",
 ];
 
 async function main(): Promise<void> {
@@ -59,6 +60,15 @@ async function main(): Promise<void> {
     ) AS exists
   `;
 
+  const [targetUsersCol] = await pgClient<Array<{ exists: boolean }>>`
+    SELECT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'system_announcements'
+        AND column_name = 'target_user_ids'
+    ) AS exists
+  `;
+
   const summary = {
     appliedSteps: applied,
     auditImmutabilityTrigger: auditTrigger?.tgname ?? null,
@@ -67,6 +77,7 @@ async function main(): Promise<void> {
     ),
     portalCartTableExists: portalCart?.exists ?? false,
     tenantPlanQuotasExists: planQuotasCol?.exists ?? false,
+    targetedAnnouncementsExists: targetUsersCol?.exists ?? false,
   };
 
   console.log("ALL_PRODUCTION_MIGRATIONS_OK:", JSON.stringify(summary));
@@ -75,7 +86,8 @@ async function main(): Promise<void> {
     !summary.auditImmutabilityTrigger ||
     !summary.notificationsDispatcherPolicyActive ||
     !summary.portalCartTableExists ||
-    !summary.tenantPlanQuotasExists
+    !summary.tenantPlanQuotasExists ||
+    !summary.targetedAnnouncementsExists
   ) {
     throw new Error(`Post-migration verification failed: ${JSON.stringify(summary)}`);
   }

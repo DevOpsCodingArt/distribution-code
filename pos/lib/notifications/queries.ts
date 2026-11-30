@@ -4,10 +4,13 @@ import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { getOrLoadTenantCache, invalidateTenantTags } from "@/lib/cache/tenant-cache";
 import {
   createAnnouncementRecord,
+  deleteAnnouncementRecord,
   getActiveAnnouncementsForSession,
   getAllowedAudiencesForSession,
+  listAnnouncementRecipientCandidates,
   listTenantAnnouncements,
   toggleAnnouncementActiveState,
+  validateTenantTargetUserIds,
 } from "./announcement-queries";
 import { listNotificationsInboxPage } from "./inbox-query";
 import type {
@@ -18,10 +21,13 @@ import type {
 
 export {
   createAnnouncementRecord,
+  deleteAnnouncementRecord,
   getActiveAnnouncementsForSession,
+  listAnnouncementRecipientCandidates,
   listNotificationsInboxPage,
   listTenantAnnouncements,
   toggleAnnouncementActiveState,
+  validateTenantTargetUserIds,
 };
 
 const BELL_CACHE_TTL_MS = 15_000;
@@ -106,6 +112,8 @@ export async function getShellBootstrapAlerts(
                 sa.message,
                 sa.severity,
                 sa.audience,
+                sa.target_user_ids AS "targetUserIds",
+                sa.action_url AS "actionUrl",
                 sa.is_active AS "isActive",
                 sa.is_dismissible AS "isDismissible",
                 sa.starts_at AS "startsAt",
@@ -116,7 +124,14 @@ export async function getShellBootstrapAlerts(
               WHERE _rls.t_ok IS NOT NULL
                 AND (sa.tenant_id IS NULL OR sa.tenant_id = ${pgUuid(session.activeTenantId)})
                 AND sa.is_active = true
-                AND sa.audience::text IN (SELECT jsonb_array_elements_text(${pgJson(audiences)}))
+                AND (
+                  sa.audience::text IN (SELECT jsonb_array_elements_text(${pgJson(audiences)}))
+                  OR (
+                    sa.audience = 'SELECTED_USERS'
+                    AND sa.target_user_ids IS NOT NULL
+                    AND ${pgUuid(session.userId)} = ANY(sa.target_user_ids)
+                  )
+                )
                 AND (sa.starts_at IS NULL OR sa.starts_at <= NOW())
                 AND (sa.ends_at IS NULL OR sa.ends_at > NOW())
               ORDER BY

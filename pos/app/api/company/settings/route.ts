@@ -9,13 +9,17 @@ import {
   updateMyProfile,
 } from "@/lib/company/admin/settings-mutations";
 import { getSettingsWorkspaceData, type SettingsTabScope } from "@/lib/company/admin/settings-queries";
-import { listTenantAnnouncements } from "@/lib/notifications/queries";
+import { listAnnouncementRecipientCandidates, listTenantAnnouncements } from "@/lib/notifications/queries";
 
 export async function GET(request: NextRequest) {
   return withAdminApiSession<unknown>(request, async ({ session }) => {
     const rawTab = request.nextUrl.searchParams.get("tab")?.toUpperCase();
     if (rawTab === "ANNOUNCEMENTS") {
-      return { data: { announcements: await listTenantAnnouncements(session) } };
+      const [announcements, recipients] = await Promise.all([
+        listTenantAnnouncements(session),
+        listAnnouncementRecipientCandidates(session),
+      ]);
+      return { data: { announcements, recipients } };
     }
     const tab: SettingsTabScope =
       rawTab === "PROFILE" || rawTab === "COMPANY" || rawTab === "BRANDING" ? rawTab : "ALL";

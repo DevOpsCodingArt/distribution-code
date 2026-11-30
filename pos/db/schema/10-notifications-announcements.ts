@@ -94,6 +94,8 @@ export const systemAnnouncements = pgTable(
     audience: announcementAudienceEnum("audience")
       .default("ALL_USERS")
       .notNull(),
+    targetUserIds: uuid("target_user_ids").array(),
+    actionUrl: varchar("action_url", { length: 255 }),
     isActive: boolean("is_active").default(true).notNull(),
     isDismissible: boolean("is_dismissible").default(false).notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true }),
