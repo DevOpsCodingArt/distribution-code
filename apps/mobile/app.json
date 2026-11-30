@@ -6,23 +6,47 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "jsEngine": "hermes",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F1B33"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.nexapos.mobile",
       "infoPlist": {
-        "NSCameraUsageDescription": "Scan product EAN/SKU barcodes for POS billing and warehouse inventory."
+        "NSCameraUsageDescription": "Scan product EAN/SKU barcodes for POS billing and warehouse inventory.",
+        "NSLocationWhenInUseUsageDescription": "Verify Order Taker beat check-ins and Delivery Driver e-POD locations."
       }
     },
     "android": {
       "package": "com.nexapos.mobile",
       "edgeToEdgeEnabled": true,
-      "permissions": ["android.permission.CAMERA"]
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0F1B33"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION"
+      ]
     },
     "plugins": [
       [
         "expo-camera",
         {
           "cameraPermission": "Allow NexaPOS to scan product barcodes and e-POD proof photos."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow NexaPOS to verify shop visits and delivery e-POD GPS coordinates."
         }
       ],
       "expo-secure-store"

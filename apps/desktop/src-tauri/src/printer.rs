@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
+use std::path::Path;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,20 +20,49 @@ pub struct ThermalPrinterConfig {
     pub host: Option<String>,
     pub port: Option<u16>,
     pub printer_name: Option<String>,
+    #[serde(default)]
+    pub paper_width_mm: Option<u8>,
+    #[serde(default)]
+    pub open_cash_drawer: Option<bool>,
 }
 
-/// Encodes 80mm receipt lines into standard ESC/POS binary bytes:
-/// `ESC @` (init), lines with CRLF, 4 line feeds, and `GS V 66 0` (partial/full cut).
-pub fn encode_escpos_bytes(title: &str, lines: &[String]) -> Vec<u8> {
+pub fn load_config_from_disk(path: &Path) -> Option<ThermalPrinterConfig> {
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<ThermalPrinterConfig>(&raw).ok()
+}
+
+pub fn save_config_to_disk(path: &Path, cfg: &ThermalPrinterConfig) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed creating config dir: {}", e))?;
+    }
+    let json = serde_json::to_string_pretty(cfg)
+        .map_err(|e| format!("Failed serializing printer config: {}", e))?;
+    fs::write(path, json).map_err(|e| format!("Failed saving printer config: {}", e))
+}
+
+/// Standard ESC/POS cash drawer kick pulse (`ESC p 0 25 250`).
+const CASH_DRAWER_PULSE: [u8; 5] = [0x1B, 0x70, 0x00, 0x19, 0xFA];
+
+/// Encodes 80mm/58mm receipt lines into standard ESC/POS binary bytes:
+/// `ESC @` (init), centered title, lines with CRLF, optional cash drawer pulse, feed & cut.
+pub fn encode_escpos_bytes(title: &str, lines: &[String], paper_width_mm: u8, kick_drawer: bool) -> Vec<u8> {
+    let divider = if paper_width_mm <= 58 {
+        "--------------------------------\r\n"
+    } else {
+        "------------------------------------------------\r\n"
+    };
     let mut buf: Vec<u8> = Vec::with_capacity(1024);
     buf.extend_from_slice(&[0x1B, 0x40]); // ESC @ Initialize printer
+    if kick_drawer {
+        buf.extend_from_slice(&CASH_DRAWER_PULSE);
+    }
     buf.extend_from_slice(&[0x1B, 0x61, 0x01]); // Center align header
     buf.extend_from_slice(&[0x1B, 0x45, 0x01]); // Bold on
     buf.extend_from_slice(title.as_bytes());
     buf.extend_from_slice(b"\r\n");
     buf.extend_from_slice(&[0x1B, 0x45, 0x00]); // Bold off
     buf.extend_from_slice(&[0x1B, 0x61, 0x00]); // Left align body
-    buf.extend_from_slice(b"------------------------------------------------\r\n");
+    buf.extend_from_slice(divider.as_bytes());
 
     for line in lines {
         buf.extend_from_slice(line.as_bytes());
@@ -75,17 +106,45 @@ pub fn dispatch_escpos_receipt(
         PrinterMode::LanTcp9100 => {
             let host = match cfg.host.as_deref().map(str::trim) {
                 Some(h) if !h.is_empty() => h,
-                _ => return Ok(false), // Fallback cleanly to web iframe print
+                _ => return Ok(false),
             };
             let port = cfg.port.unwrap_or(9100);
-            let bytes = encode_escpos_bytes(title, lines);
+            let width = cfg.paper_width_mm.unwrap_or(80);
+            let kick = cfg.open_cash_drawer.unwrap_or(false);
+            let bytes = encode_escpos_bytes(title, lines, width, kick);
             send_raw_tcp(host, port, &bytes)?;
             Ok(true)
         }
-        PrinterMode::OsSpooler => {
-            // Return false when no LAN raw printer is configured so web print dialog handles OS spooler
-            Ok(false)
+        PrinterMode::OsSpooler => Ok(false),
+    }
+}
+
+pub fn print_test_slip(cfg: &ThermalPrinterConfig) -> Result<bool, String> {
+    let lines = vec![
+        "NexaPOS Desktop Terminal".to_string(),
+        "Thermal ESC/POS Connection Test: OK".to_string(),
+        format!("Paper Width: {}mm", cfg.paper_width_mm.unwrap_or(80)),
+        format!(
+            "Cash Drawer Pulse: {}",
+            if cfg.open_cash_drawer.unwrap_or(false) { "Enabled" } else { "Disabled" }
+        ),
+        "Ready for silent counter billing.".to_string(),
+    ];
+    dispatch_escpos_receipt(cfg, "PRINTER TEST SLIP", &lines, None)
+}
+
+pub fn kick_cash_drawer(cfg: &ThermalPrinterConfig) -> Result<bool, String> {
+    match cfg.mode {
+        PrinterMode::LanTcp9100 => {
+            let host = match cfg.host.as_deref().map(str::trim) {
+                Some(h) if !h.is_empty() => h,
+                _ => return Err("Configure LAN printer host IP first.".to_string()),
+            };
+            let port = cfg.port.unwrap_or(9100);
+            send_raw_tcp(host, port, &CASH_DRAWER_PULSE)?;
+            Ok(true)
         }
+        PrinterMode::OsSpooler => Err("Cash drawer kick requires LAN TCP :9100 ESC/POS mode.".to_string()),
     }
 }
 
@@ -94,7 +153,6 @@ pub fn dispatch_html_spool(
     _title: &str,
     _html: &str,
 ) -> Result<bool, String> {
-    // Allow web iframe print preview/spooler for A4 invoices unless a raw ESC/POS printer is active
     Ok(false)
 }
 

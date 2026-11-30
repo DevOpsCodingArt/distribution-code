@@ -11,6 +11,7 @@ import type {
   NotificationSummaryDto,
 } from "@/lib/notifications/types";
 import { AnnouncementTickerBar } from "@/components/notifications/AnnouncementTickerBar";
+import { AppUpdateBanner } from "./AppUpdateBanner";
 import { PortalNavChrome } from "./PortalNavChrome";
 
 interface PortalShellProps {
@@ -52,6 +53,7 @@ export function PortalShell({
         className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
       >
         <div className="shrink-0">
+          <AppUpdateBanner />
           <AnnouncementTickerBar announcements={initialAnnouncements} />
         </div>
 

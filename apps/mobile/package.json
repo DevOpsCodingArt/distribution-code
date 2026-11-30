@@ -13,6 +13,7 @@
     "expo": "~52.0.38",
     "expo-camera": "~16.0.18",
     "expo-file-system": "~18.0.11",
+    "expo-location": "~18.0.10",
     "expo-secure-store": "~14.0.1",
     "expo-sharing": "~13.0.1",
     "expo-status-bar": "~2.0.1",

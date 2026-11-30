@@ -1,0 +1,65 @@
+name: Build Desktop Windows Installer (Tauri v2)
+
+on:
+  push:
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: "Production HTTPS URL for the NexaPOS web server (e.g. https://app.yourdomain.com)"
+        required: true
+        default: "http://192.168.1.7:3000"
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Inject target Web Server URL
+        if: ${{ inputs.web_url != '' }}
+        shell: pwsh
+        run: |
+          $url = "${{ inputs.web_url }}".TrimEnd("/")
+          (Get-Content apps/desktop/public/index.html) -replace 'http://192\.168\.1\.7:3000', $url | Set-Content apps/desktop/public/index.html
+          (Get-Content apps/desktop/src-tauri/src/lib.rs) -replace 'http://192\.168\.1\.7:3000', $url | Set-Content apps/desktop/src-tauri/src/lib.rs
+          (Get-Content apps/desktop/src/desktop-bridge.ts) -replace 'http://192\.168\.1\.7:3000', $url | Set-Content apps/desktop/src/desktop-bridge.ts
+          if ($url.StartsWith("https://")) {
+            $cap = Get-Content apps/desktop/src-tauri/capabilities/default.json -Raw | ConvertFrom-Json
+            $cap.remote.urls = @("$url/*")
+            $cap | ConvertTo-Json -Depth 5 | Set-Content apps/desktop/src-tauri/capabilities/default.json
+          }
+
+      - name: Install Desktop npm dependencies
+        working-directory: apps/desktop
+        run: npm install
+
+      - name: Build Tauri v2 Windows .exe and .msi
+        working-directory: apps/desktop
+        run: npm run build
+
+      - name: Upload Windows installers as build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexapos-desktop-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi

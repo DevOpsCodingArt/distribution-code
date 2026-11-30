@@ -13,6 +13,7 @@ import type {
 import { adminApi, runAdminAction } from "../admin/admin-format";
 import { BrandingRulesPanel } from "./BrandingRulesPanel";
 import { CompanyBranchesPanel } from "./CompanyBranchesPanel";
+import { DesktopPrinterPanel } from "./DesktopPrinterPanel";
 import { ProfileSecurityPanel } from "./ProfileSecurityPanel";
 
 export type SettingsTab = "PROFILE" | "COMPANY" | "BRANDING" | "ANNOUNCEMENTS";
@@ -142,15 +143,18 @@ export function SettingsWorkspaceShell({
       />
 
       {activeTab === "PROFILE" && (
-        <ProfileSecurityPanel
-          key={profileSyncKey}
-          profile={data.profile}
-          mySessions={data.mySessions}
-          busy={busy}
-          onSaveProfile={(payload) => patchSettings(payload, "Profile updated.")}
-          onChangePassword={(payload) => patchSettings(payload, "Password updated and other sessions revoked.")}
-          onRevokeMySession={handleRevokeMySession}
-        />
+        <div className="space-y-4">
+          <DesktopPrinterPanel />
+          <ProfileSecurityPanel
+            key={profileSyncKey}
+            profile={data.profile}
+            mySessions={data.mySessions}
+            busy={busy}
+            onSaveProfile={(payload) => patchSettings(payload, "Profile updated.")}
+            onChangePassword={(payload) => patchSettings(payload, "Password updated and other sessions revoked.")}
+            onRevokeMySession={handleRevokeMySession}
+          />
+        </div>
       )}
 
       {activeTab === "COMPANY" && data.company && (

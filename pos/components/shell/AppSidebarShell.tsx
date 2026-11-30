@@ -19,6 +19,7 @@ import type {
 } from "@/lib/notifications/types";
 import { AnnouncementTickerBar } from "@/components/notifications/AnnouncementTickerBar";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { AppUpdateBanner } from "./AppUpdateBanner";
 import { MobileSidebarChrome } from "./MobileSidebarChrome";
 import { ShellActions } from "./ShellActions";
 import { ShellMediaBadge } from "./ShellMediaBadge";
@@ -201,6 +202,7 @@ export function AppSidebarShell({
         className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
       >
       <div className="shrink-0 bg-card pt-safe md:pt-0">
+        <AppUpdateBanner />
         <AnnouncementTickerBar announcements={initialAnnouncements} />
       </div>
 

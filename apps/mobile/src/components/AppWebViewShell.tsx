@@ -2,6 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import {
   BackHandler,
+  Linking,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
 import { getAppBaseUrl } from "../config";
+import { requestCurrentGpsCoords } from "../services/gps-location";
 import { shareInvoiceNative } from "../services/invoice-share";
 import {
   clearSecureSessionMeta,
@@ -20,12 +22,24 @@ import { BarcodeScannerModal } from "./BarcodeScannerModal";
 
 interface IncomingBridgeMessage {
   type?: string;
+  requestId?: string;
   title?: string;
   url?: string;
   text?: string;
   theme?: "light" | "dark";
   tenantSlug?: string;
   userId?: string;
+}
+
+function isExternalNativeScheme(url: string): boolean {
+  return (
+    url.startsWith("tel:") ||
+    url.startsWith("mailto:") ||
+    url.startsWith("sms:") ||
+    url.startsWith("whatsapp:") ||
+    url.startsWith("https://wa.me/") ||
+    url.startsWith("https://api.whatsapp.com/")
+  );
 }
 
 export function AppWebViewShell(): ReactElement {
@@ -37,7 +51,9 @@ export function AppWebViewShell(): ReactElement {
   const [scannerOpen, setScannerOpen] = useState(false);
 
   const showQuickScanFab =
-    currentUrl.includes("/company/sales") || currentUrl.includes("/company/inventory");
+    currentUrl.includes("/company/sales") ||
+    currentUrl.includes("/company/pos") ||
+    currentUrl.includes("/company/inventory");
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -73,35 +89,68 @@ export function AppWebViewShell(): ReactElement {
     webRef.current?.injectJavaScript(script);
   }, []);
 
-  const handleWebMessage = useCallback((event: WebViewMessageEvent) => {
-    let payload: IncomingBridgeMessage | null = null;
-    try {
-      payload = JSON.parse(event.nativeEvent.data) as IncomingBridgeMessage;
-    } catch {
-      return;
-    }
-    if (!payload?.type) return;
+  const injectGpsResult = useCallback(
+    (payload: {
+      requestId?: string;
+      ok: boolean;
+      latitude?: number;
+      longitude?: number;
+      accuracyMeters?: number | null;
+      error?: string;
+    }) => {
+      const safeJson = JSON.stringify(payload);
+      const script = `
+        if (typeof window.__NEXAPOS_ON_GPS__ === "function") {
+          window.__NEXAPOS_ON_GPS__(${safeJson});
+        } else {
+          window.dispatchEvent(new CustomEvent("nexapos:gps-result", { detail: ${safeJson} }));
+        }
+        true;
+      `;
+      webRef.current?.injectJavaScript(script);
+    },
+    []
+  );
 
-    if (payload.type === "OPEN_BARCODE_SCANNER") {
-      setScannerOpen(true);
-    } else if (payload.type === "THEME_CHANGE") {
-      setDarkTheme(payload.theme === "dark");
-    } else if (payload.type === "SHARE_INVOICE" && payload.url) {
-      void shareInvoiceNative({
-        title: payload.title ?? "Invoice",
-        url: payload.url,
-        text: payload.text,
-      });
-    } else if (payload.type === "SAVE_SESSION_META" && payload.tenantSlug && payload.userId) {
-      void saveSecureSessionMeta({
-        tenantSlug: payload.tenantSlug,
-        userId: payload.userId,
-        savedAtIso: new Date().toISOString(),
-      });
-    } else if (payload.type === "CLEAR_SESSION_META") {
-      void clearSecureSessionMeta();
-    }
-  }, []);
+  const handleWebMessage = useCallback(
+    (event: WebViewMessageEvent) => {
+      let payload: IncomingBridgeMessage | null = null;
+      try {
+        payload = JSON.parse(event.nativeEvent.data) as IncomingBridgeMessage;
+      } catch {
+        return;
+      }
+      if (!payload?.type) return;
+
+      if (payload.type === "OPEN_BARCODE_SCANNER") {
+        setScannerOpen(true);
+      } else if (payload.type === "REQUEST_GPS_COORDS") {
+        const reqId = payload.requestId;
+        void requestCurrentGpsCoords().then((res) =>
+          injectGpsResult({ requestId: reqId, ...res })
+        );
+      } else if (payload.type === "THEME_CHANGE") {
+        setDarkTheme(payload.theme === "dark");
+      } else if (payload.type === "SHARE_INVOICE" && payload.url) {
+        void shareInvoiceNative({
+          title: payload.title ?? "Invoice",
+          url: payload.url,
+          text: payload.text,
+        });
+      } else if (payload.type === "OPEN_EXTERNAL_URL" && payload.url) {
+        void Linking.openURL(payload.url).catch(() => {});
+      } else if (payload.type === "SAVE_SESSION_META" && payload.tenantSlug && payload.userId) {
+        void saveSecureSessionMeta({
+          tenantSlug: payload.tenantSlug,
+          userId: payload.userId,
+          savedAtIso: new Date().toISOString(),
+        });
+      } else if (payload.type === "CLEAR_SESSION_META") {
+        void clearSecureSessionMeta();
+      }
+    },
+    [injectGpsResult]
+  );
 
   const baseUrl = getAppBaseUrl();
 
@@ -116,7 +165,7 @@ export function AppWebViewShell(): ReactElement {
         <View style={styles.offlineBox}>
           <Text style={styles.offlineTitle}>Connection Offline</Text>
           <Text style={styles.offlineSub}>
-            Unable to reach {baseUrl}. Check your network connection and retry.
+            Unable to reach {baseUrl}. Check your Wi-Fi or mobile network and retry.
           </Text>
           <Pressable
             onPress={() => {
@@ -140,6 +189,13 @@ export function AppWebViewShell(): ReactElement {
           thirdPartyCookiesEnabled
           domStorageEnabled
           javaScriptEnabled
+          onShouldStartLoadWithRequest={(req) => {
+            if (isExternalNativeScheme(req.url)) {
+              void Linking.openURL(req.url).catch(() => {});
+              return false;
+            }
+            return true;
+          }}
           onNavigationStateChange={handleNavChange}
           onMessage={handleWebMessage}
           onError={() => setOffline(true)}

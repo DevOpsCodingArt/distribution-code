@@ -1,8 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default NexaPOS Desktop Terminal permissions",
+  "description": "Default NexaPOS Desktop Terminal permissions (local launcher + hosted web brain)",
   "windows": ["main"],
+  "remote": {
+    "urls": [
+      "http://localhost:*/*",
+      "http://127.0.0.1:*/*",
+      "http://192.168.1.7:*/*",
+      "https://*/*"
+    ]
+  },
   "permissions": [
     "core:default",
     "core:window:allow-set-title",
