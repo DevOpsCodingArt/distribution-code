@@ -89,13 +89,19 @@
       const saved = localStorage.getItem(ORIGIN_KEY);
       if (saved) input.value = saved;
 
+      let launching = false;
+      let pollTimer = null;
+
       async function probeAndLaunch() {
+        if (launching) return;
         const base = (input.value || "http://192.168.1.7:3000").replace(/\/+$/, "");
         localStorage.setItem(ORIGIN_KEY, base);
         statusText.textContent = "Probing " + base + "/api/health ...";
         try {
           const res = await fetch(base + "/api/health", { cache: "no-store" });
           if (res.ok) {
+            launching = true;
+            if (pollTimer !== null) clearInterval(pollTimer);
             badge.textContent = "ONLINE";
             window.location.replace(base);
             return;
@@ -110,7 +116,7 @@
 
       document.getElementById("retry-btn").addEventListener("click", probeAndLaunch);
       probeAndLaunch();
-      setInterval(probeAndLaunch, 3000);
+      pollTimer = setInterval(probeAndLaunch, 3000);
     </script>
   </body>
 </html>
