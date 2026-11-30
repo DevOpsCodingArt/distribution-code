@@ -11,7 +11,6 @@ import type { AnnouncementItemDto } from "@/lib/notifications/types";
 
 interface AnnouncementTickerBarProps {
   announcements: readonly AnnouncementItemDto[];
-  manageHref?: string | null;
 }
 
 const DISMISS_STORAGE_KEY = "nexapos_dismissed_announcements";
@@ -75,7 +74,6 @@ function formatRemaining(endsAt: string | null, nowMs: number): string | null {
 
 export function AnnouncementTickerBar({
   announcements,
-  manageHref = null,
 }: AnnouncementTickerBarProps): ReactElement | null {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -204,15 +202,6 @@ export function AnnouncementTickerBar({
           </button>
         ) : null}
 
-        {manageHref ? (
-          <Link
-            href={manageHref}
-            className="shrink-0 rounded-xs bg-background/20 px-2 py-0.5 text-[10.5px] font-semibold hover:bg-background/30 transition-colors"
-          >
-            Manage
-          </Link>
-        ) : null}
-
         {canDismissAll ? (
           <button
             type="button"
@@ -232,18 +221,6 @@ export function AnnouncementTickerBar({
         onClose={() => setSheetOpen(false)}
       >
         <ResponsiveSheetBody className="space-y-3">
-          {manageHref ? (
-            <div className="flex justify-end">
-              <Link
-                href={manageHref}
-                onClick={() => setSheetOpen(false)}
-                className="rounded-lg border border-primary/40 bg-primary-subtle px-3 py-1.5 text-xs font-semibold text-primary hover:opacity-90"
-              >
-                + Manage / Send Targeted Notice
-              </Link>
-            </div>
-          ) : null}
-
           {visible.map((item) => {
             const rem = formatRemaining(item.endsAt, nowMs);
             return (

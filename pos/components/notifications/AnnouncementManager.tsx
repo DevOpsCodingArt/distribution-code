@@ -71,7 +71,7 @@ export function AnnouncementManager({
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [severity, setSeverity] = useState<NotificationSeverity>("WARNING");
-  const [audience, setAudience] = useState<AnnouncementAudience>("ALL_USERS");
+  const [audience, setAudience] = useState<AnnouncementAudience>("SELECTED_USERS");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [recipientSearch, setRecipientSearch] = useState("");
   const [recipientFilter, setRecipientFilter] = useState<"ALL" | "STAFF" | "CUSTOMER">("ALL");
