@@ -92,6 +92,12 @@ export const assignGroupMembersSchema = z.object({
   membershipIds: z.array(reqUuid("Membership")),
 });
 
+export const directMemberAccessSchema = z.object({
+  membershipId: reqUuid("Membership"),
+  permissionSlugs: z.array(z.string().trim().min(3)),
+  isActive: z.boolean(),
+});
+
 export const userOverridesSaveSchema = z.object({
   membershipId: reqUuid("Membership"),
   permissionGroupId: optUuid("Permission Group"),

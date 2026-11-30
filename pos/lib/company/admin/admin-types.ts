@@ -121,6 +121,9 @@ export interface RbacMemberDto {
   phone: string;
   avatarUrl?: string | null;
   branchName?: string | null;
+  linkedCustomerName?: string | null;
+  linkedCustomerCode?: string | null;
+  buyerTier?: string | null;
   roleType: PersonaRoleType;
   permissionGroupId: string | null;
   permissionGroupName: string | null;
@@ -163,10 +166,12 @@ export interface RbacWorkspacePayload {
     usersWithOverridesCount: number;
     pendingApprovalsCount: number;
     membersCount?: number;
+    customersCount?: number;
   };
   catalog: PermissionCatalogItemDto[];
   groups: PermissionGroupDto[];
   members: RbacMemberDto[];
+  customerMembers?: RbacMemberDto[];
   approvals: MakerCheckerApprovalDto[];
 }
 

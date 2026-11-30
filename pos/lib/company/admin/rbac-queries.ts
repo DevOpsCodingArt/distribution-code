@@ -19,7 +19,7 @@ import {
   type RbacWorkspacePayload,
 } from "./admin-types";
 
-export type RbacTabScope = "GROUPS" | "OVERRIDES" | "APPROVALS" | "ALL";
+export type RbacTabScope = "STAFF" | "CUSTOMERS" | "GROUPS" | "OVERRIDES" | "APPROVALS" | "ALL";
 
 export const TENANT_ASSIGNABLE_SET = new Set(
   PERMISSION_CATALOG.filter((p) => p.slug !== "admin.manage_tenants").map((p) => p.slug)
@@ -63,30 +63,38 @@ export async function ensurePermissionCatalogInTx(tx: DatabaseTransaction): Prom
   return bySlug;
 }
 
+interface RawRbacMemberRow {
+  membershipId: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  avatarUrl: string | null;
+  branchName: string | null;
+  linkedCustomerName?: string | null;
+  linkedCustomerCode?: string | null;
+  buyerTier?: string | null;
+  roleType: PersonaRoleType;
+  permissionGroupId: string | null;
+  permissionGroupName: string | null;
+  isActive: boolean;
+  groupSlugs: string[];
+  overrides: Array<{ slug: string; isGranted: boolean; reason: string | null; updatedAt: string | null }>;
+}
+
 interface RawRbacCtePayload {
   groupsCount: number;
   usersWithOverridesCount: number;
   pendingApprovalsCount: number;
   membersCount: number;
+  customersCount: number;
   groups: PermissionGroupDto[];
-  membersRaw: Array<{
-    membershipId: string;
-    userId: string;
-    fullName: string;
-    phone: string;
-    avatarUrl: string | null;
-    branchName: string | null;
-    roleType: PersonaRoleType;
-    permissionGroupId: string | null;
-    permissionGroupName: string | null;
-    isActive: boolean;
-    groupSlugs: string[];
-    overrides: Array<{ slug: string; isGranted: boolean; reason: string | null; updatedAt: string | null }>;
-  }>;
+  membersRaw: RawRbacMemberRow[];
+  customerMembersRaw: RawRbacMemberRow[];
   approvals: MakerCheckerApprovalDto[];
 }
 
 const STAFF_ROLES_SQL_LIST = COMPANY_STAFF_ROLES.map((r) => `'${r}'`).join(", ");
+const CUSTOMER_ROLES_SQL_LIST = "'B2B_RETAILER_BUYER', 'B2C_END_USER_BUYER'";
 
 const RBAC_SINGLE_RTT_SQL = `
 WITH _rls AS MATERIALIZED (
@@ -97,6 +105,7 @@ p AS (
     ($2->>'canManage')::boolean AS can_manage,
     ($2->>'incGroups')::boolean AS inc_groups,
     ($2->>'incOverrides')::boolean AS inc_overrides,
+    ($2->>'incCustomers')::boolean AS inc_customers,
     ($2->>'incApprovals')::boolean AS inc_approvals
 ),
 groups_cte AS (
@@ -163,6 +172,50 @@ members_cte AS (
     AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
   ORDER BY gu.full_name ASC
 ),
+customer_members_cte AS (
+  SELECT
+    tm.id AS "membershipId",
+    gu.id AS "userId",
+    gu.full_name AS "fullName",
+    gu.phone,
+    gu.avatar_url AS "avatarUrl",
+    tb.branch_name AS "branchName",
+    c.shop_or_buyer_name AS "linkedCustomerName",
+    c.customer_code AS "linkedCustomerCode",
+    c.buyer_tier::text AS "buyerTier",
+    tm.role_type AS "roleType",
+    tm.permission_group_id AS "permissionGroupId",
+    pg.group_name AS "permissionGroupName",
+    tm.is_active AS "isActive",
+    COALESCE((
+      SELECT jsonb_agg(pr.slug ORDER BY pr.slug ASC)
+      FROM _rls r2 CROSS JOIN permission_group_items pgi
+      INNER JOIN permissions pr ON pr.id = pgi.permission_id
+      WHERE r2.ok IS NOT NULL AND pgi.tenant_id = $1::uuid AND pgi.group_id = tm.permission_group_id
+    ), '[]'::jsonb) AS "groupSlugs",
+    COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+        'slug', pr.slug,
+        'isGranted', upo.is_granted,
+        'reason', upo.reason,
+        'updatedAt', to_jsonb(upo.updated_at)#>>'{}'
+      ))
+      FROM _rls r3 CROSS JOIN user_permission_overrides upo
+      INNER JOIN permissions pr ON pr.id = upo.permission_id
+      WHERE r3.ok IS NOT NULL AND upo.tenant_id = $1::uuid AND upo.membership_id = tm.id
+    ), '[]'::jsonb) AS overrides
+  FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
+  INNER JOIN global_users gu ON gu.id = tm.global_user_id
+  LEFT JOIN customers c ON c.id = tm.linked_customer_id AND c.tenant_id = $1::uuid
+  LEFT JOIN tenant_branches tb ON tb.id = tm.branch_id AND tb.tenant_id = $1::uuid
+  LEFT JOIN permission_groups pg ON pg.id = tm.permission_group_id AND pg.tenant_id = $1::uuid
+  WHERE _rls.ok IS NOT NULL
+    AND p.can_manage
+    AND p.inc_customers
+    AND tm.tenant_id = $1::uuid
+    AND tm.role_type IN (${CUSTOMER_ROLES_SQL_LIST})
+  ORDER BY COALESCE(c.shop_or_buyer_name, gu.full_name) ASC
+),
 approvals_cte AS (
   SELECT
     mc.id,
@@ -212,8 +265,13 @@ SELECT jsonb_build_object(
     SELECT COUNT(*)::int FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
     WHERE _rls.ok IS NOT NULL AND p.can_manage AND tm.tenant_id = $1::uuid AND tm.role_type IN (${STAFF_ROLES_SQL_LIST})
   ), 0),
+  'customersCount', COALESCE((
+    SELECT COUNT(*)::int FROM _rls CROSS JOIN p CROSS JOIN tenant_memberships tm
+    WHERE _rls.ok IS NOT NULL AND p.can_manage AND tm.tenant_id = $1::uuid AND tm.role_type IN (${CUSTOMER_ROLES_SQL_LIST})
+  ), 0),
   'groups', COALESCE((SELECT jsonb_agg(row_to_json(g)) FROM groups_cte g), '[]'::jsonb),
   'membersRaw', COALESCE((SELECT jsonb_agg(row_to_json(m)) FROM members_cte m), '[]'::jsonb),
+  'customerMembersRaw', COALESCE((SELECT jsonb_agg(row_to_json(cm)) FROM customer_members_cte cm), '[]'::jsonb),
   'approvals', COALESCE((SELECT jsonb_agg(row_to_json(a)) FROM approvals_cte a), '[]'::jsonb)
 ) AS payload
 FROM _rls WHERE _rls.ok IS NOT NULL
@@ -240,13 +298,14 @@ export async function getRbacWorkspaceData(
         RBAC_SINGLE_RTT_SQL,
         {
           canManage: canManageRbac,
-          incGroups: tab === "GROUPS" || tab === "ALL",
-          incOverrides: tab === "OVERRIDES" || tab === "ALL",
+          incGroups: tab === "GROUPS" || tab === "STAFF" || tab === "ALL",
+          incOverrides: tab === "OVERRIDES" || tab === "STAFF" || tab === "ALL",
+          incCustomers: tab === "CUSTOMERS" || tab === "ALL",
           incApprovals: tab === "APPROVALS" || tab === "ALL",
         }
       );
 
-      const members: RbacMemberDto[] = raw.membersRaw.map((m) => {
+      const mapMember = (m: RawRbacMemberRow): RbacMemberDto => {
         const baseSlugs =
           m.permissionGroupId !== null
             ? [...m.groupSlugs].sort()
@@ -264,6 +323,9 @@ export async function getRbacWorkspaceData(
           phone: m.phone,
           avatarUrl: m.avatarUrl ?? null,
           branchName: m.branchName ?? null,
+          linkedCustomerName: m.linkedCustomerName ?? null,
+          linkedCustomerCode: m.linkedCustomerCode ?? null,
+          buyerTier: m.buyerTier ?? null,
           roleType: m.roleType,
           permissionGroupId: m.permissionGroupId,
           permissionGroupName: m.permissionGroupName,
@@ -272,7 +334,10 @@ export async function getRbacWorkspaceData(
           overrides: m.overrides,
           effectiveSlugs,
         };
-      });
+      };
+
+      const members = raw.membersRaw.map(mapMember);
+      const customerMembers = (raw.customerMembersRaw ?? []).map(mapMember);
 
       return {
         currentUserId: session.userId,
@@ -284,10 +349,12 @@ export async function getRbacWorkspaceData(
           usersWithOverridesCount: raw.usersWithOverridesCount,
           pendingApprovalsCount: raw.pendingApprovalsCount,
           membersCount: raw.membersCount,
+          customersCount: raw.customersCount,
         },
         catalog: canManageRbac ? STATIC_ASSIGNABLE_CATALOG : [],
         groups: raw.groups,
         members,
+        customerMembers,
         approvals: raw.approvals,
       };
     }

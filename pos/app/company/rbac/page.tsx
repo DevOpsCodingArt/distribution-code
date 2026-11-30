@@ -8,8 +8,8 @@ import { profileSsrPage } from "@/lib/perf/request-profiler";
 function resolveRbacInitialTab(raw: string | undefined, canManage: boolean): RbacTab {
   const upper = raw?.toUpperCase();
   if (upper === "APPROVALS") return "APPROVALS";
-  if ((upper === "OVERRIDES" || upper === "MATRIX") && canManage) return upper;
-  return canManage ? "GROUPS" : "APPROVALS";
+  if (upper === "CUSTOMERS" && canManage) return "CUSTOMERS";
+  return canManage ? "STAFF" : "APPROVALS";
 }
 
 async function RbacWorkspaceData({
@@ -26,7 +26,7 @@ async function RbacWorkspaceData({
     const canManage = session.permissions.includes("rbac.manage_users");
     const tab = resolveRbacInitialTab(sp.tab, canManage);
     return {
-      initialData: await getRbacWorkspaceData(session, { tab: tab === "MATRIX" ? "GROUPS" : tab }),
+      initialData: await getRbacWorkspaceData(session, { tab }),
       initialTab: tab,
     };
   });

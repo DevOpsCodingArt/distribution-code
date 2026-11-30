@@ -14,7 +14,7 @@ export const ROUTE_API_PREFETCH_MAP: Record<string, string> = {
   "/company/khata": "/api/company/khata?tab=CUSTOMERS",
   "/company/finance": "/api/company/finance?tab=ROZNAMCHA",
   "/company/staff": "/api/company/staff?tab=DIRECTORY",
-  "/company/rbac": "/api/company/rbac?tab=GROUPS",
+  "/company/rbac": "/api/company/rbac?tab=STAFF",
   "/company/logs": "/api/company/logs?tab=AUDIT",
   "/company/settings": "/api/company/settings?tab=PROFILE",
 };

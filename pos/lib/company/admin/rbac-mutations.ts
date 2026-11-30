@@ -28,6 +28,7 @@ import {
 import { type AdminAuditMeta, AdminDomainError } from "./admin-types";
 import { applyMakerCheckerDecisionInTx } from "./maker-checker-helpers";
 import { ensurePermissionCatalogInTx, TENANT_ASSIGNABLE_SET } from "./rbac-queries";
+export { saveDirectMemberAccess } from "./rbac-direct-mutations";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROTECTED_OWNER_GROUP_NAME = "Owner Full Access";

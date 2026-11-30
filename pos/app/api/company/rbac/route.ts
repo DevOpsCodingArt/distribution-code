@@ -4,6 +4,7 @@ import {
   assignMembersToGroup,
   deletePermissionGroup,
   resolveMakerCheckerApproval,
+  saveDirectMemberAccess,
   savePermissionGroup,
   saveUserPermissionOverrides,
 } from "@/lib/company/admin/rbac-mutations";
@@ -13,11 +14,13 @@ export async function GET(request: NextRequest) {
   return withAdminApiSession(request, async ({ session }) => {
     const rawTab = request.nextUrl.searchParams.get("tab")?.toUpperCase();
     const tab: RbacTabScope =
-      rawTab === "GROUPS" || rawTab === "OVERRIDES" || rawTab === "APPROVALS"
+      rawTab === "STAFF" ||
+      rawTab === "CUSTOMERS" ||
+      rawTab === "GROUPS" ||
+      rawTab === "OVERRIDES" ||
+      rawTab === "APPROVALS"
         ? rawTab
-        : rawTab === "MATRIX"
-          ? "GROUPS"
-          : "ALL";
+        : "ALL";
     return { data: await getRbacWorkspaceData(session, { tab }) };
   });
 }
@@ -32,6 +35,9 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   return withAdminApiSession<unknown>(request, async ({ session, meta }) => {
     const body = await readAdminJsonBody(request);
+    if (body.kind === "DIRECT_USER_ACCESS") {
+      return { data: await saveDirectMemberAccess(session, body, meta) };
+    }
     if (body.kind === "USER_OVERRIDES") {
       return { data: await saveUserPermissionOverrides(session, body, meta) };
     }
