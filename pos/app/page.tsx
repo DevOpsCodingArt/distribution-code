@@ -1,19 +1,15 @@
+import { redirect } from "next/navigation";
 import type { ReactElement } from "react";
-import { LandingPage } from "@/components/landing/LandingPage";
+import { LoginScreen } from "@/components/auth/LoginScreen";
 import { warmDatabasePool } from "@/db/client";
 import { getServerSession } from "@/lib/auth/session";
 
 export default async function HomePage(): Promise<ReactElement> {
   warmDatabasePool();
   const session = await getServerSession();
-  const authenticatedLabel = session
-    ? `${session.fullName} · ${session.activeTenantTradeName}`
-    : null;
+  if (session?.homeRoute && session.homeRoute !== "/") {
+    redirect(session.homeRoute);
+  }
 
-  return (
-    <LandingPage
-      authenticatedHomeRoute={session?.homeRoute ?? null}
-      authenticatedLabel={authenticatedLabel}
-    />
-  );
+  return <LoginScreen />;
 }

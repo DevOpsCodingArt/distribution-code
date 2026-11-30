@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactElement } from "react";
 
 interface AuthLoginFormProps {
-  onSuccess: () => void;
+  onSuccess?: () => void;
 }
 
 interface LoginApiResponse {
@@ -40,11 +40,18 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier }),
       });
-      const payload = (await response.json()) as { success?: boolean; data?: { message?: string }; error?: { message?: string } };
+      const payload = (await response.json()) as {
+        success?: boolean;
+        data?: { message?: string };
+        error?: { message?: string };
+      };
       if (!response.ok || !payload.success) {
         setErrorMessage(payload.error?.message ?? "Unable to send reset request.");
       } else {
-        setResetMessage(payload.data?.message ?? "Password reset request recorded for your administrator.");
+        setResetMessage(
+          payload.data?.message ??
+            "Password reset request recorded for your administrator."
+        );
       }
     } catch {
       setErrorMessage("Network error while sending reset request.");
@@ -55,9 +62,7 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    if (isSubmitting) {
-      return;
-    }
+    if (isSubmitting) return;
 
     setErrorMessage(null);
     setIsSubmitting(true);
@@ -79,7 +84,8 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
       }
 
       if (payload.data.homeRoute === "/") {
-        onSuccess();
+        onSuccess?.();
+        router.refresh();
         setIsSubmitting(false);
         return;
       }
@@ -95,19 +101,54 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
     return (
       <form onSubmit={handleForgotSubmit} className="flex flex-col gap-4">
         {errorMessage ? (
-          <div role="alert" className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs font-medium">{errorMessage}</div>
+          <div
+            role="alert"
+            className="px-3 py-2 rounded-lg border border-destructive-border bg-destructive-subtle text-destructive text-xs font-medium"
+          >
+            {errorMessage}
+          </div>
         ) : null}
         {resetMessage ? (
-          <div role="status" className="px-3 py-2.5 rounded-sm border border-success-border bg-success-subtle text-success text-xs font-medium">{resetMessage}</div>
+          <div
+            role="status"
+            className="px-3 py-2.5 rounded-lg border border-success-border bg-success-subtle text-success text-xs font-medium"
+          >
+            {resetMessage}
+          </div>
         ) : null}
         <div>
-          <label htmlFor={identifierId} className="block typo-caption text-foreground mb-1.5">Email, Phone, or Staff ID</label>
-          <input id={identifierId} type="text" required placeholder="Enter email, phone, or Staff ID" value={identifier} onChange={(e) => setIdentifier(e.target.value)} className="w-full px-3.5 py-2.5 text-sm rounded-sm border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring" />
+          <label
+            htmlFor={identifierId}
+            className="block typo-caption text-foreground mb-1.5"
+          >
+            Email, Phone, or Staff ID
+          </label>
+          <input
+            id={identifierId}
+            type="text"
+            required
+            placeholder="Enter email, phone, or Staff ID"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            className="min-h-11 w-full px-3.5 py-2.5 text-sm rounded-lg border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
         </div>
-        <button type="submit" disabled={isSubmitting || identifier.trim().length < 2} className="w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors">
+        <button
+          type="submit"
+          disabled={isSubmitting || identifier.trim().length < 2}
+          className="min-h-11 w-full py-2.5 px-4 rounded-lg text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
+        >
           {isSubmitting ? "Submitting..." : "Notify Admin for Password Reset"}
         </button>
-        <button type="button" onClick={() => { setForgotMode(false); setErrorMessage(null); setResetMessage(null); }} className="text-xs font-medium text-primary hover:underline text-left cursor-pointer">
+        <button
+          type="button"
+          onClick={() => {
+            setForgotMode(false);
+            setErrorMessage(null);
+            setResetMessage(null);
+          }}
+          className="text-xs font-medium text-primary hover:underline text-left cursor-pointer"
+        >
           Back to Sign In
         </button>
       </form>
@@ -119,7 +160,7 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
       {errorMessage ? (
         <div
           role="alert"
-          className="px-3 py-2 rounded-sm border border-destructive bg-destructive/10 text-destructive text-xs font-medium"
+          className="px-3 py-2 rounded-lg border border-destructive-border bg-destructive-subtle text-destructive text-xs font-medium"
         >
           {errorMessage}
         </div>
@@ -140,7 +181,7 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
           placeholder="Enter email, phone, or Staff ID"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
-          className="w-full px-3.5 py-2.5 text-sm rounded-sm border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          className="min-h-11 w-full px-3.5 py-2.5 text-sm rounded-lg border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
         />
       </div>
 
@@ -156,49 +197,26 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
             id={passwordId}
             type={showPassword ? "text" : "password"}
             required
+            autoComplete="current-password"
             placeholder="Enter password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-sm border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            className="min-h-11 w-full pl-3.5 pr-11 py-2.5 text-sm rounded-lg border border-input bg-input-background text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
-            className="absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+            className="absolute inset-y-0 right-0 flex items-center px-3 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
             aria-label={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? (
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                />
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
               </svg>
             ) : (
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                />
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
               </svg>
             )}
           </button>
@@ -231,7 +249,7 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mt-1 w-full py-2.5 px-4 rounded-sm text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
+        className="mt-1 min-h-11 w-full py-2.5 px-4 rounded-lg text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
       >
         {isSubmitting ? "Signing in..." : "Sign In"}
       </button>
