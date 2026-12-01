@@ -23,8 +23,10 @@ import { AppUpdateBanner } from "./AppUpdateBanner";
 import { MobileSidebarChrome } from "./MobileSidebarChrome";
 import { ShellActions } from "./ShellActions";
 import { ShellMediaBadge } from "./ShellMediaBadge";
+import { ShellTopBar } from "./ShellTopBar";
 import { UtilityIcon } from "./SidebarIcons";
 import { SidebarNavList } from "./SidebarNavList";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface AppSidebarShellProps {
   session: HydratedSessionPayload;
@@ -201,7 +203,7 @@ export function AppSidebarShell({
         style={themeVars}
         className="h-dvh flex flex-col overflow-hidden bg-background text-foreground"
       >
-      <div className="shrink-0 bg-card pt-safe md:pt-0">
+      <div className="shrink-0 bg-surface-header pt-safe md:pt-0">
         <AppUpdateBanner />
         <AnnouncementTickerBar announcements={initialAnnouncements} />
       </div>
@@ -220,10 +222,13 @@ export function AppSidebarShell({
           onOpen={() => setIsMobileOpen(true)}
           onClose={() => setIsMobileOpen(false)}
           headerActionsSlot={
-            <NotificationBell
-              initialSummary={initialNotifications}
-              scopeKey={`${session.activeTenantId}:${session.userId}`}
-            />
+            <>
+              <ThemeSwitcher variant="header-pill" />
+              <NotificationBell
+                initialSummary={initialNotifications}
+                scopeKey={`${session.activeTenantId}:${session.userId}`}
+              />
+            </>
           }
           footerSlot={
             <SidebarIdentityFooter session={session} collapsed={false} />
@@ -293,18 +298,14 @@ export function AppSidebarShell({
         </aside>
 
         <div className="flex-1 min-w-0 min-h-0 flex flex-col">
-          <div className="hidden md:flex shrink-0 relative z-30 items-center justify-between px-6 py-2.5 border-b border-border bg-card">
-            <p className="text-xs font-medium text-muted-foreground">
-              {shellTitle} ·{" "}
-              <span className="text-foreground font-semibold">
-                {activeTab?.label ?? shellTitle}
-              </span>
-            </p>
-            <NotificationBell
-              initialSummary={initialNotifications}
-              scopeKey={`${session.activeTenantId}:${session.userId}`}
-            />
-          </div>
+          <ShellTopBar
+            shellTitle={shellTitle}
+            activeLabel={activeTab?.label ?? shellTitle}
+            contextLabel={contextLabel}
+            brandName={brandName}
+            initialNotifications={initialNotifications}
+            notificationScopeKey={`${session.activeTenantId}:${session.userId}`}
+          />
 
           <main className="flex-1 min-h-0 min-w-0 overflow-y-auto p-3 sm:p-6">
             {children}

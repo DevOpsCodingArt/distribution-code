@@ -2,39 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactElement,
-} from "react";
+import { useRef, useState, type ReactElement } from "react";
 import type { HydratedSessionPayload } from "@/lib/auth/session";
 import { abortAllWorkspaceFetches } from "@/lib/client/abort-registry";
 import { resetBellStore } from "@/lib/notifications/bell-store";
 import { UtilityIcon } from "./SidebarIcons";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface ShellActionsProps {
   activeTenantId: string;
   availableTenants: HydratedSessionPayload["availableTenants"];
   compact?: boolean;
   collapsed?: boolean;
-}
-
-function subscribeToDarkClass(onStoreChange: () => void): () => void {
-  const observer = new MutationObserver(onStoreChange);
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class"],
-  });
-  return () => observer.disconnect();
-}
-
-function getDarkSnapshot(): boolean {
-  return document.documentElement.classList.contains("dark");
-}
-
-function getServerDarkSnapshot(): boolean {
-  return false;
 }
 
 async function requestTenantSwitch(
@@ -104,27 +83,15 @@ function resolveActionStyles(compact: boolean): {
 }
 
 function CollapsedActionColumn({
-  isDark,
   isSigningOut,
-  onToggleTheme,
   onSignOut,
 }: {
-  isDark: boolean;
   isSigningOut: boolean;
-  onToggleTheme: () => void;
   onSignOut: () => void;
 }): ReactElement {
   return (
     <div className="flex flex-col items-center gap-1.5">
-      <button
-        type="button"
-        title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-        aria-label="Toggle theme"
-        onClick={onToggleTheme}
-        className="w-10 h-9 rounded-sm flex items-center justify-center border border-sidebar-border bg-sidebar-accent text-sidebar-foreground hover:border-sidebar-ring cursor-pointer transition-colors"
-      >
-        <UtilityIcon kind={isDark ? "sun" : "moon"} />
-      </button>
+      <ThemeSwitcher variant="sidebar-icon" />
 
       <button
         type="button"
@@ -148,19 +115,10 @@ export function ShellActions({
 }: ShellActionsProps): ReactElement {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const isDark = useSyncExternalStore(
-    subscribeToDarkClass,
-    getDarkSnapshot,
-    getServerDarkSnapshot
-  );
   const [isSwitching, setIsSwitching] = useState<boolean>(false);
   const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const signOutPendingRef = useRef<boolean>(false);
-
-  function handleToggleTheme(): void {
-    document.documentElement.classList.toggle("dark");
-  }
 
   async function handleTenantChange(nextTenantId: string): Promise<void> {
     if (!nextTenantId || nextTenantId === activeTenantId || isSwitching) return;
@@ -201,16 +159,13 @@ export function ShellActions({
   if (collapsed) {
     return (
       <CollapsedActionColumn
-        isDark={isDark}
         isSigningOut={isSigningOut}
-        onToggleTheme={handleToggleTheme}
         onSignOut={handleSignOut}
       />
     );
   }
 
   const styles = resolveActionStyles(compact);
-  const themeLabel = isDark ? "Switch to Light Mode" : "Switch to Dark Mode";
 
   return (
     <div className={styles.wrapper}>
@@ -235,16 +190,7 @@ export function ShellActions({
       ) : null}
 
       <div className={styles.row}>
-        <button
-          type="button"
-          aria-label={themeLabel}
-          title={themeLabel}
-          onClick={handleToggleTheme}
-          className={styles.btnTone}
-        >
-          <UtilityIcon kind={isDark ? "sun" : "moon"} className="w-4 h-4 md:w-3.5 md:h-3.5" />
-          <span className={styles.labelVis}>{isDark ? "Light" : "Dark"}</span>
-        </button>
+        <ThemeSwitcher variant={compact ? "sidebar-compact" : "header-pill"} />
 
         <button
           type="button"

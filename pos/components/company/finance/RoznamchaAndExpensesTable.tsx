@@ -28,9 +28,9 @@ export function RoznamchaAndExpensesTable({
   return (
     <>
       <RoznamchaMobileCards entries={entries} onSelectEntry={onSelectEntry} />
-      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-      <table className="w-full text-left">
-        <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+      <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+      <table className="nexa-table text-left">
+        <thead>
           <tr>
             <th className="px-4 py-2.5">Date</th>
             <th className="px-4 py-2.5">Voucher #</th>

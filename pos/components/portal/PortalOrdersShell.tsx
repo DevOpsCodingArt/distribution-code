@@ -133,7 +133,7 @@ export function PortalOrdersShell({
             return (
               <div
                 key={order.id}
-                className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs space-y-3"
+                className="rounded-2xl nexa-card p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>

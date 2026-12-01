@@ -32,7 +32,7 @@ export function WorkspaceSideRail({
   ];
 
   return (
-    <nav aria-label="Sales workspace views" className="flex shrink-0 items-center gap-1 border-b border-border bg-card-subtle/60 p-1.5 lg:w-[66px] lg:flex-col lg:border-b-0 lg:border-r lg:py-2.5">
+    <nav aria-label="Sales workspace views" className="flex shrink-0 items-center gap-1 border-b border-border bg-surface-recessed p-1.5 lg:w-[66px] lg:flex-col lg:border-b-0 lg:border-r lg:py-2.5">
       {items.filter((i) => i.show).map((item) => {
         const active = activeSection === item.id;
         return (
@@ -91,7 +91,7 @@ export function PosRegisterTopBar({
     : "border-border bg-background text-muted-foreground hover:text-foreground";
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-3.5 py-2">
+    <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-header px-3.5 py-2 shadow-card">
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"

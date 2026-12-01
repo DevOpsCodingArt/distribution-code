@@ -127,7 +127,7 @@ export function AdminPlansShell({
         {(Object.keys(data.presets) as SubscriptionPlanTier[]).map((tier) => {
           const p = data.presets[tier];
           return (
-            <div key={tier} className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs space-y-2">
+            <div key={tier} className="rounded-2xl nexa-card p-4 text-xs space-y-2">
               <p className="text-sm font-bold text-foreground">{p.label}</p>
               <p className="text-muted-foreground">{p.description}</p>
               <div className="flex flex-wrap gap-1.5 pt-1 font-mono text-[11px]">
@@ -140,7 +140,7 @@ export function AdminPlansShell({
         })}
       </div>
 
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs space-y-3">
+      <div className="rounded-2xl nexa-card p-4 space-y-3">
         <h2 className="text-sm font-bold text-foreground">Tenant Plan &amp; Channel Matrix</h2>
         <div className="space-y-2.5">
           {data.tenants.map((t) => (
@@ -192,7 +192,7 @@ export function AdminPlansShell({
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <form onSubmit={(e) => void publishGlobalBroadcast(e)} className="space-y-3 rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs lg:col-span-5">
+        <form onSubmit={(e) => void publishGlobalBroadcast(e)} className="space-y-3 rounded-2xl nexa-card p-4 text-xs lg:col-span-5">
           <h2 className="text-sm font-bold text-foreground">Publish Global Platform Ticker</h2>
           <div>
             <label htmlFor="ga-title" className="mb-1 block font-semibold">Title *</label>
@@ -224,7 +224,7 @@ export function AdminPlansShell({
           </button>
         </form>
 
-        <div className="space-y-2.5 rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs lg:col-span-7">
+        <div className="space-y-2.5 rounded-2xl nexa-card p-4 text-xs lg:col-span-7">
           <h2 className="text-sm font-bold text-foreground">Active &amp; Recent Global Broadcasts ({data.globalAnnouncements.length})</h2>
           {data.globalAnnouncements.length === 0 ? (
             <p className="py-6 text-center text-muted-foreground">No platform-wide announcements published yet.</p>

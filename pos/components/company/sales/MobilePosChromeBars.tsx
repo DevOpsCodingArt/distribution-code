@@ -102,24 +102,28 @@ export function MobileStickyCheckoutBar({
   onPrimaryAction: () => void;
 }): ReactElement {
   return (
-    <div className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-2 rounded-2xl bg-primary p-2 text-primary-foreground shadow-xl">
+    <div className="fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-30 flex items-center justify-between gap-2 rounded-2xl border border-sidebar-border bg-sidebar p-2 text-sidebar-foreground shadow-elevated">
       <button
         type="button"
         onClick={onOpenCart}
-        className="min-h-11 flex-1 rounded-xl bg-primary-foreground/15 px-3 text-left transition-colors active:bg-primary-foreground/25"
+        className="min-h-11 flex-1 rounded-xl bg-sidebar-accent px-3 text-left transition-colors active:opacity-90"
       >
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-primary-foreground/85">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-sidebar-muted">
           {itemCount} item{itemCount === 1 ? "" : "s"} · Tap to edit
         </p>
-        <p className="font-mono text-sm font-bold tabular-nums">{formatRs(netTotal)}</p>
+        <p className="font-mono text-sm font-bold tabular-nums text-sidebar-foreground">{formatRs(netTotal)}</p>
       </button>
       <button
         type="button"
         disabled={disabled}
         onClick={onPrimaryAction}
-        className="min-h-11 shrink-0 rounded-xl bg-card px-4 text-xs font-bold text-foreground shadow-xs disabled:opacity-50"
+        className={`min-h-11 shrink-0 rounded-xl px-4 text-xs font-bold shadow-card disabled:opacity-50 ${
+          canDeskBill
+            ? "bg-success text-success-foreground"
+            : "bg-primary text-primary-foreground"
+        }`}
       >
-        {canDeskBill ? "Review & Pay →" : "Book Order →"}
+        {canDeskBill ? "Complete Sale →" : "Book Order →"}
       </button>
     </div>
   );

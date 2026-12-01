@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { DevAgentation } from "@/components/ui/DevAgentation";
 import { ToastViewport } from "@/components/ui/ToastViewport";
+import { THEME_INIT_SCRIPT } from "@/lib/client/theme-store";
 import "./globals.css";
 
 const saasSans = Inter({
@@ -34,8 +35,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${saasSans.variable} ${saasMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${saasSans.variable} ${saasMono.variable} h-full bg-background antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-dvh flex flex-col bg-background text-foreground font-sans">
         {children}
         <ToastViewport />

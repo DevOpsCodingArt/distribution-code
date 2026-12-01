@@ -99,7 +99,7 @@ export function PortalAccountShell({
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <form
           onSubmit={(e) => void handleSaveProfile(e)}
-          className="space-y-3.5 rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs lg:col-span-7"
+          className="space-y-3.5 rounded-2xl nexa-card p-4 text-xs lg:col-span-7"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
             <div>
@@ -164,7 +164,7 @@ export function PortalAccountShell({
 
         <div className="space-y-4 lg:col-span-5">
           {c.isB2b && (
-            <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs space-y-2.5">
+            <div className="rounded-2xl nexa-card p-4 text-xs space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-foreground">Claims &amp; Support</h2>
                 <Link
@@ -188,7 +188,7 @@ export function PortalAccountShell({
             </div>
           )}
 
-          <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs space-y-3">
+          <div className="rounded-2xl nexa-card p-4 text-xs space-y-3">
             <h2 className="text-sm font-bold text-foreground">Connected Distributors ({data.connectedStores.length})</h2>
             <div className="space-y-2">
               {data.connectedStores.map((st) => (

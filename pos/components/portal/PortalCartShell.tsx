@@ -145,7 +145,7 @@ export function PortalCartShell({
               return (
                 <div
                   key={item.id}
-                  className="rounded-2xl border border-border-subtle bg-card p-3.5 shadow-xs space-y-2.5"
+                  className="rounded-2xl nexa-card p-3.5 space-y-2.5"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
@@ -206,7 +206,7 @@ export function PortalCartShell({
 
           <form
             onSubmit={(e) => void handleCheckout(e)}
-            className="h-fit space-y-4 rounded-2xl border border-border-subtle bg-card p-4 shadow-xs lg:col-span-5"
+            className="h-fit space-y-4 rounded-2xl nexa-card p-4 lg:col-span-5"
           >
             <h2 className="text-sm font-bold text-foreground">Order Summary &amp; Checkout</h2>
 

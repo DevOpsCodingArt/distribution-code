@@ -13,6 +13,14 @@ interface LoginApiResponse {
   error: { code: string; message: string } | null;
 }
 
+const DEV_QUICK_ROLES: readonly { label: string; email: string }[] = [
+  { label: "Owner CEO", email: "owner@almeezan.test" },
+  { label: "POS Cashier", email: "pos@almeezan.test" },
+  { label: "B2B Retailer", email: "retailer@almeezan.test" },
+  { label: "Super Admin", email: "superadmin@nexapos.test" },
+];
+const DEV_DEMO_PASS = "DemoPass#2026";
+
 export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
   const router = useRouter();
   const idPrefix = useId();
@@ -249,10 +257,34 @@ export function AuthLoginForm({ onSuccess }: AuthLoginFormProps): ReactElement {
       <button
         type="submit"
         disabled={isSubmitting}
-        className="mt-1 min-h-11 w-full py-2.5 px-4 rounded-lg text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground cursor-pointer transition-colors"
+        className="mt-1 min-h-11 w-full py-2.5 px-4 rounded-xl text-sm font-semibold bg-primary hover:bg-primary-hover disabled:opacity-60 text-primary-foreground shadow-card cursor-pointer transition-colors"
       >
         {isSubmitting ? "Signing in..." : "Sign In"}
       </button>
+
+      {process.env.NODE_ENV === "development" ? (
+        <div className="mt-1 rounded-xl border border-border bg-surface-recessed p-3">
+          <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-muted-foreground mb-2">
+            Dev Quick-Fill (Stripped in Production)
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {DEV_QUICK_ROLES.map((role) => (
+              <button
+                key={role.email}
+                type="button"
+                onClick={() => {
+                  setIdentifier(role.email);
+                  setPassword(DEV_DEMO_PASS);
+                  setErrorMessage(null);
+                }}
+                className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-left text-[11px] font-semibold text-ink-secondary hover:border-primary hover:text-primary cursor-pointer transition-colors"
+              >
+                {role.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </form>
   );
 }

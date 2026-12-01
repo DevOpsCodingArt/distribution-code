@@ -18,17 +18,23 @@
   color-scheme: light;
 
   /* --------------------------------------------------------------------------
-   * 1. Canvas & Elevation Surfaces (Light Mode — Clean Bright Pearl Shade)
+   * 1. Canvas & Elevation Surfaces (Light Mode — Architectural Slate Contrast)
    * -------------------------------------------------------------------------- */
-  --background: #F1F5F9;
+  --background: #EEF2F6;
   --foreground: #0F172A;
+  --ink-secondary: #334155;
 
-  --card: #FAFBFD;
+  --card: #FFFFFF;
   --card-foreground: #0F172A;
-  --card-subtle: #E2E8F0;
-  --card-hover: #CBD5E1;
+  --card-subtle: #E6ECF3;
+  --card-hover: #DCE4EE;
 
-  --popover: #FAFBFD;
+  --surface-recessed: #E6ECF3;
+  --surface-header: #F8FAFC;
+  --surface-row-alt: #F4F7FA;
+  --backdrop: rgba(15, 23, 42, 0.52);
+
+  --popover: #FFFFFF;
   --popover-foreground: #0F172A;
 
   --muted: #E2E8F0;
@@ -38,7 +44,7 @@
   --accent-foreground: #1D4ED8;
 
   /* 80mm Thermal Receipt Preview Surface (P-01) */
-  --receipt-paper: #FAFBFD;
+  --receipt-paper: #FFFFFF;
   --receipt-ink: #0F172A;
   --receipt-border: #CBD5E1;
 
@@ -58,11 +64,11 @@
   /* --------------------------------------------------------------------------
    * 3. Navigation, F1-F10 Hardware Key Ribbon & Sidebar
    * -------------------------------------------------------------------------- */
-  --sidebar: #0F1B33;
-  --sidebar-foreground: #F0F6FF;
-  --sidebar-muted: #9CB3D9;
-  --sidebar-border: #243B6B;
-  --sidebar-accent: #162647;
+  --sidebar: #0B1222;
+  --sidebar-foreground: #F8FAFC;
+  --sidebar-muted: #94A3B8;
+  --sidebar-border: #1E2D47;
+  --sidebar-accent: #16223A;
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-ring: #3B82F6;
 
@@ -73,25 +79,25 @@
   /* --------------------------------------------------------------------------
    * 4. Semantic Financial, Inventory & Operational Status Tokens
    * -------------------------------------------------------------------------- */
-  --success: #15803D;
+  --success: #047857;
   --success-foreground: #FFFFFF;
-  --success-subtle: #DCFCE7;
-  --success-border: #86EFAC;
+  --success-subtle: rgba(16, 185, 129, 0.12);
+  --success-border: rgba(16, 185, 129, 0.30);
 
   --warning: #B45309;
   --warning-foreground: #FFFFFF;
-  --warning-subtle: #FEF3C7;
-  --warning-border: #FCD34D;
+  --warning-subtle: rgba(245, 158, 11, 0.13);
+  --warning-border: rgba(245, 158, 11, 0.34);
 
   --destructive: #BE123C;
   --destructive-foreground: #FFFFFF;
-  --destructive-subtle: #FFE4E6;
-  --destructive-border: #FDA4AF;
+  --destructive-subtle: rgba(244, 63, 94, 0.11);
+  --destructive-border: rgba(244, 63, 94, 0.30);
 
   --info: #0369A1;
   --info-foreground: #FFFFFF;
-  --info-subtle: #E0F2FE;
-  --info-border: #7DD3FC;
+  --info-subtle: rgba(14, 165, 233, 0.12);
+  --info-border: rgba(14, 165, 233, 0.30);
 
   /* --------------------------------------------------------------------------
    * 5. Domain-Specific Buyer Tier, Stock & Ledger Tokens
@@ -105,19 +111,22 @@
   --ownership-depot: #0369A1;
 
   --ledger-debit: #BE123C;
-  --ledger-credit: #15803D;
+  --ledger-credit: #047857;
 
   /* --------------------------------------------------------------------------
-   * 6. Crisp Borders, Inputs & Focus Rings (Light Mode)
+   * 6. Crisp Borders, Inputs, Elevation Shadows & Focus Rings (Light Mode)
    * -------------------------------------------------------------------------- */
   --border: #CBD5E1;
-  --border-subtle: #E2E8F0;
+  --border-subtle: #DCE4EE;
   --border-strong: #94A3B8;
   --ledger-rule: #94A3B8;
 
   --input: #CBD5E1;
   --input-background: #FFFFFF;
   --ring: #2563EB;
+
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-elevated: 0 10px 28px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   /* SaaS Geometry */
   --radius-xs: 4px;
@@ -162,85 +171,91 @@
   color-scheme: dark;
 
   /* --------------------------------------------------------------------------
-   * 1. Canvas & Elevation Surfaces (True Software Navy Blue Dark Mode)
+   * 1. Canvas & Elevation Surfaces (Rich Obsidian-Navy Dark Mode)
    * -------------------------------------------------------------------------- */
-  --background: #0F1B33;
-  --foreground: #F0F6FF;
+  --background: #090E1A;
+  --foreground: #F8FAFC;
+  --ink-secondary: #CBD5E1;
 
-  --card: #162647;
-  --card-foreground: #F0F6FF;
-  --card-subtle: #1D315B;
-  --card-hover: #253D6E;
+  --card: #111827;
+  --card-foreground: #F8FAFC;
+  --card-subtle: #1E293B;
+  --card-hover: #273549;
 
-  --popover: #162647;
-  --popover-foreground: #F0F6FF;
+  --surface-recessed: #131C2E;
+  --surface-header: #0E1627;
+  --surface-row-alt: #151F32;
+  --backdrop: rgba(2, 6, 23, 0.72);
 
-  --muted: #1D315B;
-  --muted-foreground: #9CB3D9;
+  --popover: #111827;
+  --popover-foreground: #F8FAFC;
+
+  --muted: #1E293B;
+  --muted-foreground: #94A3B8;
 
   --accent: #1E3A6E;
   --accent-foreground: #93C5FD;
 
   /* 80mm Thermal Receipt Preview Surface (P-01) */
-  --receipt-paper: #162647;
-  --receipt-ink: #F0F6FF;
-  --receipt-border: #294378;
+  --receipt-paper: #111827;
+  --receipt-ink: #F8FAFC;
+  --receipt-border: #283548;
 
   /* --------------------------------------------------------------------------
-   * 2. Brand & Dynamic Tenant White-Labeling (Software Navy Dark Mode)
+   * 2. Brand & Dynamic Tenant White-Labeling (Obsidian-Navy Dark Mode)
    * -------------------------------------------------------------------------- */
   --primary: #3B82F6;
   --primary-hover: #60A5FA;
-  --primary-subtle: #1E3A6E;
+  --primary-subtle: rgba(59, 130, 246, 0.16);
   --primary-foreground: #FFFFFF;
 
-  --secondary: #253D6E;
-  --secondary-hover: #314E8A;
-  --secondary-subtle: #1D315B;
-  --secondary-foreground: #F0F6FF;
+  --secondary: #1E293B;
+  --secondary-hover: #334155;
+  --secondary-subtle: #1E293B;
+  --secondary-foreground: #F8FAFC;
 
   /* --------------------------------------------------------------------------
-   * 3. Navigation, F1-F10 Hardware Key Ribbon & Sidebar (Software Navy Dark Mode)
+   * 3. Navigation, F1-F10 Hardware Key Ribbon & Sidebar (Dark Mode)
    * -------------------------------------------------------------------------- */
-  --sidebar: #0B1528;
-  --sidebar-foreground: #F0F6FF;
-  --sidebar-muted: #9CB3D9;
-  --sidebar-border: #243B6B;
-  --sidebar-accent: #162647;
+  --sidebar: #070C17;
+  --sidebar-foreground: #F8FAFC;
+  --sidebar-muted: #94A3B8;
+  --sidebar-border: #1E293B;
+  --sidebar-accent: #16223A;
   --sidebar-accent-foreground: #FFFFFF;
   --sidebar-ring: #60A5FA;
 
-  --kbd-bg: #1D315B;
-  --kbd-foreground: #D8E6FF;
-  --kbd-border: #345391;
+  --kbd-bg: #1E293B;
+  --kbd-foreground: #E2E8F0;
+  --kbd-border: #334155;
 
   /* --------------------------------------------------------------------------
    * 4. Semantic Financial, Inventory & Operational Status Tokens (Dark Mode)
    * -------------------------------------------------------------------------- */
-  --success: #22C55E;
-  --success-foreground: #052E16;
-  --success-subtle: #0D3B26;
-  --success-border: #15803D;
+  --success: #34D399;
+  --success-foreground: #022C22;
+  --success-subtle: rgba(16, 185, 129, 0.16);
+  --success-border: rgba(52, 211, 153, 0.34);
 
-  --warning: #F59E0B;
+  --warning: #FBBF24;
   --warning-foreground: #451A03;
-  --warning-subtle: #4A2508;
-  --warning-border: #B45309;
+  --warning-subtle: rgba(245, 158, 11, 0.16);
+  --warning-border: rgba(251, 191, 36, 0.34);
 
-  --destructive: #F43F5E;
+  --destructive: #FB7185;
   --destructive-foreground: #FFFFFF;
-  --destructive-subtle: #541125;
-  --destructive-border: #BE123C;
+  --destructive-subtle: rgba(244, 63, 94, 0.16);
+  --destructive-border: rgba(251, 113, 133, 0.34);
 
   --info: #38BDF8;
   --info-foreground: #082F49;
-  --info-subtle: #12385B;
-  --info-border: #0284C7;
+  --info-subtle: rgba(56, 189, 248, 0.16);
+  --info-border: rgba(56, 189, 248, 0.34);
 
   /* --------------------------------------------------------------------------
    * 5. Domain-Specific Buyer Tier, Stock & Ledger Tokens (Dark Mode)
    * -------------------------------------------------------------------------- */
-  --tier-end-user: #9CB3D9;
+  --tier-end-user: #94A3B8;
   --tier-retailer: #60A5FA;
   --tier-wholesaler: #38BDF8;
   --tier-custom: #A78BFA;
@@ -249,19 +264,22 @@
   --ownership-depot: #38BDF8;
 
   --ledger-debit: #FB7185;
-  --ledger-credit: #4ADE80;
+  --ledger-credit: #34D399;
 
   /* --------------------------------------------------------------------------
-   * 6. Crisp Borders, Inputs & Focus Rings (Software Navy Dark Mode)
+   * 6. Crisp Borders, Inputs, Elevation Shadows & Focus Rings (Dark Mode)
    * -------------------------------------------------------------------------- */
-  --border: #294378;
-  --border-subtle: #1F3461;
-  --border-strong: #385999;
-  --ledger-rule: #385999;
+  --border: #283548;
+  --border-subtle: #1E293B;
+  --border-strong: #3B4D68;
+  --ledger-rule: #3B4D68;
 
-  --input: #345391;
-  --input-background: #12203D;
+  --input: #33445E;
+  --input-background: #0D1424;
   --ring: #60A5FA;
+
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-elevated: 0 14px 34px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.35);
 }
 
 /* ============================================================================
@@ -270,11 +288,20 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-ink-secondary: var(--ink-secondary);
 
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-card-subtle: var(--card-subtle);
   --color-card-hover: var(--card-hover);
+
+  --color-surface-recessed: var(--surface-recessed);
+  --color-surface-header: var(--surface-header);
+  --color-surface-row-alt: var(--surface-row-alt);
+  --color-backdrop: var(--backdrop);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-elevated: var(--shadow-elevated);
 
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
@@ -427,6 +454,55 @@ table,
 input[type="number"],
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+ * SHARED SEMANTIC ELEVATION, TABLE & AUTH SURFACE PRIMITIVES
+ * ============================================================================ */
+.nexa-card {
+  background: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+}
+
+.nexa-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.nexa-table thead th {
+  background: var(--surface-header);
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.nexa-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.nexa-table tbody tr:nth-child(even) {
+  background: var(--surface-row-alt);
+}
+
+.nexa-table tbody tr:hover {
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+
+.nexa-table tbody td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.nexa-auth-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 /* Native Dual-App Safe-Area, Scrollbar & Touch Ergonomics */

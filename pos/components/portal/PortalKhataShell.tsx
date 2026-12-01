@@ -65,22 +65,22 @@ export function PortalKhataShell({
       />
 
       <div className="hidden md:grid md:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="rounded-2xl nexa-card p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Outstanding Khata</p>
           <p className="mt-1 font-mono text-xl font-bold text-destructive">{formatRs(c.currentOutstandingBalance)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{data.openInvoicesCount} open invoice(s)</p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="rounded-2xl nexa-card p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Credit Limit</p>
           <p className="mt-1 font-mono text-xl font-bold text-foreground">{formatRs(c.creditLimitAmount)}</p>
           <p className="mt-0.5 text-xs text-success">Available: {formatRs(c.availableCreditAmount)}</p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="rounded-2xl nexa-card p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Pending PDC Vault</p>
           <p className="mt-1 font-mono text-xl font-bold text-primary">{formatRs(data.pendingPdcTotal)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{data.pdcCheques.length} total cheque(s)</p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="rounded-2xl nexa-card p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Overdue Aging</p>
           <p className={`mt-1 font-mono text-xl font-bold ${data.overdueInvoicesCount > 0 ? "text-warning" : "text-success"}`}>
             {data.overdueInvoicesCount} Bills
@@ -91,7 +91,7 @@ export function PortalKhataShell({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs space-y-2">
+      <div className="rounded-2xl nexa-card p-4 space-y-2">
         <div className="flex items-center justify-between text-xs font-semibold">
           <span className="text-foreground">Credit Limit Utilization</span>
           <span className="font-mono text-foreground">{data.creditUtilizationPct}%</span>
@@ -152,9 +152,9 @@ export function PortalKhataShell({
                 ))}
               </div>
 
-              <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-xs">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-card-subtle text-[11px] font-semibold uppercase text-muted-foreground">
+              <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+                <table className="nexa-table text-left text-xs">
+                  <thead>
                     <tr>
                       <th className="px-4 py-2.5">Date</th>
                       <th className="px-4 py-2.5">Reference</th>

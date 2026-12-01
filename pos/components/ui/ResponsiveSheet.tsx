@@ -41,8 +41,8 @@ export function ResponsiveSheet({
     : "max-h-[92dvh] rounded-t-2xl";
 
   const desktopShape = isDialog
-    ? `md:h-auto md:max-h-[90dvh] md:rounded-2xl md:border md:border-border ${desktopWidthClass}`
-    : `md:h-full md:max-h-none md:rounded-none md:rounded-l-2xl md:border-0 md:border-s md:border-border ${desktopWidthClass}`;
+    ? `md:h-auto md:max-h-[90dvh] md:rounded-2xl md:border md:border-border-strong ${desktopWidthClass}`
+    : `md:h-full md:max-h-none md:rounded-none md:rounded-l-2xl md:border-0 md:border-s-2 md:border-border-strong ${desktopWidthClass}`;
 
   return (
     <div className={`fixed inset-0 ${zIndexClass} flex ${outerAlign}`}>
@@ -53,15 +53,15 @@ export function ResponsiveSheet({
         onClick={() => {
           if (!closeDisabled) onClose();
         }}
-        className="fixed inset-0 cursor-default bg-foreground/40"
+        className="fixed inset-0 cursor-default bg-backdrop backdrop-blur-xs"
       />
       <dialog
         open
         aria-modal="true"
         aria-label={title}
-        className={`relative inset-auto z-10 m-0 flex w-full max-w-none flex-col overflow-hidden border-0 border-t border-border bg-card p-0 text-card-foreground shadow-2xl ${mobileSize} ${desktopShape}`}
+        className={`relative inset-auto z-10 m-0 flex w-full max-w-none flex-col overflow-hidden border-0 border-t-2 border-border-strong bg-card p-0 text-card-foreground shadow-elevated ${mobileSize} ${desktopShape}`}
       >
-        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-border-subtle bg-card px-4 py-3 sm:px-5">
+        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-border bg-surface-header px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-bold text-foreground">{title}</h2>
             {subtitle ? (
@@ -110,7 +110,7 @@ export function ResponsiveSheetFooter({
 }): ReactElement {
   return (
     <div
-      className={`shrink-0 flex items-center justify-end gap-2 border-t border-border-subtle bg-card px-4 pt-3 pb-safe-bar sm:px-5 sm:py-3.5 ${className}`}
+      className={`shrink-0 flex items-center justify-end gap-2 border-t border-border bg-surface-header px-4 pt-3 pb-safe-bar sm:px-5 sm:py-3.5 ${className}`}
     >
       {children}
     </div>

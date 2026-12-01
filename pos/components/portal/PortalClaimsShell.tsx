@@ -109,7 +109,7 @@ export function PortalClaimsShell({
       ) : (
         <div className="space-y-3">
           {data.claims.map((clm) => (
-            <div key={clm.id} className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs space-y-3 text-xs">
+            <div key={clm.id} className="rounded-2xl nexa-card p-4 space-y-3 text-xs">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">

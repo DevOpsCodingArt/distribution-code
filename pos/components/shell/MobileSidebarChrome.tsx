@@ -48,7 +48,7 @@ export function MobileSidebarChrome({
 
   return (
     <>
-      <header className="md:hidden shrink-0 relative z-30 min-h-[52px] flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border bg-card">
+      <header className="md:hidden shrink-0 relative z-30 min-h-[52px] flex items-center justify-between gap-2 px-3 py-1.5 border-b border-border bg-surface-header/95 backdrop-blur-xs shadow-card">
         <div className="flex items-center gap-2.5 min-w-0">
           <ShellMediaBadge
             mediaKey={brandLogoUrl}
@@ -85,7 +85,7 @@ export function MobileSidebarChrome({
             type="button"
             aria-label="Close navigation menu"
             onClick={onClose}
-            className="fixed inset-0 bg-foreground/40 cursor-pointer"
+            className="fixed inset-0 bg-backdrop backdrop-blur-xs cursor-pointer"
           />
           <aside className="relative z-10 w-full max-h-[88dvh] flex flex-col border-t border-sidebar-border bg-sidebar text-sidebar-foreground rounded-t-2xl pb-safe shadow-2xl">
             <div className="px-4 py-3 border-b border-sidebar-border flex items-center justify-between gap-2">
@@ -131,7 +131,7 @@ export function MobileSidebarChrome({
 
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-card pb-safe flex items-stretch px-1"
+        className="md:hidden order-last shrink-0 relative z-20 border-t border-border bg-surface-header/95 backdrop-blur-xs pb-safe flex items-stretch px-1"
       >
         {primaryTabs.map((tab) => {
           const isActive = isSidebarTabActive(pathname, tab.href);

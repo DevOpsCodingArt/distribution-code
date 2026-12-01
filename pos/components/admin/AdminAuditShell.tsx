@@ -63,7 +63,7 @@ export function AdminAuditShell({
             </div>
           ) : (
             data.activeSessions.map((s) => (
-              <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-card p-3.5 text-xs">
+              <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl nexa-card p-3.5 text-xs">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-bold text-foreground">{s.userFullName}</span>
@@ -99,7 +99,7 @@ export function AdminAuditShell({
             </div>
           ) : (
             data.syncOutbox.map((row) => (
-              <div key={row.id} className="rounded-2xl border border-border-subtle bg-card p-3.5 text-xs space-y-1">
+              <div key={row.id} className="rounded-2xl nexa-card p-3.5 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-bold text-foreground">/{row.tenantSlug} · {row.entityTable}</span>
                   <span className="rounded-full border border-border bg-card-subtle px-2 py-0.5 font-mono text-[10px] font-semibold">
@@ -116,7 +116,7 @@ export function AdminAuditShell({
       {tab === "LOGS" && (
         <div className="space-y-2">
           {data.recentAuditLogs.map((l) => (
-            <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-card p-3.5 text-xs">
+            <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl nexa-card p-3.5 text-xs">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-card-subtle px-2 py-0.5 font-mono text-[10px] font-semibold text-primary">

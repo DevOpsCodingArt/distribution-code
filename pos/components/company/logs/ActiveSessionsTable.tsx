@@ -71,9 +71,9 @@ export function ActiveSessionsTable({
             onRevokeSession={onRevokeSession}
             onRevokeAllForUser={onRevokeAllForUser}
           />
-          <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-          <table className="w-full text-left">
-            <thead className="bg-card-subtle text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+          <table className="nexa-table text-left">
+            <thead>
               <tr>
                 {SESSION_COLUMNS.map((col) => (
                   <th key={col.label} className={`px-4 py-2.5${col.right ? " text-right" : ""}`}>

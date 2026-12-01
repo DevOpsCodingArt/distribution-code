@@ -51,36 +51,40 @@ export function AdminOverviewShell({
       />
 
       <div className="hidden md:grid md:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl nexa-card p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-primary" />
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Distributor Tenants</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-foreground">{k.totalTenants}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 font-mono text-2xl font-bold tracking-tight text-foreground">{k.totalTenants}</p>
+          <p className="mt-1 text-xs text-ink-secondary">
             {k.activeTenants} Active · {k.trialTenants} Trial · {k.suspendedTenants} Suspended
           </p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl nexa-card p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-info" />
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Global Users &amp; Sessions</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-primary">{k.activeGlobalUsers}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{k.activeRefreshSessions} active login tokens</p>
+          <p className="mt-1 font-mono text-2xl font-bold tracking-tight text-primary">{k.activeGlobalUsers}</p>
+          <p className="mt-1 text-xs text-ink-secondary">{k.activeRefreshSessions} active login tokens</p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl nexa-card p-4">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-success" />
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">30-Day Invoice Volume</p>
-          <p className="mt-1 font-mono text-2xl font-bold text-success">{formatRs(k.invoices30dGmvRs)}</p>
-          <p className="mt-1 text-xs text-muted-foreground">{k.invoices30dCount} posted invoices</p>
+          <p className="mt-1 font-mono text-2xl font-bold tracking-tight text-success">{formatRs(k.invoices30dGmvRs)}</p>
+          <p className="mt-1 text-xs text-ink-secondary">{k.invoices30dCount} posted invoices</p>
         </div>
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs">
+        <div className="relative overflow-hidden rounded-2xl nexa-card p-4">
+          <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${healthy ? "bg-success" : "bg-warning"}`} />
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">DB &amp; Sync Queue Health</p>
-          <p className={`mt-1 font-mono text-2xl font-bold ${healthy ? "text-success" : "text-warning"}`}>
+          <p className={`mt-1 font-mono text-2xl font-bold tracking-tight ${healthy ? "text-success" : "text-warning"}`}>
             {k.dbLatencyMs} ms
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-xs text-ink-secondary">
             {k.syncPendingCount} pending · {k.syncFailedCount} failed sync items
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs lg:col-span-4 space-y-3">
+        <div className="rounded-2xl nexa-card p-4 lg:col-span-4 space-y-3">
           <h2 className="text-sm font-bold text-foreground">Subscription Mix</h2>
           <div className="space-y-2">
             {initialData.planBreakdown.map((p) => (
@@ -98,7 +102,7 @@ export function AdminOverviewShell({
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs lg:col-span-8 space-y-3">
+        <div className="rounded-2xl nexa-card p-4 lg:col-span-8 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-foreground">Recent Distributor Workspaces</h2>
             <Link href="/admin/tenants" className="text-xs font-semibold text-primary hover:underline">

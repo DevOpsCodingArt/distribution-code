@@ -38,9 +38,9 @@ function PortalProductCard({
   }
 
   return (
-    <article className="flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-3.5 shadow-xs">
+    <article className="flex flex-col justify-between rounded-2xl nexa-card p-3.5 transition-all hover:border-border-strong hover:shadow-elevated">
       <div className="flex gap-3 sm:flex-col">
-        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border-subtle bg-card-subtle sm:h-40 sm:w-full">
+        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-recessed sm:h-40 sm:w-full">
           {imgUrl ? (
             <Image
               src={imgUrl}
@@ -206,7 +206,7 @@ export function PortalCatalogShell({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-2xl border border-border-subtle bg-card p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-2xl nexa-card p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">

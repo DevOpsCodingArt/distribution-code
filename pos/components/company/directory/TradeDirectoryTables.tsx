@@ -26,9 +26,9 @@ export function TradeAccountsTable({
         onEdit={onEdit}
         onToggleActive={onToggleActive}
       />
-      <div className="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-muted/50 text-[11px] uppercase text-muted-foreground">
+      <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+        <table className="nexa-table text-left text-xs">
+          <thead>
             <tr>
               <th className="px-3 py-2">Code &amp; Business</th>
               <th className="px-3 py-2">Tier &amp; Channel</th>
@@ -135,9 +135,9 @@ export function RouteBeatsTable({
   return (
     <>
       <RouteBeatsMobileCards beats={beats} onEdit={onEdit} />
-      <div className="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-muted/50 text-[11px] uppercase text-muted-foreground">
+      <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+        <table className="nexa-table text-left text-xs">
+          <thead>
             <tr>
               <th className="px-3 py-2">Beat Code &amp; Name</th>
               <th className="px-3 py-2">City / Branch</th>

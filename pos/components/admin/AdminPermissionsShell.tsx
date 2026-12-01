@@ -63,7 +63,7 @@ export function AdminPermissionsShell({
 
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {[...byModule.entries()].map(([mod, list]) => (
-              <div key={mod} className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs space-y-2 text-xs">
+              <div key={mod} className="rounded-2xl nexa-card p-4 space-y-2 text-xs">
                 <p className="font-bold uppercase tracking-wide text-[11px] text-primary">
                   {mod} ({list.length})
                 </p>
@@ -91,7 +91,7 @@ export function AdminPermissionsShell({
       {tab === "ROLES" && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {initialData.roleTemplates.map((r) => (
-            <div key={r.roleType} className="rounded-2xl border border-border-subtle bg-card p-4 shadow-xs text-xs space-y-2">
+            <div key={r.roleType} className="rounded-2xl nexa-card p-4 text-xs space-y-2">
               <div className="flex items-center justify-between">
                 <span className="font-mono font-bold text-foreground">{r.roleType}</span>
                 <span className="rounded-full bg-card-subtle px-2.5 py-0.5 font-mono text-[11px] font-semibold">

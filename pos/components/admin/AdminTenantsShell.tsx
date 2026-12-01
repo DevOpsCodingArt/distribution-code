@@ -208,9 +208,9 @@ export function AdminTenantsShell({
       </div>
 
       {/* Desktop Table */}
-      <div className="hidden md:block overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-xs">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-card-subtle text-[11px] font-semibold uppercase text-muted-foreground">
+      <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+        <table className="nexa-table text-left text-xs">
+          <thead>
             <tr>
               <th className="px-4 py-2.5">Distributor</th>
               <th className="px-4 py-2.5">Plan &amp; Quotas</th>

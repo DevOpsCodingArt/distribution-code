@@ -75,9 +75,9 @@ export function StorefrontProductCard({
   const m = getCardMeta(product, canViewWholesale);
 
   return (
-    <article className="group flex flex-col justify-between rounded-2xl border border-border-subtle bg-card p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
+    <article className="group flex flex-col justify-between rounded-2xl nexa-card p-4 transition-all duration-200 hover:border-border-strong hover:shadow-elevated">
       <div>
-        <div className="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border border-border-subtle/70 bg-background/70">
+        <div className="relative mb-4 aspect-[4/3] w-full overflow-hidden rounded-xl border border-border bg-surface-recessed/70">
           <button type="button" onClick={() => onOpenProduct(product)} className="relative flex h-full w-full items-center justify-center p-3 text-left">
             <CardThumbnail product={product} />
           </button>

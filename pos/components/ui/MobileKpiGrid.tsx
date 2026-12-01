@@ -64,13 +64,27 @@ export function MobileKpiGrid({
   return (
     <div className={`${layoutCls} ${className}`}>
       {items.map((item) => {
-        const cardCls = `min-h-[74px] snap-start rounded-xl border bg-card px-3 py-2 text-left shadow-xs transition-colors ${
-          item.borderClass ?? "border-border-subtle"
+        const accentBorder =
+          item.valueClass?.includes("destructive")
+            ? "bg-destructive"
+            : item.valueClass?.includes("warning")
+              ? "bg-warning"
+              : item.valueClass?.includes("success")
+                ? "bg-success"
+                : "bg-primary";
+        const cardCls = `relative overflow-hidden min-h-[76px] snap-start rounded-xl border bg-card pl-3.5 pr-3 py-2.5 text-left shadow-card transition-colors ${
+          item.borderClass ?? "border-border"
         }`;
+        const inner = (
+          <>
+            <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${accentBorder}`} />
+            <TileInner item={item} />
+          </>
+        );
         if (item.href) {
           return (
             <Link key={item.id} href={item.href} className={`${cardCls} active:bg-card-subtle`}>
-              <TileInner item={item} />
+              {inner}
             </Link>
           );
         }
@@ -82,13 +96,13 @@ export function MobileKpiGrid({
               onClick={item.onClick}
               className={`${cardCls} cursor-pointer active:bg-card-subtle`}
             >
-              <TileInner item={item} />
+              {inner}
             </button>
           );
         }
         return (
           <div key={item.id} className={cardCls}>
-            <TileInner item={item} />
+            {inner}
           </div>
         );
       })}

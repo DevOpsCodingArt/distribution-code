@@ -259,8 +259,8 @@ export function ShopDetailsAndInvoicesView({
               onPrintDoc={onPrintDoc}
             />
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
-            <thead className="border-b border-border-subtle bg-card-subtle/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <table className="nexa-table text-left text-xs">
+            <thead>
               <tr>
                 <th className="px-4 py-2.5">Invoice #</th>
                 <th className="px-4 py-2.5">Date</th>

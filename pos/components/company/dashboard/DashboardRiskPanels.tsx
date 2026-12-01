@@ -21,10 +21,10 @@ function PanelHeader({
   linkLabel: string;
 }): ReactElement {
   return (
-    <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-2.5">
+    <div className="flex items-start justify-between gap-2 border-b border-border pb-2.5">
       <div>
         <h2 className="text-sm font-bold text-foreground">{title}</h2>
-        <p className="text-[11px] text-muted-foreground">{sub}</p>
+        <p className="text-[11px] text-ink-secondary">{sub}</p>
       </div>
       <Link href={href} className="shrink-0 text-xs font-semibold text-primary hover:underline">
         {linkLabel} →
@@ -36,7 +36,7 @@ function PanelHeader({
 function CreditAndApprovalsRow({ data }: { data: ExecutiveDashboardPayload }): ReactElement {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm xl:col-span-6">
+      <div className="rounded-2xl nexa-card p-4 xl:col-span-6">
         <PanelHeader
           title="Credit Risk & Overdue Watchlist"
           sub={
@@ -80,7 +80,7 @@ function CreditAndApprovalsRow({ data }: { data: ExecutiveDashboardPayload }): R
         )}
       </div>
 
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm xl:col-span-6">
+      <div className="rounded-2xl nexa-card p-4 xl:col-span-6">
         <PanelHeader
           title="Approvals & Field Cash Accountability"
           sub={
@@ -131,7 +131,7 @@ function CreditAndApprovalsRow({ data }: { data: ExecutiveDashboardPayload }): R
 function StockAndCommercialRow({ data }: { data: ExecutiveDashboardPayload }): ReactElement {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm xl:col-span-6">
+      <div className="rounded-2xl nexa-card p-4 xl:col-span-6">
         <PanelHeader
           title="FEFO Near-Expiry & Stockout Radar"
           sub={`${data.kpis.shortExpiryLotsCount} short-expiry (<90d) · ${data.kpis.expiredBlockedLotsCount} expired blocked`}
@@ -185,7 +185,7 @@ function StockAndCommercialRow({ data }: { data: ExecutiveDashboardPayload }): R
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm xl:col-span-6">
+      <div className="rounded-2xl nexa-card p-4 xl:col-span-6">
         <PanelHeader
           title="Top Selling SKUs & Route Beats"
           sub="Ranked by net order value in selected window"
@@ -247,7 +247,7 @@ export function DashboardRiskPanels({ data }: { data: ExecutiveDashboardPayload 
       <StockAndCommercialRow data={data} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <div className="rounded-2xl nexa-card p-4">
           <PanelHeader title="Active Vans in Transit" sub="Dispatched load sheets pending EOD" href="/company/sales?view=dispatch" linkLabel="Dispatch" />
           {data.opsPulse.inTransitSheets.length === 0 ? (
             <p className="pt-3 text-xs text-muted-foreground">No vehicles currently in transit.</p>
@@ -266,7 +266,7 @@ export function DashboardRiskPanels({ data }: { data: ExecutiveDashboardPayload 
           )}
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <div className="rounded-2xl nexa-card p-4">
           <PanelHeader title="Open Claims Exposure" sub="Downstream RMA & Upstream supplier claims" href="/company/rbac?tab=APPROVALS" linkLabel="Approvals" />
           <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl border border-border-subtle bg-card-subtle/60 p-3">
@@ -282,7 +282,7 @@ export function DashboardRiskPanels({ data }: { data: ExecutiveDashboardPayload 
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-card p-4 shadow-sm">
+        <div className="rounded-2xl nexa-card p-4">
           <PanelHeader title="Recent Security & Ops Events" sub="Immutable ledger tail" href="/company/logs" linkLabel="Audit Logs" />
           {!data.permissions.canViewAudit ? (
             <p className="pt-3 text-xs text-muted-foreground">Audit feed requires audit.view_logs permission.</p>

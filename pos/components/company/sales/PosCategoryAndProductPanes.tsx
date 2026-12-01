@@ -62,7 +62,7 @@ function ProductStreamRow({
   const thumbBorder = selected ? "border-primary-foreground/30 bg-primary-foreground/10" : "border-border-subtle bg-background";
 
   return (
-    <div className={`group flex items-center gap-2.5 border-b border-border-subtle px-3 py-2.5 transition ${selected ? "bg-primary text-primary-foreground" : "bg-card text-foreground hover:bg-card-subtle/70"}`}>
+    <div className={`group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 shadow-card transition ${selected ? "border-primary bg-primary text-primary-foreground shadow-elevated" : "border-border bg-card text-foreground hover:border-primary/45 hover:shadow-sm"}`}>
       <button type="button" onClick={onSelect} onDoubleClick={onQuickAdd} className="flex min-w-0 flex-1 items-center gap-3 text-left">
         <div className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border ${thumbBorder}`}>
           {product.imageUrl ? (
@@ -186,12 +186,12 @@ export function PosCategoryAndProductPanes({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-      {/* Pane 1: Category Rail (Vertical on xl+, horizontal strip below xl) */}
-      <aside className="flex shrink-0 flex-row gap-1 overflow-x-auto border-b border-border bg-card-subtle/40 p-2 xl:w-44 xl:flex-col xl:overflow-y-auto xl:border-b-0 xl:border-r xl:p-0">
-        <div className="hidden border-b border-border-subtle px-3.5 py-2.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground xl:block">
+      {/* Pane 1: Recessed Category Rail */}
+      <aside className="flex shrink-0 flex-row gap-1.5 overflow-x-auto border-b border-border bg-surface-recessed p-2 xl:w-48 xl:flex-col xl:overflow-y-auto xl:border-b-0 xl:border-r xl:p-2.5">
+        <div className="hidden px-2.5 pb-1.5 pt-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground xl:block">
           Category
         </div>
-        <div className="flex flex-row gap-1 xl:flex-col xl:gap-0 xl:divide-y xl:divide-border-subtle/50">
+        <div className="flex flex-row gap-1.5 xl:flex-col">
           {catList.map((c) => {
             const active = category === c.id;
             return (
@@ -199,28 +199,28 @@ export function PosCategoryAndProductPanes({
                 key={c.id}
                 type="button"
                 onClick={() => pickCategory(c.id)}
-                className={`flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition xl:rounded-none xl:px-3.5 xl:py-3 ${
-                  active ? "bg-primary text-primary-foreground" : "text-foreground/85 hover:bg-card hover:text-foreground"
+                className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition cursor-pointer ${
+                  active ? "bg-primary text-primary-foreground shadow-card" : "text-ink-secondary hover:bg-card hover:text-foreground"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <SalesIcon name={c.id === "SHORT_EXP" ? "clock" : "tag"} className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                  <SalesIcon name={c.id === "SHORT_EXP" ? "clock" : "tag"} className="h-3.5 w-3.5 shrink-0 opacity-85" />
                   <span className="truncate">{c.label}</span>
                 </span>
-                <span className={`font-mono text-[10px] ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{c.count}</span>
+                <span className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-card text-muted-foreground"}`}>{c.count}</span>
               </button>
             );
           })}
         </div>
       </aside>
 
-      {/* Pane 2: Product Stream with Inline Barcode Search */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-border bg-card lg:border-b-0 lg:border-r">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-card-subtle/30 px-3 py-2">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            {activeCategoryTitle} ({filtered.length})
+      {/* Pane 2: Elevated Product Catalog on Canvas */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col border-b border-border bg-background lg:border-b-0 lg:border-r">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-header px-3.5 py-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-foreground">
+            {activeCategoryTitle} <span className="font-mono text-muted-foreground">({filtered.length})</span>
           </span>
-          <div className="relative flex-1 sm:max-w-[230px]">
+          <div className="relative flex-1 sm:max-w-[240px]">
             <SalesIcon name="barcode" className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <input
               ref={searchRef}
@@ -229,20 +229,20 @@ export function PosCategoryAndProductPanes({
               onChange={(e) => { setSearch(e.target.value); setScanFlash(null); }}
               onKeyDown={handleSearchEnter}
               placeholder="Scan barcode / SKU..."
-              className="w-full rounded-lg border border-input bg-input-background py-1.5 pl-8 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+              className="w-full rounded-lg border border-input bg-input-background py-1.5 pl-8 pr-10 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-ring/25"
             />
             <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-kbd-border bg-kbd-bg px-1 py-0.2 font-mono text-[9px] text-kbd-foreground">⌘K</kbd>
           </div>
         </div>
 
         {scanFlash && (
-          <div className="flex items-center gap-1.5 border-b border-success-border bg-success-subtle px-3 py-1.5 text-[11px] font-semibold text-success">
+          <div className="flex items-center gap-1.5 border-b border-success-border bg-success-subtle px-3.5 py-1.5 text-[11px] font-semibold text-success">
             <SalesIcon name="check" className="h-3.5 w-3.5" />
             {scanFlash}
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5">
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-xs text-muted-foreground">
               No active products match this search in the selected warehouse.

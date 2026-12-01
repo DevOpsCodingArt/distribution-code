@@ -128,7 +128,7 @@ function CheckActionFooter({
   onBookOrder: () => void;
 }): ReactElement {
   const bookOnly = !permissions.canDeskBill && permissions.canBookOrder && !isWalkIn;
-  const chargeText = isVan ? "Complete Van Sale" : "Place Sale · Charge";
+  const chargeText = isVan ? "Complete Van Sale" : "Complete Sale · Charge";
 
   return (
     <div className="space-y-2 pt-2">
@@ -137,10 +137,10 @@ function CheckActionFooter({
           type="button"
           disabled={disabled}
           onClick={onOpenCharge}
-          className="flex h-11 w-full items-center justify-between rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary-hover disabled:opacity-45"
+          className="flex h-11 w-full items-center justify-between rounded-xl bg-success px-3.5 text-xs font-bold text-success-foreground shadow-card transition hover:opacity-95 disabled:opacity-45 cursor-pointer"
         >
           <span>{chargeText} ({formatRs(netTotal)})</span>
-          <kbd className="rounded bg-primary-foreground/20 px-1.5 py-0.5 font-mono text-[10px]">F4</kbd>
+          <kbd className="rounded bg-success-foreground/20 px-1.5 py-0.5 font-mono text-[10px]">F4</kbd>
         </button>
       )}
       {!isWalkIn && permissions.canBookOrder && (
@@ -148,9 +148,9 @@ function CheckActionFooter({
           type="button"
           disabled={disabled}
           onClick={onBookOrder}
-          className={`min-h-11 md:min-h-0 w-full rounded-xl px-3.5 py-2 text-xs font-semibold transition disabled:opacity-45 ${bookOnly
-            ? "h-11 bg-primary font-bold text-primary-foreground shadow-sm hover:bg-primary-hover"
-            : "border border-receipt-border bg-background text-receipt-ink hover:bg-card-subtle"
+          className={`min-h-11 md:min-h-0 w-full rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-45 cursor-pointer ${bookOnly
+            ? "h-11 bg-primary text-primary-foreground shadow-card hover:bg-primary-hover"
+            : "bg-primary text-primary-foreground shadow-card hover:bg-primary-hover"
             }`}
         >
           Book Order (Soft-Lock Stock)
@@ -173,25 +173,25 @@ function CheckHeader({
   const tierText = isWalkIn ? "MRP Locked" : shop ? TIER_LABELS[shop.buyerTier] : "Locked";
 
   return (
-    <div className="border-b border-dashed border-receipt-border px-3.5 py-2.5">
+    <div className="border-b border-sidebar-border bg-sidebar px-3.5 py-3 text-sidebar-foreground">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold uppercase tracking-widest text-receipt-ink">Check / Bill</span>
-          <span className="rounded-full bg-primary-subtle px-2 py-0.5 font-mono text-[10px] font-bold text-primary">
+          <span className="font-mono text-xs font-bold uppercase tracking-widest text-sidebar-foreground">Check / Bill</span>
+          <span className="rounded-full bg-primary px-2 py-0.5 font-mono text-[10px] font-bold text-primary-foreground">
             {cartCount} item(s)
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-card-subtle px-2 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground">
-          <SalesIcon name="lock" className="h-2.5 w-2.5 text-primary" />
+        <span className="inline-flex items-center gap-1 rounded-full border border-sidebar-border bg-sidebar-accent px-2 py-0.5 font-mono text-[10px] font-semibold text-sidebar-foreground">
+          <SalesIcon name="lock" className="h-2.5 w-2.5 text-success" />
           {tierText}
         </span>
       </div>
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <p className="truncate text-xs font-semibold text-receipt-ink">
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <p className="truncate text-xs font-semibold text-sidebar-foreground">
           {isWalkIn ? "Walk-In Cash Desk" : shop?.shopOrBuyerName}
         </p>
         {!isWalkIn && shop && (
-          <span className={`shrink-0 font-mono text-[10px] font-semibold ${creditLocked ? "text-destructive" : "text-muted-foreground"}`}>
+          <span className={`shrink-0 font-mono text-[10px] font-semibold ${creditLocked ? "text-destructive" : "text-sidebar-muted"}`}>
             {shop.hasChequeBounceLock ? "Bounce Locked" : `Credit: ${formatRs(shop.availableCreditRs)}`}
           </span>
         )}
@@ -283,8 +283,8 @@ export function PosReceiptCheckPane({
   const isVan = warehouse?.warehouseType === "VAN_VEHICLE";
 
   return (
-    <aside className="flex min-h-0 w-full shrink-0 flex-col bg-card-subtle/60 p-3 lg:w-[410px] xl:w-[445px]">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-b-0 border-receipt-border bg-receipt-paper text-receipt-ink shadow-sm">
+    <aside className="flex min-h-0 w-full shrink-0 flex-col bg-surface-recessed p-3 lg:w-[410px] xl:w-[445px]">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-xl border border-b-0 border-border bg-receipt-paper text-receipt-ink shadow-elevated">
         <CheckHeader cartCount={cart.length} isWalkIn={isWalkIn} shop={shop} />
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5">
@@ -318,7 +318,7 @@ export function PosReceiptCheckPane({
           )}
         </div>
 
-        <div className="space-y-2.5 border-t border-dashed border-receipt-border bg-card-subtle/25 px-3.5 py-3">
+        <div className="space-y-2.5 border-t border-border bg-surface-recessed/70 px-3.5 py-3">
           {cart.length > 0 && permissions.canApplyDiscount && (
             <BillDiscountRow
               mode={billDiscountType}

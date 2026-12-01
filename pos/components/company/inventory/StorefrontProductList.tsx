@@ -24,9 +24,9 @@ export function StorefrontProductList({
   onAddBatch,
 }: StorefrontProductListProps): ReactElement {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border-subtle bg-card shadow-sm">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-border-subtle bg-background/60 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+    <div className="overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+      <table className="nexa-table text-left text-xs">
+        <thead>
           <tr>
             <th className="px-4 py-3">Product</th>
             <th className="px-4 py-3">Category / Brand</th>

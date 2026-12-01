@@ -173,9 +173,9 @@ export function DirectConsumersShell({ initialData }: DirectConsumersShellProps)
 
       <ConsumerMobileCards consumers={filteredConsumers} busy={busy} onEdit={(c) => setDrawer({ open: true, editing: c })} onToggleActive={toggleActive} />
 
-      <div className="hidden md:block overflow-x-auto rounded-lg border border-border bg-card">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-muted/50 text-[11px] uppercase text-muted-foreground">
+      <div className="hidden md:block overflow-x-auto rounded-2xl nexa-card overflow-hidden">
+        <table className="nexa-table text-left text-xs">
+          <thead>
             <tr>
               <th className="px-3 py-2">Code &amp; Consumer</th>
               <th className="px-3 py-2">Contact</th>
