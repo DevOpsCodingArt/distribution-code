@@ -3,7 +3,6 @@
 import type { ReactElement } from "react";
 import type { NotificationSummaryDto } from "@/lib/notifications/types";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface ShellTopBarProps {
   shellTitle: string;
@@ -45,7 +44,6 @@ export function ShellTopBar({
           <span className="h-2 w-2 rounded-full bg-success shrink-0" />
           <span className="truncate">{contextLabel}</span>
         </span>
-        <ThemeSwitcher variant="segmented" />
         <NotificationBell
           initialSummary={initialNotifications}
           scopeKey={notificationScopeKey}
