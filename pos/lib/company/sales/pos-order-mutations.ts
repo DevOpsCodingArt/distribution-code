@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
 import { tenantBrandConfigs, tenants } from "@/db/schema/01-tenant-and-network";
 import { customerSpecialRates, priceTierRules, products, productUomConversions } from "@/db/schema/03-catalog-uom-pricing";
@@ -6,7 +6,7 @@ import { stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-dep
 import { customers, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
-import { fromCents, fromScale4, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, fromScale4, multiplyScale4ByPriceCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
 import { convertToBaseQty } from "@/lib/core-engine/uom-engine";
 import { scheduleNotificationsAfter } from "@/lib/notifications/dispatch";
 import { emitSaleOrOrderNotifications, type PreemptedOrderSummary } from "@/lib/notifications/emit-sales-orders";
@@ -28,7 +28,7 @@ import { createSaleOrOrderSchema, validateSalesSchema } from "./sales-schemas";
 import { type CreditGateStatus, type SalesAuditMeta, SalesDomainError } from "./sales-types";
 import {
   adjustStockBucketInTx,
-  type EnrichedFefoCandidate,
+  loadWarehouseFefoCandidatesBatchInTx,
   loadWarehouseFefoCandidatesInTx,
   sweepExpiredSoftLocksInTx,
 } from "./stock-bucket-ops";
@@ -84,6 +84,10 @@ export async function createSaleOrOrder(
     if (!wh) throw new SalesDomainError("NOT_FOUND", "Selected source warehouse not found.", 404);
     const rules = tenantRow?.rules;
 
+    if (!v.isWalkIn && v.customerId) {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`${session.activeTenantId}|CUST_CREDIT|${v.customerId}`}))`);
+    }
+
     const cust = v.isWalkIn
       ? await ensureWalkInCustomerInTx(tx, session.activeTenantId)
       : v.customerId
@@ -98,25 +102,13 @@ export async function createSaleOrOrder(
       tx.select().from(productUomConversions).where(and(eq(productUomConversions.tenantId, session.activeTenantId), inArray(productUomConversions.productId, productIds))),
       tx.select().from(priceTierRules).where(and(eq(priceTierRules.tenantId, session.activeTenantId), inArray(priceTierRules.productId, productIds), eq(priceTierRules.isActive, true))),
       !v.isWalkIn
-        ? tx.select().from(customerSpecialRates).where(
-          and(
-            eq(customerSpecialRates.tenantId, session.activeTenantId),
-            eq(customerSpecialRates.customerId, cust.id),
-            inArray(customerSpecialRates.productId, productIds),
-            eq(customerSpecialRates.isActive, true),
-            lte(customerSpecialRates.effectiveFrom, todayIso),
-            or(isNull(customerSpecialRates.effectiveTo), gte(customerSpecialRates.effectiveTo, todayIso))
-          )
-        )
+        ? tx.select().from(customerSpecialRates).where(and(eq(customerSpecialRates.tenantId, session.activeTenantId), eq(customerSpecialRates.customerId, cust.id), inArray(customerSpecialRates.productId, productIds), eq(customerSpecialRates.isActive, true), lte(customerSpecialRates.effectiveFrom, todayIso), or(isNull(customerSpecialRates.effectiveTo), gte(customerSpecialRates.effectiveTo, todayIso))))
         : Promise.resolve([]),
-      tx.select({ invoiceDate: salesInvoices.invoiceDate, balanceDueOnKhata: salesInvoices.balanceDueOnKhata }).from(salesInvoices).where(and(eq(salesInvoices.tenantId, session.activeTenantId), eq(salesInvoices.customerId, cust.id))),
+      tx.select({ invoiceDate: salesInvoices.invoiceDate, balanceDueOnKhata: salesInvoices.balanceDueOnKhata }).from(salesInvoices).where(and(eq(salesInvoices.tenantId, session.activeTenantId), eq(salesInvoices.customerId, cust.id), gt(salesInvoices.balanceDueOnKhata, "0.00"))),
     ]);
 
-    const candidatesByProd = new Map<string, EnrichedFefoCandidate[]>();
-    for (const pid of productIds) {
-      await sweepExpiredSoftLocksInTx(tx, session.activeTenantId, pid);
-      candidatesByProd.set(pid, await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, pid));
-    }
+    await sweepExpiredSoftLocksInTx(tx, session.activeTenantId, productIds);
+    const candidatesByProd = await loadWarehouseFefoCandidatesBatchInTx(tx, session.activeTenantId, wh.id, wh.warehouseName, productIds);
 
     const prodMap = new Map(prodRows.map((p) => [p.id, p]));
     const uomMap = new Map(uomRows.map((u) => [`${u.productId}|${u.uomName}`, u.conversionToBaseQty]));
@@ -289,7 +281,8 @@ export async function createSaleOrOrder(
           if (toScale4(alloc.shortfallBaseQty) > BI_ZERO && v.mode === "DESK_SALE" && v.allowPosPreempt && perms.canPreemptSoftLock) {
             const pre = await preemptLocksForProductInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, neededScale4: toScale4(alloc.shortfallBaseQty), actorUserId: session.userId, reason: v.overrideReason });
             for (const o of pre.preemptedOrders) preemptedByOrder.set(o.orderId, o);
-            candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, line.productId);
+            candidates = await loadWarehouseFefoCandidatesInTx(tx, session.activeTenantId, wh.id, line.productId, wh.warehouseName);
+            candidatesByProd.set(line.productId, candidates);
             alloc = allocateFefoBatches(candidates, line.baseQtyStr, rules?.strictFefoEnabled ?? true);
           }
 
@@ -302,7 +295,12 @@ export async function createSaleOrOrder(
             for (const slice of alloc.slices) {
               if (!primaryBatchId) primaryBatchId = slice.batchId;
               const takeScale4 = toScale4(slice.allocatedBaseQty);
-              totalCogsCents += roundDivHalfUp(toCents(candMap.get(slice.batchId)?.landedUnitCost ?? "0.0000") * takeScale4, BI_SCALE4);
+              const matchedCand = candMap.get(slice.batchId);
+              totalCogsCents += multiplyScale4ByPriceCents(takeScale4, toScale4(matchedCand?.landedUnitCost ?? "0.0000"));
+              if (matchedCand) {
+                const remAvail = toScale4(matchedCand.availableBaseQty) - takeScale4;
+                matchedCand.availableBaseQty = fromScale4(remAvail > BI_ZERO ? remAvail : BI_ZERO);
+              }
               await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, batchId: slice.batchId, bucket: "SALEABLE", deltaScale4: -takeScale4 });
               if (v.mode === "BOOK_ORDER") {
                 const reservedBalId = await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: wh.id, productId: line.productId, batchId: slice.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: takeScale4 });

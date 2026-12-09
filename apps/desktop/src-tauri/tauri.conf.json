@@ -21,7 +21,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' http://localhost:* http://127.0.0.1:* https://*.nexapos.app https://*.nexapos.pk; script-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:* https://*.nexapos.app https://*.nexapos.pk; style-src 'self' 'unsafe-inline' http://localhost:* http://127.0.0.1:* https://*.nexapos.app https://*.nexapos.pk; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' http://localhost:* http://127.0.0.1:* https://*.nexapos.app https://*.nexapos.pk https://*.r2.cloudflarestorage.com; frame-ancestors 'none'; object-src 'none'"
     }
   },
   "bundle": {

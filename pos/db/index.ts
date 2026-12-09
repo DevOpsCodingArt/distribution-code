@@ -119,15 +119,82 @@ export async function withTenantRead<T>(
   }
 }
 
+function serializeTransactionClient(client: Sql): Sql {
+  let chain: Promise<unknown> = Promise.resolve();
+  const enqueue = <R>(run: () => Promise<R>): Promise<R> => {
+    const next = chain.then(run, run);
+    chain = next.then(
+      () => undefined,
+      () => undefined
+    );
+    return next;
+  };
+
+  return new Proxy(client, {
+    get(target, prop, receiver) {
+      if (prop === "unsafe") {
+        return (queryStr: string, params: unknown[] = [], opts: Record<string, unknown> = {}) => {
+          let useValues = false;
+          let started: Promise<unknown> | null = null;
+          const exec = (): Promise<unknown> => {
+            if (!started) {
+              started = enqueue(() => {
+                const q = target.unsafe(queryStr, params as never[], opts);
+                return useValues ? q.values() : q;
+              });
+            }
+            return started;
+          };
+          return {
+            values() {
+              useValues = true;
+              return exec();
+            },
+            then(onFulfilled?: (v: unknown) => unknown, onRejected?: (e: unknown) => unknown) {
+              return exec().then(onFulfilled, onRejected);
+            },
+            catch(onRejected?: (e: unknown) => unknown) {
+              return exec().catch(onRejected);
+            },
+            finally(onFinally?: () => void) {
+              return exec().finally(onFinally);
+            },
+          };
+        };
+      }
+      if (prop === "savepoint") {
+        const spTarget = target as unknown as {
+          savepoint?: (cb: (spClient: Sql) => Promise<unknown>) => Promise<unknown>;
+        };
+        if (typeof spTarget.savepoint === "function") {
+          return (cb: (sql: Sql) => Promise<unknown>) =>
+            spTarget.savepoint!((spClient: Sql) => cb(serializeTransactionClient(spClient)));
+        }
+      }
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
+function attachSerializedTxClient(tx: DatabaseTransaction): void {
+  const internal = tx as unknown as { session?: { client?: Sql } };
+  if (internal.session?.client) {
+    internal.session.client = serializeTransactionClient(internal.session.client);
+  }
+}
+
 /**
  * Executes a read-write database operation inside an atomic PostgreSQL transaction with
  * Row-Level Security (`app.current_tenant_id`) enforced at the engine level.
+ * Serializes concurrent `Promise.all` queries on the leased transaction socket to prevent
+ * `postgres@4.1.0` `Describe`/`serializers[i]` protocol races on `:6543` poolers.
  */
 export async function withTenantContext<T>(
   tenantId: string,
   operation: (tx: DatabaseTransaction) => Promise<T>
 ): Promise<T> {
   return db.transaction(async (tx) => {
+    attachSerializedTxClient(tx);
     await tx.execute(
       sql`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`
     );
@@ -144,6 +211,7 @@ export async function withUserContext<T>(
   operation: (tx: DatabaseTransaction) => Promise<T>
 ): Promise<T> {
   return db.transaction(async (tx) => {
+    attachSerializedTxClient(tx);
     await tx.execute(
       sql`SELECT set_config('app.current_user_id', ${globalUserId}, true)`
     );

@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { withTenantContext } from "@/db";
 import { tenants } from "@/db/schema/01-tenant-and-network";
 import { immutableAuditLogs } from "@/db/schema/02-rbac-and-security";
@@ -22,7 +22,7 @@ import { makeSalesCode } from "@/lib/company/sales/sales-route-helpers";
 import type { CreditGateStatus } from "@/lib/company/sales/sales-types";
 import {
   adjustStockBucketInTx,
-  loadWarehouseFefoCandidatesInTx,
+  loadWarehouseFefoCandidatesBatchInTx,
   sweepExpiredSoftLocksInTx,
 } from "@/lib/company/sales/stock-bucket-ops";
 import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
@@ -61,6 +61,10 @@ export async function checkoutPortalCart(
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const txOut = await withTenantContext(tenantId, async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}|CUST_CREDIT|${ctx.customerId}`}))`
+    );
+
     const [custRows, tenantRows, wh, cartRows] = await Promise.all([
       tx.select().from(customers).where(and(eq(customers.id, ctx.customerId), eq(customers.tenantId, tenantId))).limit(1),
       tx.select({ rules: tenants.workflowRulesConfig }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
@@ -103,7 +107,13 @@ export async function checkoutPortalCart(
         : Promise.resolve([]),
       tx.select({ invoiceDate: salesInvoices.invoiceDate, balanceDueOnKhata: salesInvoices.balanceDueOnKhata })
         .from(salesInvoices)
-        .where(and(eq(salesInvoices.tenantId, tenantId), eq(salesInvoices.customerId, cust.id))),
+        .where(
+          and(
+            eq(salesInvoices.tenantId, tenantId),
+            eq(salesInvoices.customerId, cust.id),
+            gt(salesInvoices.balanceDueOnKhata, "0.00")
+          )
+        ),
     ]);
 
     const prodMap = new Map(prodRows.map((p) => [p.id, p]));
@@ -134,13 +144,21 @@ export async function checkoutPortalCart(
       slices: ReturnType<typeof allocateFefoBatches>["slices"];
     }> = [];
 
+    await sweepExpiredSoftLocksInTx(tx, tenantId, productIds);
+    const candidatesByProd = await loadWarehouseFefoCandidatesBatchInTx(
+      tx,
+      tenantId,
+      wh.id,
+      wh.warehouseName,
+      productIds
+    );
+
     for (const item of cartRows) {
       const prod = prodMap.get(item.productId);
       if (!prod || !prod.isActive) {
         throw new PortalDomainError("PRODUCT_UNAVAILABLE", "One or more products in cart are no longer active.", 409);
       }
-      await sweepExpiredSoftLocksInTx(tx, tenantId, prod.id);
-      const candidates = await loadWarehouseFefoCandidatesInTx(tx, tenantId, wh.id, prod.id);
+      const candidates = candidatesByProd.get(prod.id) ?? [];
       const convStr = item.uomLevel === prod.baseUom ? "1.0000" : (uomMap.get(`${prod.id}|${item.uomLevel}`) ?? "1.0000");
       const qtyScale4 = toScale4(item.qty);
       const convScale4 = toScale4(convStr);
@@ -161,6 +179,15 @@ export async function checkoutPortalCart(
         specialRate: ctx.isB2b ? (specialByProd.get(prod.id) ?? null) : null,
         activeBatches: candidates,
       });
+
+      const candByBatch = new Map(candidates.map((c) => [c.batchId, c]));
+      for (const slice of alloc.slices) {
+        const matched = candByBatch.get(slice.batchId);
+        if (matched) {
+          const remAvail = toScale4(matched.availableBaseQty) - toScale4(slice.allocatedBaseQty);
+          matched.availableBaseQty = fromScale4(remAvail > BI_ZERO ? remAvail : BI_ZERO);
+        }
+      }
 
       const uomUnitCents = roundDivHalfUp(toCents(resolved.effectiveUnitPrice) * convScale4, BI_SCALE4);
       const lineNetCents = roundDivHalfUp(uomUnitCents * qtyScale4, BI_SCALE4);

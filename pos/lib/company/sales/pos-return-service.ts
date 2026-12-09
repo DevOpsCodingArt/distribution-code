@@ -11,14 +11,13 @@ import {
 } from "@/db/schema/06-customer-schemes-sales";
 import { AuthError, type HydratedSessionPayload } from "@/lib/auth/session";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
-import { fromCents, fromScale4, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, fromScale4, multiplyScale4ByPriceCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
 import { buildSalesPermissions, makeSalesCode, writeSalesAudit } from "./sales-route-helpers";
 import { counterReturnSchema, validateSalesSchema } from "./sales-schemas";
 import { type SalesAuditMeta, SalesDomainError } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
 
 const BI_ZERO = BigInt(0);
-const BI_SCALE4 = BigInt(10000);
 
 export async function processCounterReturnRefund(
   session: HydratedSessionPayload,
@@ -132,15 +131,15 @@ export async function processCounterReturnRefund(
       if (rem <= BI_ZERO) continue;
       const take = rem < toScale4(s.qty) ? rem : toScale4(s.qty);
       pendingRestock.set(s.productId, rem - take);
-      restoredCogsCents += roundDivHalfUp(toCents(s.landedCost) * take, BI_SCALE4);
+      restoredCogsCents += multiplyScale4ByPriceCents(take, toScale4(s.landedCost));
       await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: s.whId, productId: s.productId, batchId: s.batchId, bucket: v.restockBucket, deltaScale4: take });
     }
     for (const [prodId, rem] of pendingRestock.entries()) {
       if (rem <= BI_ZERO) continue;
       const batchId = lineByProd.get(prodId)?.fallbackBatchId;
       if (!batchId) continue;
-      const unitCost = fallbackCostMap.get(batchId) ?? "0.00";
-      restoredCogsCents += roundDivHalfUp(toCents(unitCost) * rem, BI_SCALE4);
+      const unitCost = fallbackCostMap.get(batchId) ?? "0.0000";
+      restoredCogsCents += multiplyScale4ByPriceCents(rem, toScale4(unitCost));
       await adjustStockBucketInTx(tx, { tenantId: session.activeTenantId, warehouseId: order.warehouseId, productId: prodId, batchId, bucket: v.restockBucket, deltaScale4: rem });
     }
 

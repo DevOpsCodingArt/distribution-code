@@ -47,7 +47,10 @@ function resolveTenantSlug(request: NextRequest): string {
 
 function isValidSameOriginMutation(request: NextRequest): boolean {
   const origin = request.headers.get("origin");
-  if (!origin) return true; // Same-site non-browser / CLI or same-origin without Origin
+  if (!origin) {
+    const fetchSite = request.headers.get("sec-fetch-site")?.toLowerCase();
+    return fetchSite !== "cross-site";
+  }
   try {
     const originHost = new URL(origin).host.toLowerCase();
     const targetHost = (
@@ -64,8 +67,28 @@ function isValidSameOriginMutation(request: NextRequest): boolean {
   }
 }
 
+function buildContentSecurityPolicy(): string {
+  const scriptDirectives =
+    process.env.NODE_ENV === "production"
+      ? "'self' 'unsafe-inline'"
+      : "'self' 'unsafe-inline' 'unsafe-eval'";
+  return [
+    "default-src 'self'",
+    `script-src ${scriptDirectives}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https:",
+    "connect-src 'self' https:",
+    "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ");
+}
+
 function applySecurityHeaders(response: NextResponse, request: NextRequest, tenantSlug: string): NextResponse {
   response.headers.set("x-tenant-slug", tenantSlug);
+  response.headers.set("content-security-policy", buildContentSecurityPolicy());
   response.headers.set("x-frame-options", "DENY");
   response.headers.set("x-content-type-options", "nosniff");
   response.headers.set("referrer-policy", "strict-origin-when-cross-origin");

@@ -3,13 +3,12 @@ import type { DatabaseTransaction } from "@/db";
 import { customers, salesInvoices, salesOrderLines, salesOrders } from "@/db/schema/06-customer-schemes-sales";
 import { paymentCollections } from "@/db/schema/08-finance-roznamcha-gl";
 import { type GlJournalLineInput, postBalancedJournalEntryInTx, SYSTEM_GL_CODES } from "@/lib/core-engine/gl-engine";
-import { fromCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromCents, multiplyScale4ByPriceCents, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
 import { makeSalesCode } from "./sales-route-helpers";
 import { SalesDomainError } from "./sales-types";
 import { adjustStockBucketInTx } from "./stock-bucket-ops";
 
 const BI_ZERO = BigInt(0);
-const BI_SCALE4 = BigInt(10000);
 
 export interface ConsumedSliceRow {
   productId: string;
@@ -96,7 +95,7 @@ export async function handlePartialDeliveryEpodInTx(
     if (remRet > BI_ZERO) {
       const restore = remRet < q ? remRet : q;
       remainingReturnByProd.set(s.productId, remRet - restore);
-      returnedCogsCents += roundDivHalfUp(toCents(s.landedCost) * restore, BI_SCALE4);
+      returnedCogsCents += multiplyScale4ByPriceCents(restore, toScale4(s.landedCost));
       await adjustStockBucketInTx(tx, {
         tenantId: params.tenantId,
         warehouseId: s.whId,

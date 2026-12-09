@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
-import { getAppBaseUrl } from "../config";
+import { getAppBaseUrl, isSameAppOrigin } from "../config";
 import { requestCurrentGpsCoords } from "../services/gps-location";
 import { shareInvoiceNative } from "../services/invoice-share";
 import {
@@ -39,6 +39,14 @@ function isExternalNativeScheme(url: string): boolean {
     url.startsWith("whatsapp:") ||
     url.startsWith("https://wa.me/") ||
     url.startsWith("https://api.whatsapp.com/")
+  );
+}
+
+function isAllowedExternalUrl(url: string): boolean {
+  return (
+    url.startsWith("https://") ||
+    url.startsWith("http://") ||
+    isExternalNativeScheme(url)
   );
 }
 
@@ -114,6 +122,9 @@ export function AppWebViewShell(): ReactElement {
 
   const handleWebMessage = useCallback(
     (event: WebViewMessageEvent) => {
+      if (!event.nativeEvent.url || !isSameAppOrigin(event.nativeEvent.url)) {
+        return;
+      }
       let payload: IncomingBridgeMessage | null = null;
       try {
         payload = JSON.parse(event.nativeEvent.data) as IncomingBridgeMessage;
@@ -132,12 +143,14 @@ export function AppWebViewShell(): ReactElement {
       } else if (payload.type === "THEME_CHANGE") {
         setDarkTheme(payload.theme === "dark");
       } else if (payload.type === "SHARE_INVOICE" && payload.url) {
+        if (!isSameAppOrigin(payload.url)) return;
         void shareInvoiceNative({
           title: payload.title ?? "Invoice",
           url: payload.url,
           text: payload.text,
         });
       } else if (payload.type === "OPEN_EXTERNAL_URL" && payload.url) {
+        if (!isAllowedExternalUrl(payload.url)) return;
         void Linking.openURL(payload.url).catch(() => {});
       } else if (payload.type === "SAVE_SESSION_META" && payload.tenantSlug && payload.userId) {
         void saveSecureSessionMeta({
@@ -192,6 +205,12 @@ export function AppWebViewShell(): ReactElement {
           onShouldStartLoadWithRequest={(req) => {
             if (isExternalNativeScheme(req.url)) {
               void Linking.openURL(req.url).catch(() => {});
+              return false;
+            }
+            if (!isSameAppOrigin(req.url)) {
+              if (req.url.startsWith("https://") || req.url.startsWith("http://")) {
+                void Linking.openURL(req.url).catch(() => {});
+              }
               return false;
             }
             return true;

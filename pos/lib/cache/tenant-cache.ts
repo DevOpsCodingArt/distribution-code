@@ -120,6 +120,7 @@ class MemoryLruTenantCache implements TenantCacheBackend {
 interface CacheRuntimeState {
   backend: TenantCacheBackend;
   inflight: Map<string, Promise<unknown>>;
+  tagVersions: Map<string, number>;
 }
 
 function getCacheRuntime(): CacheRuntimeState {
@@ -128,6 +129,7 @@ function getCacheRuntime(): CacheRuntimeState {
     g[GLOBAL_CACHE_KEY] = {
       backend: new MemoryLruTenantCache(DEFAULT_MAX_ENTRIES),
       inflight: new Map<string, Promise<unknown>>(),
+      tagVersions: new Map<string, number>(),
     };
   }
   return g[GLOBAL_CACHE_KEY];
@@ -168,11 +170,18 @@ export async function getOrLoadTenantCache<T>(
     return pending;
   }
 
+  const scopedTags = options.tags.map((tag) => scopeTag(options.tenantId, tag));
+  const startVersions = scopedTags.map((t) => runtime.tagVersions.get(t) ?? 0);
+
   const work = (async () => {
     try {
       const fresh = await loader();
-      const scopedTags = options.tags.map((tag) => scopeTag(options.tenantId, tag));
-      await runtime.backend.set(key, fresh, scopedTags, options.ttlMs);
+      const unchanged = scopedTags.every(
+        (t, idx) => (runtime.tagVersions.get(t) ?? 0) === startVersions[idx]
+      );
+      if (unchanged) {
+        await runtime.backend.set(key, fresh, scopedTags, options.ttlMs);
+      }
       return fresh;
     } finally {
       runtime.inflight.delete(key);
@@ -188,10 +197,18 @@ export async function invalidateTenantTags(
   tags: readonly TenantCacheTag[]
 ): Promise<void> {
   if (tags.length === 0) return;
+  const runtime = getCacheRuntime();
   const scoped = tags.map((tag) => scopeTag(tenantId, tag));
-  await getCacheRuntime().backend.invalidateTags(scoped);
+  for (const tag of scoped) {
+    runtime.tagVersions.set(tag, (runtime.tagVersions.get(tag) ?? 0) + 1);
+  }
+  await runtime.backend.invalidateTags(scoped);
 }
 
 export async function invalidateAllTenantCaches(): Promise<void> {
-  await getCacheRuntime().backend.clearAll();
+  const runtime = getCacheRuntime();
+  for (const tag of runtime.tagVersions.keys()) {
+    runtime.tagVersions.set(tag, (runtime.tagVersions.get(tag) ?? 0) + 1);
+  }
+  await runtime.backend.clearAll();
 }

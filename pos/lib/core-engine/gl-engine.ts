@@ -201,18 +201,15 @@ export async function postBalancedJournalEntryInTx(
     })
   );
 
-  await Promise.all(
-    Array.from(balanceDeltas.entries())
-      .filter(([, delta]) => delta !== BI_ZERO)
-      .map(([code, delta]) => {
-        const acct = coaMap.get(code)!;
-        const deltaStr = formatSignedCents(delta);
-        return tx
-          .update(chartOfAccounts)
-          .set({ currentBalance: sql`(${chartOfAccounts.currentBalance} + ${deltaStr}::numeric(14,2))` })
-          .where(and(eq(chartOfAccounts.id, acct.id), eq(chartOfAccounts.tenantId, params.tenantId)));
-      })
-  );
+  for (const [code, delta] of balanceDeltas.entries()) {
+    if (delta === BI_ZERO) continue;
+    const acct = coaMap.get(code)!;
+    const deltaStr = formatSignedCents(delta);
+    await tx
+      .update(chartOfAccounts)
+      .set({ currentBalance: sql`(${chartOfAccounts.currentBalance} + ${deltaStr}::numeric(14,2))` })
+      .where(and(eq(chartOfAccounts.id, acct.id), eq(chartOfAccounts.tenantId, params.tenantId)));
+  }
 
   return entry.id;
 }

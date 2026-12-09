@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { type DatabaseTransaction, withTenantContext } from "@/db";
 import { products } from "@/db/schema/03-catalog-uom-pricing";
 import { inventoryBatches, stockBalances, stockReservations, warehouses } from "@/db/schema/04-warehouse-fefo-depot";
@@ -18,64 +18,78 @@ export interface EnrichedFefoCandidate extends FefoBatchCandidate {
   batchRetailerPriceOverride: string | null;
 }
 
+export async function loadWarehouseFefoCandidatesBatchInTx(
+  tx: DatabaseTransaction,
+  tenantId: string,
+  warehouseId: string,
+  warehouseName: string,
+  productIds: readonly string[]
+): Promise<Map<string, EnrichedFefoCandidate[]>> {
+  const byProd = new Map<string, EnrichedFefoCandidate[]>();
+  if (productIds.length === 0) return byProd;
+
+  const rows = await tx
+    .select({
+      productId: stockBalances.productId,
+      stockBalanceId: stockBalances.id,
+      warehouseId: stockBalances.warehouseId,
+      batchId: stockBalances.batchId,
+      qty: stockBalances.quantityInBaseUom,
+      batchLotNumber: inventoryBatches.batchLotNumber,
+      expiryDate: inventoryBatches.expiryDate,
+      printedMrpPrice: inventoryBatches.printedMrpPrice,
+      landedUnitCost: inventoryBatches.landedUnitCost,
+      batchRetailerPriceOverride: inventoryBatches.batchRetailerPriceOverride,
+      isExpiredBlocked: inventoryBatches.isExpiredBlocked,
+      isRecalledByPrincipal: inventoryBatches.isRecalledByPrincipal,
+      createdAt: inventoryBatches.createdAt,
+    })
+    .from(stockBalances)
+    .innerJoin(inventoryBatches, eq(stockBalances.batchId, inventoryBatches.id))
+    .where(and(eq(stockBalances.tenantId, tenantId), eq(stockBalances.warehouseId, warehouseId), inArray(stockBalances.productId, [...productIds]), eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN"), eq(stockBalances.stockBucket, "SALEABLE")))
+    .orderBy(asc(inventoryBatches.expiryDate), asc(inventoryBatches.createdAt));
+
+  for (const r of rows) {
+    const list = byProd.get(r.productId) ?? [];
+    list.push({
+      stockBalanceId: r.stockBalanceId,
+      warehouseId: r.warehouseId,
+      warehouseName,
+      binCode: null,
+      batchId: r.batchId,
+      batchLotNumber: r.batchLotNumber,
+      expiryDate: r.expiryDate,
+      printedMrpPrice: r.printedMrpPrice,
+      landedUnitCost: r.landedUnitCost,
+      batchRetailerPriceOverride: r.batchRetailerPriceOverride,
+      availableBaseQty: r.qty,
+      isExpiredBlocked: r.isExpiredBlocked,
+      isRecalledByPrincipal: r.isRecalledByPrincipal,
+      createdAtIso: r.createdAt.toISOString(),
+    });
+    byProd.set(r.productId, list);
+  }
+  return byProd;
+}
+
 export async function loadWarehouseFefoCandidatesInTx(
   tx: DatabaseTransaction,
   tenantId: string,
   warehouseId: string,
-  productId: string
+  productId: string,
+  knownWarehouseName?: string
 ): Promise<EnrichedFefoCandidate[]> {
-  const [rows, whRow] = await Promise.all([
-    tx
-      .select({
-        stockBalanceId: stockBalances.id,
-        warehouseId: stockBalances.warehouseId,
-        batchId: stockBalances.batchId,
-        qty: stockBalances.quantityInBaseUom,
-        batchLotNumber: inventoryBatches.batchLotNumber,
-        expiryDate: inventoryBatches.expiryDate,
-        printedMrpPrice: inventoryBatches.printedMrpPrice,
-        landedUnitCost: inventoryBatches.landedUnitCost,
-        batchRetailerPriceOverride: inventoryBatches.batchRetailerPriceOverride,
-        isExpiredBlocked: inventoryBatches.isExpiredBlocked,
-        isRecalledByPrincipal: inventoryBatches.isRecalledByPrincipal,
-        createdAt: inventoryBatches.createdAt,
-      })
-      .from(stockBalances)
-      .innerJoin(inventoryBatches, eq(stockBalances.batchId, inventoryBatches.id))
-      .where(
-        and(
-          eq(stockBalances.tenantId, tenantId),
-          eq(stockBalances.warehouseId, warehouseId),
-          eq(stockBalances.productId, productId),
-          eq(stockBalances.ownershipType, "DISTRIBUTOR_OWN"),
-          eq(stockBalances.stockBucket, "SALEABLE")
-        )
-      )
-      .orderBy(asc(inventoryBatches.expiryDate), asc(inventoryBatches.createdAt)),
-    tx
+  let whName = knownWarehouseName;
+  if (!whName) {
+    const [whRow] = await tx
       .select({ warehouseName: warehouses.warehouseName })
       .from(warehouses)
       .where(and(eq(warehouses.id, warehouseId), eq(warehouses.tenantId, tenantId)))
-      .limit(1),
-  ]);
-
-  const whName = whRow[0]?.warehouseName ?? "Warehouse";
-  return rows.map((r) => ({
-    stockBalanceId: r.stockBalanceId,
-    warehouseId: r.warehouseId,
-    warehouseName: whName,
-    binCode: null,
-    batchId: r.batchId,
-    batchLotNumber: r.batchLotNumber,
-    expiryDate: r.expiryDate,
-    printedMrpPrice: r.printedMrpPrice,
-    landedUnitCost: r.landedUnitCost,
-    batchRetailerPriceOverride: r.batchRetailerPriceOverride,
-    availableBaseQty: r.qty,
-    isExpiredBlocked: r.isExpiredBlocked,
-    isRecalledByPrincipal: r.isRecalledByPrincipal,
-    createdAtIso: r.createdAt.toISOString(),
-  }));
+      .limit(1);
+    whName = whRow?.warehouseName ?? "Warehouse";
+  }
+  const byProd = await loadWarehouseFefoCandidatesBatchInTx(tx, tenantId, warehouseId, whName, [productId]);
+  return byProd.get(productId) ?? [];
 }
 
 export async function adjustStockBucketInTx(
@@ -148,8 +162,15 @@ export async function adjustStockBucketInTx(
 export async function sweepExpiredSoftLocksInTx(
   tx: DatabaseTransaction,
   tenantId: string,
-  productId?: string
+  productIdOrIds?: string | readonly string[]
 ): Promise<number> {
+  const productFilter =
+    typeof productIdOrIds === "string"
+      ? [eq(stockReservations.productId, productIdOrIds)]
+      : Array.isArray(productIdOrIds) && productIdOrIds.length > 0
+        ? [inArray(stockReservations.productId, [...productIdOrIds])]
+        : [];
+
   const expiredRows = await tx
     .select({
       id: stockReservations.id,
@@ -161,20 +182,22 @@ export async function sweepExpiredSoftLocksInTx(
     })
     .from(stockReservations)
     .innerJoin(stockBalances, eq(stockReservations.stockBalanceId, stockBalances.id))
-    .where(
-      and(
-        eq(stockReservations.tenantId, tenantId),
-        eq(stockReservations.status, "ACTIVE_LOCK"),
-        sql`${stockReservations.softLockExpiresAt} <= NOW()`,
-        ...(productId ? [eq(stockReservations.productId, productId)] : [])
-      )
-    );
+    .where(and(eq(stockReservations.tenantId, tenantId), eq(stockReservations.status, "ACTIVE_LOCK"), sql`${stockReservations.softLockExpiresAt} <= NOW()`, ...productFilter));
 
   if (expiredRows.length === 0) return 0;
 
+  let releasedCount = 0;
   for (const row of expiredRows) {
+    // Atomic claim prevents concurrent sweepers from double-releasing the same reservation
+    const [claimed] = await tx
+      .update(stockReservations)
+      .set({ status: "EXPIRED" })
+      .where(and(eq(stockReservations.id, row.id), eq(stockReservations.status, "ACTIVE_LOCK")))
+      .returning({ id: stockReservations.id });
+    if (!claimed) continue;
+
+    releasedCount += 1;
     const qtyScale4 = toScale4(row.reservedBaseQty);
-    await tx.update(stockReservations).set({ status: "EXPIRED" }).where(eq(stockReservations.id, row.id));
     await adjustStockBucketInTx(tx, {
       tenantId,
       warehouseId: row.warehouseId,
@@ -192,7 +215,7 @@ export async function sweepExpiredSoftLocksInTx(
       deltaScale4: qtyScale4,
     });
   }
-  return expiredRows.length;
+  return releasedCount;
 }
 
 export async function transferStockBetweenWarehouses(
@@ -209,22 +232,20 @@ export async function transferStockBetweenWarehouses(
   const v = parsed.data;
 
   const txOut = await withTenantContext(session.activeTenantId, async (tx) => {
-    const [whRows, [prodRow]] = await Promise.all([
-      tx
-        .select({ id: warehouses.id, warehouseName: warehouses.warehouseName, assignedVehicleUserId: warehouses.assignedVehicleUserId })
-        .from(warehouses)
-        .where(
-          and(
-            eq(warehouses.tenantId, session.activeTenantId),
-            sql`${warehouses.id} IN (${v.fromWarehouseId}, ${v.toWarehouseId})`
-          )
-        ),
-      tx
-        .select({ productName: products.productName })
-        .from(products)
-        .where(and(eq(products.id, v.productId), eq(products.tenantId, session.activeTenantId)))
-        .limit(1),
-    ]);
+    const whRows = await tx
+      .select({ id: warehouses.id, warehouseName: warehouses.warehouseName, assignedVehicleUserId: warehouses.assignedVehicleUserId })
+      .from(warehouses)
+      .where(
+        and(
+          eq(warehouses.tenantId, session.activeTenantId),
+          sql`${warehouses.id} IN (${v.fromWarehouseId}, ${v.toWarehouseId})`
+        )
+      );
+    const [prodRow] = await tx
+      .select({ productName: products.productName })
+      .from(products)
+      .where(and(eq(products.id, v.productId), eq(products.tenantId, session.activeTenantId)))
+      .limit(1);
     if (whRows.length < 2) throw new SalesDomainError("NOT_FOUND", "Both warehouses must exist in this tenant.", 404);
     const toWh = whRows.find((w) => w.id === v.toWarehouseId);
 

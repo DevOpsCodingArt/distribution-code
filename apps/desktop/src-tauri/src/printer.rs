@@ -74,7 +74,15 @@ pub fn encode_escpos_bytes(title: &str, lines: &[String], paper_width_mm: u8, ki
     buf
 }
 
+const ALLOWED_PRINTER_PORTS: [u16; 5] = [9100, 9101, 9102, 515, 631];
+
 fn send_raw_tcp(host: &str, port: u16, payload: &[u8]) -> Result<(), String> {
+    if !ALLOWED_PRINTER_PORTS.contains(&port) {
+        return Err(format!(
+            "Disallowed thermal printer port {}. Permitted ports: 9100, 9101, 9102, 515, 631.",
+            port
+        ));
+    }
     let addr_str = format!("{}:{}", host.trim(), port);
     let addrs: Vec<SocketAddr> = addr_str
         .to_socket_addrs()

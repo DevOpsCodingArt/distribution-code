@@ -74,30 +74,46 @@ export async function preemptLocksForProductInTx(
     freed += toScale4(lock.reservedBaseQty);
   }
 
-  await Promise.all(
-    toPreempt.map(async (lock) => {
-      const q = toScale4(lock.reservedBaseQty);
-      await tx
-        .update(stockReservations)
-        .set({ status: "OVERRIDDEN_BY_POS_PRIORITY", overriddenByUserId: params.actorUserId, overrideNotes: params.reason ?? "Preempted by Counter POS" })
-        .where(eq(stockReservations.id, lock.id));
-      await tx.update(salesOrders).set({ fulfillmentStatus: "BACKORDERED_SHORT_STOCK" }).where(eq(salesOrders.id, lock.salesOrderId));
-      await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
-      await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
-    })
-  );
+  const preemptedList: typeof activeLocks = [];
+  let actualFreed = BI_ZERO;
   for (const lock of toPreempt) {
-    const q = toScale4(lock.reservedBaseQty);
-    await tx
+    const [claimed] = await tx
       .update(stockReservations)
-      .set({ status: "OVERRIDDEN_BY_POS_PRIORITY", overriddenByUserId: params.actorUserId, overrideNotes: params.reason ?? "Preempted by Counter POS" })
-      .where(eq(stockReservations.id, lock.id));
-    await tx.update(salesOrders).set({ fulfillmentStatus: "BACKORDERED_SHORT_STOCK" }).where(eq(salesOrders.id, lock.salesOrderId));
-    await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SOFT_LOCKED_RESERVED", deltaScale4: -q });
-    await adjustStockBucketInTx(tx, { tenantId: params.tenantId, warehouseId: params.warehouseId, productId: params.productId, batchId: lock.batchId, bucket: "SALEABLE", deltaScale4: q });
+      .set({
+        status: "OVERRIDDEN_BY_POS_PRIORITY",
+        overriddenByUserId: params.actorUserId,
+        overrideNotes: params.reason ?? "Preempted by Counter POS",
+      })
+      .where(and(eq(stockReservations.id, lock.id), eq(stockReservations.status, "ACTIVE_LOCK")))
+      .returning({ id: stockReservations.id });
+    if (!claimed) continue;
+
+    const q = toScale4(lock.reservedBaseQty);
+    actualFreed += q;
+    preemptedList.push(lock);
+    await tx
+      .update(salesOrders)
+      .set({ fulfillmentStatus: "BACKORDERED_SHORT_STOCK" })
+      .where(eq(salesOrders.id, lock.salesOrderId));
+    await adjustStockBucketInTx(tx, {
+      tenantId: params.tenantId,
+      warehouseId: params.warehouseId,
+      productId: params.productId,
+      batchId: lock.batchId,
+      bucket: "SOFT_LOCKED_RESERVED",
+      deltaScale4: -q,
+    });
+    await adjustStockBucketInTx(tx, {
+      tenantId: params.tenantId,
+      warehouseId: params.warehouseId,
+      productId: params.productId,
+      batchId: lock.batchId,
+      bucket: "SALEABLE",
+      deltaScale4: q,
+    });
   }
   const byOrder = new Map<string, { orderId: string; orderNumber: string; bookedByUserId: string | null }>();
-  for (const lock of toPreempt) {
+  for (const lock of preemptedList) {
     if (!byOrder.has(lock.salesOrderId)) {
       byOrder.set(lock.salesOrderId, {
         orderId: lock.salesOrderId,
@@ -106,7 +122,7 @@ export async function preemptLocksForProductInTx(
       });
     }
   }
-  return { freed, preemptedOrders: [...byOrder.values()] };
+  return { freed: actualFreed, preemptedOrders: [...byOrder.values()] };
 }
 
 export async function finalizeImmediateInvoiceInTx(

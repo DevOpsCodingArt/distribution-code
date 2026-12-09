@@ -162,6 +162,10 @@ export async function verifyAccessToken(
     const [headerSegment, payloadSegment, signatureSegment] = parts;
     if (!headerSegment || !payloadSegment || !signatureSegment) return null;
 
+    const headerJson = new TextDecoder().decode(fromBase64Url(headerSegment));
+    const header = JSON.parse(headerJson) as { alg?: unknown; typ?: unknown };
+    if (header.alg !== "HS256" || header.typ !== "JWT") return null;
+
     const key = await getKeyBundle().verifyKeyPromise;
     const signingInput = new TextEncoder().encode(
       `${headerSegment}.${payloadSegment}`

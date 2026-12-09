@@ -3,7 +3,7 @@ import type { DatabaseTransaction } from "@/db";
 import { inventoryBatches, stockBalances, stockReservations } from "@/db/schema/04-warehouse-fefo-depot";
 import { salesOrderLines } from "@/db/schema/06-customer-schemes-sales";
 import { allocateFefoBatches } from "@/lib/core-engine/fefo-allocator";
-import { fromScale4, roundDivHalfUp, toCents, toScale4 } from "@/lib/core-engine/money";
+import { fromScale4, multiplyScale4ByPriceCents, toScale4 } from "@/lib/core-engine/money";
 import { type OrderChannel, SalesDomainError } from "./sales-types";
 import {
   adjustStockBucketInTx,
@@ -12,7 +12,6 @@ import {
 } from "./stock-bucket-ops";
 
 const BI_ZERO = BigInt(0);
-const BI_SCALE4 = BigInt(10000);
 
 export async function consumeOrderStockAndComputeCogsInTx(
   tx: DatabaseTransaction,
@@ -66,7 +65,7 @@ export async function consumeOrderStockAndComputeCogsInTx(
 
   for (const r of activeRes) {
     const q = toScale4(r.qty);
-    cogsCents += roundDivHalfUp(toCents(costMap.get(r.batchId) ?? "0.00") * q, BI_SCALE4);
+    cogsCents += multiplyScale4ByPriceCents(q, toScale4(costMap.get(r.batchId) ?? "0.0000"));
     coveredByProd.set(r.productId, (coveredByProd.get(r.productId) ?? BI_ZERO) + q);
 
     await adjustStockBucketInTx(tx, {
@@ -123,8 +122,8 @@ export async function consumeOrderStockAndComputeCogsInTx(
     const candMap = new Map(candidates.map((c) => [c.batchId, c]));
     for (const slice of alloc.slices) {
       const takeScale4 = toScale4(slice.allocatedBaseQty);
-      const unitCost = candMap.get(slice.batchId)?.landedUnitCost ?? "0.00";
-      cogsCents += roundDivHalfUp(toCents(unitCost) * takeScale4, BI_SCALE4);
+      const unitCost = candMap.get(slice.batchId)?.landedUnitCost ?? "0.0000";
+      cogsCents += multiplyScale4ByPriceCents(takeScale4, toScale4(unitCost));
 
       await adjustStockBucketInTx(tx, {
         tenantId: params.tenantId,

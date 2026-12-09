@@ -26,7 +26,8 @@ function getSafeNextPath(rawNext: string | null): string {
   return rawNext;
 }
 
-async function lookupActiveRefreshToken(rawRefresh: string) {
+async function lookupAndRotateRefreshToken(rawRefresh: string) {
+  const currentHash = hashRefreshToken(rawRefresh);
   const [tokenRow] = await db
     .select({
       id: authRefreshTokens.id,
@@ -37,7 +38,7 @@ async function lookupActiveRefreshToken(rawRefresh: string) {
     .from(authRefreshTokens)
     .where(
       and(
-        eq(authRefreshTokens.tokenHash, hashRefreshToken(rawRefresh)),
+        eq(authRefreshTokens.tokenHash, currentHash),
         eq(authRefreshTokens.isRevoked, false),
         gt(authRefreshTokens.expiresAt, new Date())
       )
@@ -47,7 +48,24 @@ async function lookupActiveRefreshToken(rawRefresh: string) {
   if (!tokenRow || isSessionIdRevoked(tokenRow.id)) {
     return null;
   }
-  return tokenRow;
+
+  const nextRawRefresh = randomBytes(32).toString("hex");
+  const [rotated] = await db
+    .update(authRefreshTokens)
+    .set({ tokenHash: hashRefreshToken(nextRawRefresh) })
+    .where(
+      and(
+        eq(authRefreshTokens.id, tokenRow.id),
+        eq(authRefreshTokens.tokenHash, currentHash),
+        eq(authRefreshTokens.isRevoked, false)
+      )
+    )
+    .returning({ id: authRefreshTokens.id });
+
+  if (!rotated) {
+    return null;
+  }
+  return { tokenRow, nextRawRefresh };
 }
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
@@ -63,12 +81,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
-    const tokenRow = await lookupActiveRefreshToken(rawRefresh);
-    if (!tokenRow) {
+    const rotated = await lookupAndRotateRefreshToken(rawRefresh);
+    if (!rotated) {
       const res = NextResponse.redirect(new URL("/", request.url));
       clearAuthCookies(res, isHttps);
       return res;
     }
+    const { tokenRow, nextRawRefresh } = rotated;
 
     const session = await hydrateSessionForUserAndTenant(
       tokenRow.globalUserId,
@@ -95,9 +114,15 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       permissions: session.permissions,
     });
 
+    const remainingSecs = Math.floor((tokenRow.expiresAt.getTime() - Date.now()) / 1000);
     const destination = safeNext === "/" ? session.homeRoute : safeNext;
     const response = NextResponse.redirect(new URL(destination, request.url));
-    applyAuthCookies(response, { accessToken, secure: isHttps });
+    applyAuthCookies(response, {
+      accessToken,
+      rawRefreshToken: nextRawRefresh,
+      rememberTerminal: remainingSecs > REFRESH_SHORT_TTL_SECONDS,
+      secure: isHttps,
+    });
     return response;
   } catch (error) {
     console.error("[auth/refresh] Unexpected error:", error);
@@ -121,18 +146,13 @@ export async function POST(
   }
 
   try {
-    const tokenRow = await lookupActiveRefreshToken(rawRefresh);
-    if (!tokenRow) {
+    const rotated = await lookupAndRotateRefreshToken(rawRefresh);
+    if (!rotated) {
       const res = apiError("UNAUTHORIZED", "Refresh session expired or revoked.", 401);
       clearAuthCookies(res, isHttps);
       return res;
     }
-
-    const nextRawRefresh = randomBytes(32).toString("hex");
-    await db
-      .update(authRefreshTokens)
-      .set({ tokenHash: hashRefreshToken(nextRawRefresh) })
-      .where(and(eq(authRefreshTokens.id, tokenRow.id), eq(authRefreshTokens.isRevoked, false)));
+    const { tokenRow, nextRawRefresh } = rotated;
 
     const session = await hydrateSessionForUserAndTenant(
       tokenRow.globalUserId,
