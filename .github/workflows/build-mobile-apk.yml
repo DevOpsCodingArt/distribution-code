@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       web_url:
-        description: "Web Server URL for NexaPOS Mobile (e.g. http://192.168.1.7:3000 or https://app.yourdomain.com)"
+        description: "Web Server URL for NexaPOS Mobile (e.g. https://distribution-code-red.vercel.app/ or https://app.yourdomain.com)"
         required: true
-        default: "http://192.168.1.7:3000"
+        default: "https://distribution-code-red.vercel.app/"
 
 jobs:
   build-android-apk:
@@ -39,7 +39,7 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
-            const raw = (process.env.INPUT_WEB_URL || "http://192.168.1.7:3000").trim();
+            const raw = (process.env.INPUT_WEB_URL || "https://distribution-code-red.vercel.app/").trim();
             const url = raw.replace(/\/+$/, "");
             const allowCleartext = url.startsWith("http://");
 
@@ -87,7 +87,7 @@ jobs:
       - name: Build Android Release APK (Gradle)
         working-directory: apps/mobile/android
         env:
-          EXPO_PUBLIC_APP_URL: ${{ inputs.web_url != '' && inputs.web_url || 'http://192.168.1.7:3000' }}
+          EXPO_PUBLIC_APP_URL: ${{ inputs.web_url != '' && inputs.web_url || 'https://distribution-code-red.vercel.app/' }}
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
           chmod +x gradlew
