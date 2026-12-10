@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, type ReactElement } from "react";
+import { toast } from "@/lib/ui/toast";
 import { RecordCollectionDrawer } from "@/components/company/khata/RecordCollectionDrawer";
 import type {
   SalesCatalogProductDto,
@@ -210,11 +211,19 @@ export function PosRegisterView({
   }, []);
 
   function handlePickCatalogProduct(product: SalesCatalogProductDto): void {
+    if (Number(product.readyBaseQty) <= 0) {
+      toast.error(`${product.productName} is out of stock in ${activeWh?.warehouseName ?? "selected warehouse"}.`);
+      return;
+    }
     setLastClearedCart(null);
     setCart((prev) => upsertQuickCart(prev, product, product.baseUom, 1));
   }
 
   function handleQuickAdd(product: SalesCatalogProductDto, uom: UomLevel, factor: number): void {
+    if (Number(product.readyBaseQty) <= 0) {
+      toast.error(`${product.productName} is out of stock in ${activeWh?.warehouseName ?? "selected warehouse"}.`);
+      return;
+    }
     setLastClearedCart(null);
     setCart((prev) => upsertQuickCart(prev, product, uom, factor));
   }

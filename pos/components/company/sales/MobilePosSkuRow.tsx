@@ -75,14 +75,16 @@ export function MobilePosSkuRow({
       </div>
 
       {qty <= 0 ? (
-        <button
-          type="button"
-          aria-label={`Add ${product.productName}`}
-          onClick={onAddOne}
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary-subtle font-mono text-base font-bold text-primary active:bg-primary active:text-primary-foreground"
-        >
-          +
-        </button>
+        readyNum > 0 ? (
+          <button
+            type="button"
+            aria-label={`Add ${product.productName}`}
+            onClick={onAddOne}
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary-subtle font-mono text-base font-bold text-primary active:bg-primary active:text-primary-foreground"
+          >
+            +
+          </button>
+        ) : null
       ) : (
         <div className="flex shrink-0 items-center gap-1 rounded-xl border border-primary/40 bg-primary-subtle p-0.5">
           <button
@@ -98,9 +100,10 @@ export function MobilePosSkuRow({
           </span>
           <button
             type="button"
+            disabled={readyNum <= 0 || qty >= readyNum}
             aria-label={`Increase ${product.productName}`}
             onClick={onAddOne}
-            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-primary font-mono text-base font-bold text-primary-foreground shadow-xs"
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg bg-primary font-mono text-base font-bold text-primary-foreground shadow-xs disabled:opacity-40"
           >
             +
           </button>

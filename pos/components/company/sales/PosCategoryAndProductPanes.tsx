@@ -56,14 +56,21 @@ function ProductStreamRow({
   onQuickAdd: () => void;
 }): ReactElement {
   const readyNum = Number(product.readyBaseQty);
+  const outOfStock = readyNum <= 0;
   const lockedNum = Number(product.lockedBaseQty);
-  const stockMeta = readyNum > 0 ? `${formatQty(readyNum)} ${shortUomLabel(product.baseUom)} ready` : "Out of stock";
-  const subTone = selected ? "text-primary-foreground/80" : readyNum > 0 ? "text-muted-foreground" : "text-destructive";
+  const stockMeta = !outOfStock ? `${formatQty(readyNum)} ${shortUomLabel(product.baseUom)} ready` : "Out of stock";
+  const subTone = selected ? "text-primary-foreground/80" : !outOfStock ? "text-muted-foreground" : "text-destructive";
   const thumbBorder = selected ? "border-primary-foreground/30 bg-primary-foreground/10" : "border-border-subtle bg-background";
 
   return (
-    <div className={`group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 shadow-card transition ${selected ? "border-primary bg-primary text-primary-foreground shadow-elevated" : "border-border bg-card text-foreground hover:border-primary/45 hover:shadow-sm"}`}>
-      <button type="button" onClick={onSelect} onDoubleClick={onQuickAdd} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+    <div className={`group flex items-center gap-2.5 rounded-xl border px-3 py-2.5 shadow-card transition ${outOfStock ? "border-border-subtle bg-card/70 text-foreground opacity-65" : selected ? "border-primary bg-primary text-primary-foreground shadow-elevated" : "border-border bg-card text-foreground hover:border-primary/45 hover:shadow-sm"}`}>
+      <button
+        type="button"
+        disabled={outOfStock}
+        onClick={outOfStock ? undefined : onSelect}
+        onDoubleClick={outOfStock ? undefined : onQuickAdd}
+        className={`flex min-w-0 flex-1 items-center gap-3 text-left ${outOfStock ? "cursor-not-allowed" : "cursor-pointer"}`}
+      >
         <div className={`relative h-12 w-16 shrink-0 overflow-hidden rounded-lg border ${thumbBorder}`}>
           {product.imageUrl ? (
             <Image src={buildMediaViewUrl(product.imageUrl)} alt={product.productName} fill unoptimized sizes="64px" className="object-contain p-1" />
@@ -88,14 +95,16 @@ function ProductStreamRow({
         </div>
       </button>
 
-      <button
-        type="button"
-        aria-label={`Quick add ${product.productName}`}
-        onClick={onQuickAdd}
-        className={`flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-xs font-bold transition ${getQuickAddCls(cartQty, selected)}`}
-      >
-        {cartQty > 0 ? `×${cartQty}` : "+"}
-      </button>
+      {!outOfStock ? (
+        <button
+          type="button"
+          aria-label={`Quick add ${product.productName}`}
+          onClick={onQuickAdd}
+          className={`flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center rounded-lg px-1.5 font-mono text-xs font-bold transition ${getQuickAddCls(cartQty, selected)}`}
+        >
+          {cartQty > 0 ? `×${cartQty}` : "+"}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -169,9 +178,12 @@ export function PosCategoryAndProductPanes({
       ) ?? (filtered.length === 1 ? filtered[0] : null);
     if (!exact) return;
     e.preventDefault();
+    if (Number(exact.readyBaseQty) <= 0) {
+      setScanFlash(`Out of stock: ${exact.productName}`);
+      return;
+    }
     const matchedUom = exact.uoms.find((u) => u.barcodeEanUpc?.toLowerCase() === q);
     onQuickAddProduct(exact, matchedUom?.uomName ?? exact.baseUom, Number(matchedUom?.conversionToBaseQty ?? "1"));
-    onSelectProduct(exact);
     setSearch("");
     setScanFlash(`Added ${exact.productName}`);
   }

@@ -57,14 +57,15 @@ function computeTenderBreakdown(tab: TenderTab, netTotal: number, cashInput: str
   if (tab === "BANK") return { bankVal: netTotal, appliedCash: 0, creditDue: 0, changeDue: 0 };
   if (tab === "CREDIT") return { bankVal: 0, appliedCash: 0, creditDue: netTotal, changeDue: 0 };
   if (tab === "CASH") {
-    const tendered = cashInput === "" ? netTotal : Math.max(0, Number(cashInput) || 0);
-    const appliedCash = Math.min(netTotal, tendered);
-    return { bankVal: 0, appliedCash, creditDue: Math.max(0, netTotal - appliedCash), changeDue: Math.max(0, tendered - netTotal) };
+    const raw = cashInput.trim() === "" ? 0 : Math.max(0, Number(cashInput) || 0);
+    const appliedCash = Math.min(netTotal, raw);
+    return { bankVal: 0, appliedCash, creditDue: Math.max(0, netTotal - appliedCash), changeDue: 0 };
   }
-  const cashVal = Math.max(0, Number(cashInput) || 0);
-  const bankVal = Math.max(0, Number(bankInput) || 0);
-  const appliedCash = Math.min(Math.max(0, netTotal - bankVal), cashVal);
-  return { bankVal, appliedCash, creditDue: Math.max(0, netTotal - bankVal - appliedCash), changeDue: Math.max(0, cashVal + bankVal - netTotal) };
+  const bankVal = Math.min(netTotal, bankInput.trim() === "" ? 0 : Math.max(0, Number(bankInput) || 0));
+  const maxCash = Math.max(0, netTotal - bankVal);
+  const cashVal = cashInput.trim() === "" ? 0 : Math.max(0, Number(cashInput) || 0);
+  const appliedCash = Math.min(maxCash, cashVal);
+  return { bankVal, appliedCash, creditDue: Math.max(0, netTotal - bankVal - appliedCash), changeDue: 0 };
 }
 
 function ReceiptConfirmationView({
@@ -156,8 +157,21 @@ function TenderInputsSection({
 
       {(tab === "CASH" || tab === "SPLIT") && (
             <div className="space-y-2">
-              <label htmlFor="tender-cash" className="block text-xs font-semibold text-foreground">Cash Tendered (Rs.)</label>
-              <input id="tender-cash" type="number" inputMode="decimal" min="0" step="0.01" value={cashInput} placeholder={tab === "CASH" ? netTotal.toFixed(2) : "0.00"} onChange={(e) => onCashChange(e.target.value)} className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
+              <label htmlFor="tender-cash" className="block text-xs font-semibold text-foreground">
+                Cash Tendered (Rs.) {!isWalkIn && <span className="font-normal text-muted-foreground">· Leave blank for Khata credit</span>}
+              </label>
+              <input
+                id="tender-cash"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max={netTotal.toFixed(2)}
+                step="0.01"
+                value={cashInput}
+                placeholder={isWalkIn ? netTotal.toFixed(2) : "0.00 (blank = credit)"}
+                onChange={(e) => onCashChange(e.target.value)}
+                className="w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25"
+              />
               {tab === "CASH" && (
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => onQuickCash("EXACT")} className="min-h-10 md:min-h-0 rounded-lg border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground hover:bg-card-subtle">Exact</button>
@@ -172,7 +186,7 @@ function TenderInputsSection({
         {tab === "SPLIT" && (
           <div>
             <label htmlFor="tender-bank" className="block text-xs font-semibold text-foreground">Bank / QR Transfer (Rs.)</label>
-            <input id="tender-bank" type="number" inputMode="decimal" min="0" step="0.01" value={bankInput} placeholder="0.00" onChange={(e) => onBankChange(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
+            <input id="tender-bank" type="number" inputMode="decimal" min="0" max={netTotal.toFixed(2)} step="0.01" value={bankInput} placeholder="0.00" onChange={(e) => onBankChange(e.target.value)} className="mt-1 w-full rounded-xl border border-input bg-input-background px-3.5 py-2.5 font-mono text-base font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-ring/25" />
           </div>
         )}
       </div>
@@ -263,10 +277,38 @@ function TenderInputsSection({
         const isVan = warehouse?.warehouseType === "VAN_VEHICLE";
         const subtitle = `${isWalkIn ? "Walk-In Cash Desk" : (shop?.shopOrBuyerName ?? "Shop")} · ${warehouse?.warehouseName ?? "Counter"}`;
 
+        function handleCashChange(raw: string): void {
+          if (raw.trim() === "") {
+            setCashInput("");
+            return;
+          }
+          const num = Number(raw);
+          if (!Number.isFinite(num) || num < 0) return;
+          const bankUsed = tab === "SPLIT" ? Math.min(netTotal, Math.max(0, Number(bankInput) || 0)) : 0;
+          const maxAllowed = Math.max(0, Number((netTotal - bankUsed).toFixed(2)));
+          setCashInput(num > maxAllowed ? maxAllowed.toFixed(2) : raw);
+        }
+
+        function handleBankChange(raw: string): void {
+          if (raw.trim() === "") {
+            setBankInput("");
+            return;
+          }
+          const num = Number(raw);
+          if (!Number.isFinite(num) || num < 0) return;
+          const clampedBank = num > netTotal ? netTotal : num;
+          setBankInput(num > netTotal ? netTotal.toFixed(2) : raw);
+          const cashNum = Number(cashInput) || 0;
+          const remainingForCash = Math.max(0, Number((netTotal - clampedBank).toFixed(2)));
+          if (cashInput.trim() !== "" && cashNum > remainingForCash) {
+            setCashInput(remainingForCash > 0 ? remainingForCash.toFixed(2) : "");
+          }
+        }
+
         function handleQuickCash(deltaOrExact: "EXACT" | number): void {
-    const next = deltaOrExact === "EXACT" ? netTotal : (Number(cashInput) || 0) + deltaOrExact;
-        setCashInput(next.toFixed(2));
-  }
+          const next = deltaOrExact === "EXACT" ? netTotal : Math.min(netTotal, (Number(cashInput) || 0) + deltaOrExact);
+          setCashInput(next.toFixed(2));
+        }
 
         async function handleSubmit(e: React.FormEvent<HTMLFormElement>): Promise<void> {
           e.preventDefault();
@@ -320,7 +362,7 @@ function TenderInputsSection({
 
                   <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                     {errorMsg && <p className="rounded-xl border border-destructive-border bg-destructive-subtle px-3 py-2 text-xs font-medium text-destructive">{errorMsg}</p>}
-                    <TenderInputsSection tab={tab} isWalkIn={isWalkIn} netTotal={netTotal} cashInput={cashInput} bankInput={bankInput} onTabChange={setTab} onCashChange={setCashInput} onBankChange={setBankInput} onQuickCash={handleQuickCash} />
+                    <TenderInputsSection tab={tab} isWalkIn={isWalkIn} netTotal={netTotal} cashInput={cashInput} bankInput={bankInput} onTabChange={setTab} onCashChange={handleCashChange} onBankChange={handleBankChange} onQuickCash={handleQuickCash} />
                     <TenderGuardrails isWalkIn={isWalkIn} shop={shop} changeDue={t.changeDue} creditDue={t.creditDue} blocked={blocked} needsPin={hasFloorBreach || blocked} canPreempt={permissions.canPreemptSoftLock} managerPin={managerPin} allowPreempt={allowPreempt} onPinChange={setManagerPin} onPreemptChange={setAllowPreempt} />
                   </div>
 

@@ -289,10 +289,10 @@ export function SalesDispatchShell({
         />
       )}
 
-      <SalesPrintPreviewModal key={printKey} target={printTarget} onClose={() => setPrintTarget(null)} />
+      <SalesPrintPreviewModal key={`print-${printKey}`} target={printTarget} onClose={() => setPrintTarget(null)} />
 
       <ManagerOverridePinModal
-        key={pinOrderId ?? "closed"}
+        key={pinOrderId ? `pin-${pinOrderId}` : "pin-closed"}
         open={Boolean(pinOrderId)}
         title="Manager Override PIN Required"
         subtitle="Approving a credit-held order without Admin RBAC requires a verified Manager PIN."
